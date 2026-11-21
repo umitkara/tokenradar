@@ -121,7 +121,7 @@ Gerçek veride (salt okunur sayım) hiç 5 saatlik pencere yok (ADR-041): yalnı
 
 - [x] Performans: Ana pencerenin tüm ekranları için bellek ve gecikme ölçülür. 1 yıllık sentetik veriyle sorgu ve çizim süreleri raporlanır.
 - [x] README: v0.2 özellikleri (ekran görüntüleriyle), atıf ve kalibrasyonun nasıl çalıştığına dair kısa ve dürüst bir açıklama ("estimates are labeled").
-- [ ] CHANGELOG ve sürüm numaraları güncellenir. Tag ve release **kullanıcı onayıyla** yapılır (Adım 12 prosedürü).
+- [x] CHANGELOG ve sürüm numaraları güncellenir. Tag ve release **kullanıcı onayıyla** yapılır (Adım 12 prosedürü).
 
 ## Teknik notlar ve tuzaklar
 
@@ -276,9 +276,12 @@ pnpm tauri build
 9. ADR-072: Sıcak yol bağımlılıkları da `3`'te kalır (`rusqlite`, `libsqlite3-sys`, `serde_json`, `memchr`). CLI profili bunları `s`'ye geri çeker.
 
 **Açık konular:**
-- **Tag ve release kullanıcıda.** Komutlar aşağıdadır. Release yayınlandıktan sonra:
-  - `bucket/tokenradar.json` güncellenmeli.
-  - winget PR'ı açılmalı (CONTRIBUTING, Releasing 3–4).
+- **v0.2.0 yayınlandı (2026-11-21, kullanıcı):**
+  - İlk tag'in release iş akışı `cargo fmt --check`'te düştü: benchmark'a eklenen iki sorgu biçimlenmemişti. Release oluşmadı. Düzeltmeden (`ed281c6`) sonra kullanıcı tag'i yeni commit'e taşıdı.
+  - İkinci koşu 14 dakikada geçti.
+  - Scoop manifesti 0.2.0'a güncellendi; hash, `SHA256SUMS.txt` ile aynı.
+  - Güncelleme adresi (`latest.json`) 200 dönüyor.
+  - winget PR'ı kullanıcının kararıyla en sona kaldı (manifestler run `44895792671`'in `release-assets` artifact'ında).
 - **Panelin sıcak açılışı gerilemesi:** 47,2 ms'ten (7 Kasım) 54–56 ms'e çıktı. 12'den bu yana gelen commit'ler panel ölçümüyle ikiye bölünerek aranmalı.
 - Gerçek bir özetin zamanında bir kez gelmesi henüz gözlenmedi. İlk fırsat Çar 2026-11-25'teki haftalık reset'ten bir saat sonrası. Kabul kriteri buna bağlı.
 - Özet toast'una tıklamanın Genel Bakış'ı açtığı yalnızca birim testiyle sınandı. Portable kopya protokol kaydı olmadığı için tıklamayı yönlendiremez. Kurulu 0.2.0'da elle denenmeli.
