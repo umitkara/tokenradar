@@ -82,6 +82,12 @@ Doğrulanmış Ultra hesaplarında 5 saatlik pencere kalktı (ADR-041). Bu adım
 | 18b | [Widget'ın görev çubuğu modu](18b-gorev-cubugu-modu.md) | 18 | ✅ (2026-11-11, ADR-058). Açık: hover, sürükleme, menüden mod değişimi, koyu görev çubuğu ve %100/%150 elle denenmedi |
 | 18c | [Ayarlar ana pencerede](18c-ayarlar-ana-pencerede.md) | 15, 11 | ✅ (2026-11-21, ADR-073). Açık: tray ve widget menüleri elle denenmedi; bundle payı 2,2 KB; yeni sürüm gerekli |
 | 18d | [Düzen denetimi: kayma ve taşma](18d-duzen-denetimi.md) | 18c | ✅ (2026-11-21, ADR-074). Açık: pencere çekmecesinde yükleme kayması; statusline diyalogları taranmadı; bundle payı 0,8 KB; yeni sürüm gerekli |
+| 18e | [Paket bütçesi ve sayfalar arası bağlantılar](18e-baglantilar-ve-durum.md) | 18d | ⬜ |
+| 18f | [Dürüst sayılar, tazelik ve hata durumları](18f-durust-sayilar-ve-tazelik.md) | 18e | ⬜ |
+| 18g | [Haftalık odak: tempo, karşılaştırma, özetler](18g-haftalik-odak.md) | 18f | ⬜ |
+| 18h | [Listeler ve ayrıntılar](18h-listeler-ve-ayrintilar.md) | 18e | ⬜ |
+| 18i | [Grafikler ve keşif](18i-grafikler-ve-kesif.md) | 18g | ⬜ |
+| 18j | [Görsel düzeltmeler](18j-gorsel-duzeltmeler.md) | 18h, 18i | ⬜ |
 | 19 | [Çoklu hesap ve WSL](19-coklu-hesap-ve-wsl.md) | 12 | ⬜ |
 
 ### v0.4 — Codex
