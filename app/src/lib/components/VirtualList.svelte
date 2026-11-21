@@ -30,6 +30,8 @@ interface Props {
   onactivate?: (item: T, index: number) => void;
   /** Other keys on the active row (a tree's ← and →); `true` when handled. */
   onkey?: (key: string, item: T, index: number) => boolean;
+  /** Out: the list's width in CSS px, for callers that pick `columns` by it. */
+  width?: number;
 }
 
 let {
@@ -45,6 +47,7 @@ let {
   onmore,
   onactivate,
   onkey,
+  width = $bindable(0),
 }: Props = $props();
 
 const OVERSCAN = 6;
@@ -52,6 +55,8 @@ const id = $props.id();
 let scroller: HTMLDivElement;
 let scrollTop = $state(0);
 let viewport = $state(0);
+/** The scrollbar's width: the gutter is always there, so it is the same with three rows. */
+let bar = $state(0);
 let active = $state<number | null>(null);
 
 const range = $derived(visibleRange(scrollTop, viewport, rowHeight, items.length, OVERSCAN));
@@ -61,6 +66,10 @@ const page = $derived(Math.max(1, Math.floor(viewport / rowHeight)));
 // A shorter list (new filters) must not leave the active row or the scroll past its end.
 $effect(() => {
   if (active != null && active >= items.length) active = items.length > 0 ? items.length - 1 : null;
+});
+
+$effect(() => {
+  if (viewport > 0) bar = scroller.offsetWidth - scroller.clientWidth;
 });
 
 $effect(() => {
@@ -120,6 +129,8 @@ export function reset() {
   aria-activedescendant={active != null ? `${id}-r${active}` : undefined}
   style:--columns={columns}
   style:--row-h="{rowHeight}px"
+  style:--bar="{bar}px"
+  bind:clientWidth={width}
   {onkeydown}
 >
   <div class="head" role="row" aria-rowindex={1}>
@@ -178,16 +189,23 @@ export function reset() {
     column-gap: var(--space-3);
     padding: 0 var(--space-3);
   }
+  /* The header must resolve the shared template exactly like a row (Step 18d):
+     - `em` tracks follow the grid's own font size, so the caption font goes on the cells;
+     - the rows lose the scrollbar's width, so the header gives up the same amount. */
   .head {
     min-height: 36px;
     border-bottom: 1px solid var(--stroke);
-    font: var(--type-caption);
     color: var(--text-2);
+    padding-inline-end: calc(var(--space-3) + var(--bar, 0px));
+  }
+  .head > :global(*) {
+    font: var(--type-caption);
   }
   .scroller {
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
   }
   .spacer {

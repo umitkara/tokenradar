@@ -431,7 +431,11 @@ function keydown(e: KeyboardEvent) {
           {#if nerdFont}
             {t(drawsFont ? "font-preview-with" : "font-preview-restart", { family: nerdFont.family })}
           {/if}
-          <button type="button" class="link" onclick={() => fontDialog?.open()}>{t("font-open")}</button>
+          <!-- Only once the font is known: the link must not appear at the start of the line
+               and then jump behind the sentence (Step 18d). The space keeps the line's height. -->
+          {#if fontView}
+            <button type="button" class="link" onclick={() => fontDialog?.open()}>{t("font-open")}</button>
+          {:else}&nbsp;{/if}
         </p>
       {/if}
     </section>

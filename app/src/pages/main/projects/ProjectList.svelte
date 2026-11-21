@@ -29,6 +29,7 @@ import {
 import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
+import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
 import { hrefFor } from "../router";
 import { formatDay, RANGE_PRESETS, type RangePreset } from "../sessions/filter";
@@ -55,8 +56,13 @@ let { query, preset = null }: Props = $props();
 const PAGE = 100;
 const MIN_GAP_MS = 10_000;
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "live_sessions_changed"]);
-const COLUMNS = "minmax(0, 2fr) minmax(0, 2.2fr) 4.5em 7em 6em 7.5em 64px";
+// Compact: the path (a folder's project count) moves under the name.
+const WIDE = "minmax(0, 2fr) minmax(0, 2.2fr) 4.5em 7em 6em 7em 64px";
+const COMPACT = "minmax(0, 1fr) 3.5em 7em 6em 7em 64px";
 
+let pageWidth = $state(0);
+const compact = $derived(pageWidth > 0 && pageWidth < COMPACT_LIST_WIDTH);
+const columns = $derived(compact ? COMPACT : WIDE);
 let current = $state<ProjectQuery>(untrack(() => parseProjectQuery(query)));
 let searchText = $state(untrack(() => current.q));
 let rows = $state<ProjectRow[]>(untrack(() => preset?.rows) ?? []);
@@ -286,7 +292,7 @@ onMount(() => {
 
 {#snippet header()}
   <span role="columnheader">{t("projects-col-name")}</span>
-  <span role="columnheader">{t("projects-col-path")}</span>
+  {#if !compact}<span role="columnheader">{t("projects-col-path")}</span>{/if}
   <span role="columnheader" class="num">{t("projects-col-sessions")}</span>
   <span role="columnheader">{t("projects-col-last")}</span>
   <span role="columnheader" class="num">{t("projects-col-cost")}</span>
@@ -308,7 +314,7 @@ onMount(() => {
   <span role="gridcell" title={trendLabel(trend)}><Sparkline values={trend} /></span>
 {/snippet}
 
-<div class="page">
+<div class="page" bind:clientWidth={pageWidth}>
   <search class="filters" aria-label={t("sessions-filters")}>
     <input
       bind:this={search}
@@ -376,7 +382,7 @@ onMount(() => {
       items={visible}
       key={(n) => n.path}
       label={t("projects-tree")}
-      columns={COLUMNS}
+      {columns}
       {header}
       onactivate={activateNode}
       onkey={treeKey}
@@ -384,7 +390,8 @@ onMount(() => {
       {#snippet row(n: ProjectNode)}
         {@const folder = n.children > 0}
         {@const open = folder && !collapsed.has(n.path)}
-        <span role="gridcell" class="name" style:padding-inline-start="{n.depth * 16}px">
+        {@const count = folder ? t("projects-count", { n: n.projects }) : ""}
+        <span role="gridcell" class="name" style:padding-inline-start="{n.depth * (compact ? 10 : 16)}px">
           <!-- The keyboard opens and closes folders with → and ← on the grid. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <span
@@ -406,10 +413,9 @@ onMount(() => {
           {:else}
             <span class="title folder" title={n.path}>{n.label}</span>
           {/if}
+          {#if compact && folder}<span class="muted tally">{count}</span>{/if}
         </span>
-        <span role="gridcell" class="muted path" class:count={folder}>
-          {folder ? t("projects-count", { n: n.projects }) : ""}
-        </span>
+        {#if !compact}<span role="gridcell" class="muted path count">{count}</span>{/if}
         {@render numbers(n.sessions, n.last_active, n.cost, n.weekly_percent, n.trend)}
       {/snippet}
     </VirtualList>
@@ -419,7 +425,7 @@ onMount(() => {
       items={rows}
       key={(r) => r.id}
       label={t("projects-list")}
-      columns={COLUMNS}
+      {columns}
       {header}
       hasMore={cursor != null}
       {loading}
@@ -427,10 +433,13 @@ onMount(() => {
       onactivate={(r) => open(r.id)}
     >
       {#snippet row(r: ProjectRow)}
-        <span role="gridcell" class="name">
+        <span role="gridcell" class="name" class:stacked={compact}>
           <span class="title" title={r.name}>{middleEllipsis(r.name, 48)}</span>
+          {#if compact}<span class="muted path" title={r.path}>{middleEllipsis(r.path, 24)}</span>{/if}
         </span>
-        <span role="gridcell" class="muted path" title={r.path}>{middleEllipsis(r.path, 60)}</span>
+        {#if !compact}
+          <span role="gridcell" class="muted path" title={r.path}>{middleEllipsis(r.path, 60)}</span>
+        {/if}
         {@render numbers(r.sessions, r.last_active, r.cost, r.weekly_percent, r.trend)}
       {/snippet}
     </VirtualList>
@@ -512,6 +521,14 @@ onMount(() => {
     min-width: 0;
     font: var(--type-body);
     color: var(--text-1);
+  }
+  .name.stacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .tally {
+    flex: none;
   }
   .twisty {
     flex: none;

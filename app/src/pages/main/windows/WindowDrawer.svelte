@@ -395,6 +395,14 @@ function time(ms: number): string {
   td.name {
     overflow-wrap: anywhere;
   }
+  /* A session's name, like every other row link: text color, underlined on hover. */
+  td a {
+    color: inherit;
+    text-decoration: none;
+  }
+  td a:hover {
+    text-decoration: underline;
+  }
   .num {
     text-align: right;
     padding-left: var(--space-3);

@@ -109,15 +109,17 @@ $effect(() => {
     font: var(--type-caption);
     color: var(--text-2);
   }
+  /* A long entry wraps: its key stays on the first line, not between the two (Step 18d). */
   .legend span {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-1);
   }
   .key {
     display: inline-block;
     width: 12px;
     height: 10px;
+    margin-top: 2px;
     flex: none;
   }
   .key.midnight {
@@ -130,6 +132,7 @@ $effect(() => {
   }
   .key.time {
     height: 0;
+    margin-top: 6px;
     border-top: 1.5px dashed var(--text-3);
   }
   .key.use {

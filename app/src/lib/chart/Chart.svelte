@@ -222,6 +222,9 @@ function measure(u: uPlot) {
 }
 
 const spans = $derived(model.spans ?? []);
+/** The lane's height, kept free before the plot is measured so nothing below jumps (Step 18d);
+ * the 4 px are the lane's top margin (`--space-1`). */
+const lane = $derived(spans.length > 0 && !empty ? spans.length * SPAN_ROW + 4 : 0);
 
 function spanText(percent: number | null): string {
   return percent == null ? t("value-none") : valueText(percent, true);
@@ -291,7 +294,7 @@ onMount(() => {
 });
 </script>
 
-<div class="chart" style:min-height="{height}px">
+<div class="chart" style:min-height="{height + lane}px">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="plot" bind:this={host} role="img" aria-label={summary} onpointerleave={() => (tip = null)}></div>
   {#if empty}

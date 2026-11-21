@@ -201,7 +201,7 @@ onMount(() => {
     </nav>
   {/if}
   <!-- The statusline editor has its own heading row and scrolls its own columns. -->
-  <main bind:this={content} class:fill>
+  <main bind:this={content} class:fill class:form={inSettings && !fill}>
     <h1 bind:this={heading} tabindex="-1" class:visually-hidden={fill}>{title}</h1>
     {#if failed}
       <p class="error" role="alert">{t("main-load-failed")}</p>
@@ -290,8 +290,15 @@ onMount(() => {
     border-radius: var(--radius-pill);
     background: var(--accent);
   }
+  /* The scrollbar's place is always kept, so a page does not move sideways when its
+     content grows past the window; `min-width` keeps wide content from widening the column. */
   main {
+    /* The containing block of screen-reader-only text far down a page: against the window it
+       would make the document itself scroll (a second scrollbar). */
+    position: relative;
+    min-width: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     padding: var(--space-4) var(--space-5) var(--space-5);
     display: flex;
     flex-direction: column;
@@ -299,8 +306,16 @@ onMount(() => {
   }
   main.fill {
     overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+  /* Settings are rows of a label and a control: in a wide window the pair must stay within
+     one glance, so the sections stop growing (Step 18d). */
+  main.form > :global(*) {
+    max-width: 880px;
   }
   h1 {
+    /* As wide as its text, so the focus ring after a navigation hugs the title. */
+    align-self: flex-start;
     margin: 0;
     font: var(--type-heading);
     color: var(--text-1);

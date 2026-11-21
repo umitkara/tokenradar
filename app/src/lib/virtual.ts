@@ -77,3 +77,10 @@ export function scrollToShow(
   if (bottom > scrollTop + viewport) return Math.max(0, bottom - viewport);
   return null;
 }
+
+/**
+ * Below this width (CSS px) a list page is "compact": a secondary column moves under the name
+ * instead of squeezing it to a few letters (Step 18d). The 900 px minimum window is compact,
+ * the 1180 px default is not.
+ */
+export const COMPACT_LIST_WIDTH = 860;

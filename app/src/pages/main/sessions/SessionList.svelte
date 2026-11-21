@@ -34,6 +34,7 @@ import {
 import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
+import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
 import ExportButton from "../ExportButton.svelte";
 import { countOf } from "../overview/view";
@@ -74,9 +75,13 @@ let {
 const PAGE = 100;
 const MIN_GAP_MS = 10_000;
 const RELEVANT = new Set<CoreEvent["type"]>(["live_sessions_changed", "usage_appended"]);
-const COLUMNS = "10px minmax(0, 2.6fr) 8em 6.5em minmax(0, 1.1fr) 5.5em 5em 5.5em 3em";
+// The name takes what the fixed columns leave. Compact: the start moves under the name.
+const WIDE = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 4.5em 2em";
+const COMPACT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 4em 1.5em";
 
 // Seeded once; the effect below follows later fragment changes.
+let pageWidth = $state(0);
+const compact = $derived(pageWidth > 0 && pageWidth < COMPACT_LIST_WIDTH);
 let current = $state<SessionQuery>(untrack(() => parseQuery(query)));
 let searchText = $state(untrack(() => current.q));
 let items = $state<SessionRow[]>(untrack(() => preset) ?? []);
@@ -287,7 +292,7 @@ onMount(() => {
 
 <svelte:window {onkeydown} />
 
-<div class="page">
+<div class="page" bind:clientWidth={pageWidth}>
   <search class="filters" aria-label={t("sessions-filters")}>
     <input
       bind:this={search}
@@ -362,7 +367,7 @@ onMount(() => {
       {items}
       key={(r) => r.id}
       label={t("sessions-list")}
-      columns={COLUMNS}
+      columns={compact ? COMPACT : WIDE}
       hasMore={cursor != null}
       {loading}
       onmore={loadMore}
@@ -371,7 +376,7 @@ onMount(() => {
       {#snippet header()}
         <span role="columnheader"><span class="visually-hidden">{t("sessions-running")}</span></span>
         <span role="columnheader">{t("sessions-col-name")}</span>
-        <span role="columnheader">{t("sessions-col-start")}</span>
+        {#if !compact}<span role="columnheader">{t("sessions-col-start")}</span>{/if}
         <span role="columnheader" class="num">{t("sessions-col-duration")}</span>
         <span role="columnheader">{t("sessions-col-models")}</span>
         <span role="columnheader" class="num">{t("sessions-col-cost")}</span>
@@ -386,26 +391,37 @@ onMount(() => {
           {#if r.live}<span class="dot" title={t("sessions-running")}></span>
             <span class="visually-hidden">{t("sessions-running")}</span>{/if}
         </span>
-        <span role="gridcell" class="name">
-          <span class="title" class:fallback={r.name.fallback} title={r.name.text}>
-            {middleEllipsis(r.name.text, 72)}
+        {@const shown = compact ? 1 : 2}
+        <span role="gridcell" class="name" class:stacked={compact}>
+          <span class="line">
+            <span class="title" class:fallback={r.name.fallback} title={r.name.text}>
+              {middleEllipsis(r.name.text, 72)}
+            </span>
+            {#if r.transcript_deleted}
+              <span title={t("sessions-deleted-tip")}><Badge tone="muted">{t("sessions-deleted")}</Badge></span>
+            {/if}
+            {#if r.project && locked == null && !compact}
+              <span class="project" title={r.project.name}>{r.project.name}</span>
+            {/if}
           </span>
-          {#if r.transcript_deleted}
-            <span title={t("sessions-deleted-tip")}><Badge tone="muted">{t("sessions-deleted")}</Badge></span>
+          {#if compact}
+            {@const sub = [locked == null ? r.project?.name : null, ago(r.first_ts)].filter(Boolean).join(" · ")}
+            <span class="sub" title={sub}>{sub}</span>
           {/if}
-          {#if r.project && locked == null}<span class="project">{r.project.name}</span>{/if}
         </span>
-        <span
-          role="gridcell"
-          class="muted"
-          title={r.first_ts != null ? new Date(r.first_ts).toLocaleString(locale()) : undefined}
-        >
-          {ago(r.first_ts)}
-        </span>
+        {#if !compact}
+          <span
+            role="gridcell"
+            class="muted"
+            title={r.first_ts != null ? new Date(r.first_ts).toLocaleString(locale()) : undefined}
+          >
+            {ago(r.first_ts)}
+          </span>
+        {/if}
         <span role="gridcell" class="num readout">{duration != null ? dur(locale(), duration) : t("value-none")}</span>
         <span role="gridcell" class="models" title={r.models.map(modelLabel).join(", ")}>
-          {#each r.models.slice(0, 2) as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
-          {#if r.models.length > 2}<span class="more">+{r.models.length - 2}</span>{/if}
+          {#each r.models.slice(0, shown) as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
+          {#if r.models.length > shown}<span class="more">+{r.models.length - shown}</span>{/if}
         </span>
         <span role="gridcell" class="num readout">{money(r.cost)}</span>
         <span role="gridcell" class="num readout">{tokensOf(r)}</span>
@@ -493,13 +509,32 @@ onMount(() => {
     border-radius: 50%;
     background: var(--signal-ok);
   }
+  /* Loading the options must not resize the drop-downs and reflow the bar (Step 18d). */
+  .filters :global(select) {
+    width: 180px;
+  }
   .name {
+    display: flex;
+    min-width: 0;
+    font: var(--type-body);
+    color: var(--text-1);
+  }
+  .name.stacked {
+    flex-direction: column;
+  }
+  .line {
     display: flex;
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
-    font: var(--type-body);
-    color: var(--text-1);
+    flex: 1 1 auto;
+  }
+  .sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--type-caption);
+    color: var(--text-2);
   }
   .title {
     min-width: 0;
@@ -521,11 +556,19 @@ onMount(() => {
   }
   .models {
     display: flex;
+    align-items: center;
     gap: 4px;
     min-width: 0;
     overflow: hidden;
   }
+  /* As a block the badge can end in an ellipsis; a flex container cuts its text mid-glyph. */
+  .models :global(.badge) {
+    display: block;
+    min-width: 0;
+    line-height: 16px;
+  }
   .more {
+    flex: none;
     font: var(--type-caption);
     color: var(--text-2);
   }

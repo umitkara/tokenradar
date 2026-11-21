@@ -39,6 +39,9 @@ import {
 const ENTRANCE_FALLBACK_MS = 1500;
 
 let content: HTMLDivElement;
+let scroller: HTMLElement;
+/** The scrollbar's width; its place is always kept (see `main` below). */
+let bar = $state(0);
 let readySent = false;
 /** Hidden until shown: the entrance transitions from here. */
 let pre = $state(true);
@@ -117,6 +120,7 @@ $effect(() => {
 });
 
 onMount(() => {
+  bar = scroller.offsetWidth - scroller.clientWidth;
   const stop = startPanel();
   const resize = new ResizeObserver(() => {
     if (readySent && inTauri()) void commands.panelResize(contentHeight());
@@ -159,7 +163,7 @@ $effect(() => {
 });
 </script>
 
-<main>
+<main bind:this={scroller} style:--bar="{bar}px">
   <div class="content" class:pre bind:this={content} tabindex="-1">
     <header>
       <div class="brand">
@@ -289,17 +293,24 @@ $effect(() => {
     height: 100%;
   }
   main {
+    /* Holds screen-reader-only text, which would otherwise stretch the document. */
+    position: relative;
     height: 100%;
     overflow-y: auto;
     /* Thin, without arrow buttons: the classic bar takes a tenth of a 360 px panel. */
     scrollbar-width: thin;
     scrollbar-color: var(--text-3) transparent;
+    /* The bar's place is kept in every view, so the header and the tabs stay put when a view
+       is tall enough to scroll (Step 18d). The content gives that width back from its end
+       padding, which keeps both margins equal. */
+    scrollbar-gutter: stable;
     color: var(--text-1);
   }
   .content {
     display: grid;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4) var(--space-3);
+    padding-inline-end: max(var(--space-1), calc(var(--space-4) - var(--bar, 0px)));
     transition:
       opacity var(--dur-base) var(--ease-out),
       translate var(--dur-base) var(--ease-out);

@@ -28,6 +28,6 @@ let { overview }: { overview: Overview } = $props();
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
     gap: var(--space-4);
-    align-items: start;
+    align-items: stretch;
   }
 </style>

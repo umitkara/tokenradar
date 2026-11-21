@@ -1804,3 +1804,29 @@
   - Pencere üstü katman: geri/ileri ve derin bağlantı doğal çalışmaz, düzenleyicinin diyalogları katman üstü katman olur. Kullanıcı reddetti.
   - Bütçeyi yükseltmek veya ayarları ayrı saymak: gerekmedi; kullanıcı onayı isterdi.
   - Mesajları dile göre ayrı yüklemek: denetim betiği tüm tembel parçaları saydığı için bütçeye yansımaz.
+
+### ADR-074 — Düzen kuralları: kaydırma payı, dar liste düzeni, üst katmanda ipucu; denetim için pipe'sız kopya
+
+**Durum:** Önerildi (2026-11-21, Adım 18d). "(kullanıcı kararı)" işaretli maddeler kullanıcıyla kararlaştırıldı; diğerleri uygulama tercihidir ve kullanıcı onayı bekler.
+
+- **Bağlam:**
+  - 18d denetimi (ana pencere ve ayarlar 3 boyut × 2 dil × 2 tema, panel 16 sahne) dört ortak kök buldu: gerektiğinde beliren kaydırma çubuğu içeriği 10–15 px kaydırıyor; liste başlıkları sütunlarıyla hizasız; kapalı ipuçları sayfayı genişletiyor, açık ipuçları kırpılıyor; 900 px'lik pencerede listelerin ad sütunu birkaç harfe iniyor.
+  - Denetim gerçek verinin taşınabilir kopyasıyla yapıldı. Statusline pipe'ının adı kullanıcının SID'inden türediği için kopya, kurulu uygulamanın pipe'ını devralıyordu.
+- **Karar:**
+  - **Denetimde bulunanların tümü düzeltilir (kullanıcı kararı).**
+  - **Kaydırma payı hep ayrılır.** Ana pencerenin içerik alanı, sanal listeler ve panel `scrollbar-gutter: stable` kullanır. Panel, çubuğun genişliğini sağ iç boşluğundan geri verir; iki kenar eşit kalır.
+  - **Sanal liste başlığı satırla aynı ızgarayı çözer.** Başlığın küçük yazı tipi hücrelere verilir (`em` sütunlar kabın yazı boyutuna göre çözülür) ve başlık, çubuğun genişliği kadar sağ boşluk bırakır.
+  - **Dar liste düzeni:** Liste 860 px'ten darsa (en küçük pencere dar, varsayılan pencere değil) ikincil sütun adın altına iner: Oturumlar'da proje ve başlangıç, Projeler'de yol (klasörde proje sayısı), Pencereler listesinde bitiş başlangıcın altına. Hiçbir bilgi gizlenmez. Oturumlar dar düzende tek model rozeti ve "+N" gösterir.
+  - **Haftalık döngüler tablosu** 900 px'in altında yatay kaydırmaz: sütunlar daralır, "Anthropic'in kırılımı" satırın ikinci satırına iner (başlığı yalnızca ekran okuyucuya kalır).
+  - **İpucu üst katmandadır.** `Tooltip`, `popover="manual"` kullanır: kapalıyken kutusu yoktur, açıkken hiçbir kaydırma kabı onu kırpmaz. Konumu `tipPosition` hesaplar (tetikleyicinin üstü ya da altı, pencere içinde). CSS anchor positioning kullanılmadı: WebKitGTK'de yok.
+  - **Yer tutucular içerik kadar yer kaplar:** grafiğin oturum şeridi, Örüntüler kartları ve statusline önizlemesi yüklenmeden önce de aynı yüksekliktedir.
+  - **Ayar bölümleri en çok 880 px genişler (kullanıcı kararı: B12 dahil "hepsi").** Statusline düzenleyicisi tam genişlikte kalır.
+  - **`TOKENRADAR_NO_PIPE` (kullanıcı kararı):** Yalnızca debug derlemelerinde, çekirdeği statusline pipe'ı olmadan başlatır. Denetim kopyası bununla çalışır; CLI okumaları spool'a yazar, kurulu uygulama açılınca içe alır.
+- **Bedel:**
+  - İçeriği sığan sayfalarda sağda çubuk genişliğinde (Windows'ta 15 px, panelde 10 px) boş şerit kalır.
+  - Dar düzende Oturumlar satırı iki satırlıdır; başlangıç saati ayrı sütun olarak sıralanmış görünmez.
+  - Ana pencere JS'i 177,8 → 179,2 KB; bütçede 0,8 KB kaldı.
+- **Alternatifler:**
+  - Üste binen (overlay) kaydırma çubuğu: WebView2'de platform ayarına bağlı, her yerde yok.
+  - Dar pencerede sütun gizlemek: bilgi kaybı; alt satıra indirmek tercih edildi.
+  - İpucunu `position: fixed` ile konumlamak: `backdrop-filter` kullanan kartlar sabit konum için kap olur, panelde kırpılırdı.

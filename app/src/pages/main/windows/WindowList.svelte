@@ -6,6 +6,7 @@
 import VirtualList from "../../../lib/components/VirtualList.svelte";
 import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
 import type { LimitKind, Scope, WindowRow } from "../../../lib/ipc/bindings";
+import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
 import { hrefFor } from "../router";
 
@@ -19,7 +20,11 @@ interface Props {
 
 let { rows, hasMore, loading, onmore, query }: Props = $props();
 
-const COLUMNS = "minmax(13em, 1.4fr) minmax(0, 1.3fr) minmax(0, 1.3fr) 6em 7em 5em 7em 6em";
+// Compact (Step 18d): start and end share a cell, one above the other.
+const WIDE = "minmax(11em, 1.4fr) minmax(0, 1.3fr) minmax(0, 1.3fr) 5em 6.5em 4.5em 6em 5em";
+const COMPACT = "minmax(7.5em, 1fr) minmax(7em, 1fr) 4.5em 5.5em 3.5em 5.5em 4em";
+let width = $state(0);
+const compact = $derived(width > 0 && width < COMPACT_LIST_WIDTH);
 
 function when(ms: number): string {
   return new Date(ms).toLocaleString(locale(), {
@@ -50,8 +55,12 @@ function hit(r: WindowRow): string {
 
 {#snippet header()}
   <span role="columnheader">{t("windows-col-limit")}</span>
-  <span role="columnheader">{t("windows-col-start")}</span>
-  <span role="columnheader">{t("windows-col-end")}</span>
+  {#if compact}
+    <span role="columnheader">{t("windows-col-start")} – {t("windows-col-end")}</span>
+  {:else}
+    <span role="columnheader">{t("windows-col-start")}</span>
+    <span role="columnheader">{t("windows-col-end")}</span>
+  {/if}
   <span role="columnheader" class="num">{t("windows-col-peak")}</span>
   <span role="columnheader">{t("windows-col-hit")}</span>
   <span role="columnheader" class="num">{t("windows-col-sessions")}</span>
@@ -63,7 +72,8 @@ function hit(r: WindowRow): string {
   items={rows}
   key={(r) => r.id}
   label={t("windows-tab-list")}
-  columns={COLUMNS}
+  columns={compact ? COMPACT : WIDE}
+  bind:width
   {header}
   {hasMore}
   {loading}
@@ -71,13 +81,20 @@ function hit(r: WindowRow): string {
   onactivate={(r) => (location.hash = hrefFor("windows", String(r.id), query))}
 >
   {#snippet row(r: WindowRow)}
-    <span role="gridcell" class="name">
-      {limitName(r.kind, r.scope)}
+    <span role="gridcell" class="name" class:stacked={compact}>
+      <span class="limit">{limitName(r.kind, r.scope)}</span>
       {#if r.open}<span class="tag">{t("windows-open")}</span>{/if}
       {#if r.estimated}<span class="tag dashed">{t("windows-estimated")}</span>{/if}
     </span>
-    <span role="gridcell" class="muted">{when(r.starts_at)}</span>
-    <span role="gridcell" class="muted">{when(r.resets_at)}</span>
+    {#if compact}
+      <span role="gridcell" class="muted both">
+        <span>{when(r.starts_at)}</span>
+        <span>{when(r.resets_at)}</span>
+      </span>
+    {:else}
+      <span role="gridcell" class="muted">{when(r.starts_at)}</span>
+      <span role="gridcell" class="muted">{when(r.resets_at)}</span>
+    {/if}
     <span role="gridcell" class="num readout" class:muted={r.estimated}>{value(r.peak_percent, r.estimated)}</span>
     <span role="gridcell" class:crit={r.hit_limit === true}>{hit(r)}</span>
     <span role="gridcell" class="num readout">{r.sessions}</span>
@@ -94,6 +111,23 @@ function hit(r: WindowRow): string {
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
+  }
+  .name.stacked {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .limit {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .both {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 16px;
+    white-space: nowrap;
   }
   .tag {
     font: var(--type-caption);

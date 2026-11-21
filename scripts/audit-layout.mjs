@@ -173,7 +173,8 @@ function pageScan() {
 
     if (r.width <= 0 || r.height <= 0) continue;
     if (!shown(el)) continue;
-    if (el.closest(".visually-hidden")) continue;
+    // Screen-reader-only content: the shared class, or the same rules inside a container query.
+    if (el.closest(".visually-hidden") || getComputedStyle(el).clipPath === "inset(50%)") continue;
 
     const { c, hard } = clipOf(el);
 
@@ -637,14 +638,15 @@ async function runMain() {
       return links[0]?.getAttribute("href") ?? null;
     })()`;
     const session = await pick("#sessions", clickLongestRow);
-    const project = await pick("#projects", longestLink("#projects/"));
+    const project = await pick("#projects?view=tree", longestLink("#projects/"));
     const week = await pick("#windows?tab=weeks", longestLink("#windows/"));
-    const window5h = await pick("#windows", clickLongestRow);
+    const window5h = await pick("#windows?tab=list", clickLongestRow);
 
     const states = [
       ["overview", "#overview"],
       ["windows", "#windows"],
       ["windows-weeks", "#windows?tab=weeks"],
+      ["windows-list", "#windows?tab=list"],
       ["windows-drawer", window5h],
       ["windows-week-drawer", week],
       ["sessions", "#sessions"],

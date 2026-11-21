@@ -116,6 +116,8 @@ function over(e: MouseEvent) {
     position: relative;
     isolation: isolate;
     width: max-content;
+    /* One line even before the preview arrives, so it does not push the page down. */
+    min-height: 20px;
     white-space: pre;
   }
   /* The columns kept free at the right: faint diagonal hatching up to the edge. */

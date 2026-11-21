@@ -68,7 +68,7 @@ const learningText = $derived.by(() => {
           <li>
             <span class="name">
               <a class="title" href={row.href} title={row.sub ? `${row.name} · ${row.sub}` : row.name}>{row.name}</a>
-              {#if row.sub}<span class="sub">{row.sub}</span>{/if}
+              {#if row.sub}<span class="sub" title={row.sub}>{row.sub}</span>{/if}
             </span>
             <span class="pct readout" class:dim title={t("overview-top-share")}>
               {row.percent == null ? t("value-none") : t("value-pct", { pct: row.percent, estimate: "yes" })}
@@ -126,8 +126,7 @@ const learningText = $derived.by(() => {
     padding: 0;
     list-style: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content max-content 64px;
-    column-gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr) max-content max-content calc(64px + var(--space-3));
   }
   li {
     display: contents;
@@ -141,6 +140,10 @@ const learningText = $derived.by(() => {
   }
   li:first-child > span {
     border-top: 0;
+  }
+  /* The gap between columns is padding, not a grid gap: the row's rule runs unbroken. */
+  li > span + span {
+    padding-inline-start: var(--space-3);
   }
   .name {
     min-width: 0;

@@ -131,6 +131,11 @@ const metrics = $derived(
 const noPercent = $derived(heatmap?.metric === "percent" && heatmap.basis == null);
 const emptyHeat = $derived(heatmap != null && (heatmap.max_total ?? 0) <= 0);
 
+// Placeholders as tall as what replaces them, so loading moves nothing (Step 18d): the legend,
+// bars, axis, readout and note of `HourBars` and of `MixChart`.
+const PAIR_BODY = "192px";
+const MIX_BODY = "212px";
+
 onMount(() => {
   if (preset) return;
   const stop = subscribeCoreEvents({
@@ -169,7 +174,10 @@ onMount(() => {
       />
     {/snippet}
     {#if !heatmap}
-      <Skeleton width="100%" height="200px" />
+      <!-- The grid's height follows its width, so the placeholder is the grid itself, empty. -->
+      <div class="pending" aria-hidden="true">
+        <HeatGrid cells={[]} max={0} {first} format={String} />
+      </div>
     {:else if noPercent}
       <p class="note">{t("patterns-percent-none")}</p>
     {:else if emptyHeat}
@@ -182,7 +190,7 @@ onMount(() => {
   <div class="pair">
     <Card title={t("patterns-hours")}>
       {#if !heatmap}
-        <Skeleton width="100%" height="160px" />
+        <Skeleton width="100%" height={PAIR_BODY} />
       {:else if noPercent || emptyHeat}
         <p class="note">{t(noPercent ? "patterns-percent-none" : "patterns-empty")}</p>
       {:else}
@@ -192,7 +200,7 @@ onMount(() => {
 
     <Card title={t("patterns-risk")}>
       {#if !risk}
-        <Skeleton width="100%" height="160px" />
+        <Skeleton width="100%" height={PAIR_BODY} />
       {:else}
         <RiskCard {risk} />
       {/if}
@@ -201,7 +209,7 @@ onMount(() => {
 
   <Card title={t("patterns-mix")}>
     {#if !mix}
-      <Skeleton width="100%" height="160px" />
+      <Skeleton width="100%" height={MIX_BODY} />
     {:else if mix.weeks.length === 0 || mix.weeks.every((w) => w.total <= 0)}
       <EmptyState title={t("patterns-empty")} />
     {:else}
@@ -229,6 +237,10 @@ onMount(() => {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
     gap: var(--space-3);
+  }
+  .pending {
+    opacity: 0.6;
+    pointer-events: none;
   }
   .note {
     margin: 0;
