@@ -45,7 +45,7 @@ describe("chartOf", () => {
     ]);
   });
 
-  it("draws window bands from the first line and hit or estimated windows from all", () => {
+  it("draws window bands from the first line, linked to their window, and hit or estimated windows from all", () => {
     const m = chartOf(
       [
         series("session", [band(1, 0, 50, false), band(2, 50, 100, true)]),
@@ -55,8 +55,8 @@ describe("chartOf", () => {
       100,
     );
     expect(m.bands).toEqual([
-      { from: 0, to: 50, kind: "window" },
-      { from: 50, to: 100, kind: "window" },
+      { from: 0, to: 50, kind: "window", href: "#windows/1" },
+      { from: 50, to: 100, kind: "window", href: "#windows/2" },
       { from: 50, to: 100, kind: "hit" },
       { from: -10, to: 90, kind: "estimated" },
     ]);

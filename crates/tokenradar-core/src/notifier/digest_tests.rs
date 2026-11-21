@@ -288,7 +288,8 @@ fn the_weekly_text_says_peak_hits_cost_project_and_change() {
     let n = plain();
     let notice = n.weekly_notice(&digest());
     assert_eq!(notice.rule, Rule::Digest);
-    assert_eq!(notice.target, NoticeTarget::Overview);
+    // A click opens the week's own window (Step 18e).
+    assert_eq!(notice.target, NoticeTarget::Window(1));
     assert_eq!(notice.title, "Last week: peak 64%");
     assert_eq!(
         notice.body,
@@ -364,6 +365,8 @@ fn the_daily_text_uses_points_when_calibrated() {
         }),
     };
     let notice = plain().daily_notice(&d);
+    // A day has no window of its own: the overview.
+    assert_eq!(notice.target, NoticeTarget::Overview);
     assert_eq!(notice.title, "Yesterday: ≈9.0 pts of the weekly limit");
     assert_eq!(
         notice.body,

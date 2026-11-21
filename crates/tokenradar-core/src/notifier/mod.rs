@@ -113,8 +113,10 @@ impl Rule {
 pub enum NoticeTarget {
     /// The tray panel: limit alerts.
     Panel,
-    /// The main window's overview: summaries.
+    /// The main window's overview: the daily summary.
     Overview,
+    /// One limit window's drawer on the windows page: the weekly summary (Step 18e).
+    Window(i64),
 }
 
 /// Something to show the user, already localized.

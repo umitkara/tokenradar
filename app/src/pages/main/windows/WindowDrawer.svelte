@@ -1,6 +1,6 @@
 <!--
   One window at `#windows/<id>` (Step 17a), as a modal side drawer over the page. Escape or
-  "Close" goes back to the list with its filters.
+  "Close" goes back where it was opened from (Step 18e), else to the list with its filters.
 
   - Usage: the measured readings (none for an estimated window, and the note says so).
   - Session contributions: the four largest sessions and the rest, stacked, each share spread
@@ -19,6 +19,7 @@ import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
 import { commands, type LimitKind, type Scope, type WindowDetail } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
+import { nav } from "../nav.svelte";
 import { hrefFor } from "../router";
 import { contribColor, contribSeries, nearestIndex, stackMax, stackPaths } from "./view";
 
@@ -59,9 +60,16 @@ onMount(() => {
   });
 });
 
+// Closing returns to the page the drawer was opened from (a session, a project, the overview,
+// Step 18e); opened by a link from outside the app, to the windows list with its filters.
 function close() {
   if (inline) return;
-  location.hash = hrefFor("windows", null, query);
+  const self = hrefFor("windows", String(id));
+  const from = nav.from;
+  location.hash =
+    from && from.href !== self && from.route !== "settings"
+      ? from.href
+      : hrefFor("windows", null, query);
 }
 
 function money(micro: number): string {

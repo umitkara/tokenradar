@@ -194,6 +194,12 @@ export const commands = {
 	openMain: (route: MainRoute | null) => typedError<null, string>(__TAURI_INVOKE("open_main", { route })),
 	/**  The main window's page rendered: show the window. */
 	mainReady: () => __TAURI_INVOKE<void>("main_ready"),
+	/**  The main window shows an analysis page (its URL fragment); the window reopens there. */
+	mainPage: (fragment: string) => __TAURI_INVOKE<void>("main_page", { fragment }),
+	/**  The project tree's closed folders (their paths), kept across windows. */
+	getTreeCollapsed: () => __TAURI_INVOKE<string[]>("get_tree_collapsed"),
+	/**  Stores the project tree's closed folders. */
+	setTreeCollapsed: (paths: string[]) => __TAURI_INVOKE<void>("set_tree_collapsed", { paths }),
 	/**  Whether the tray icon is on the taskbar or in the overflow flyout (Windows 11). */
 	getTrayPin: () => __TAURI_INVOKE<TrayPinState>("get_tray_pin"),
 	/**  "Always show the icon": the user clicked it; answers with the state read back. */
@@ -1004,10 +1010,13 @@ export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 export type MainRoute = "overview" | "windows" | "sessions" | "projects" | "patterns";
 
 /**
- *  Sent to an open main window that should switch to `0`. A new window reads the route from
- *  its URL fragment (`main.html#sessions`).
+ *  Sent to an open main window that should switch to `route` (and `param`, `#windows/42`). A
+ *  new window reads the page from its URL fragment (`main.html#sessions`).
  */
-export type MainRouteRequested = MainRoute;
+export type MainRouteRequested = {
+	route: MainRoute,
+	param: string | null,
+};
 
 export type Method = "calibrated" | "proportional" | "estimated" | "cost_only";
 
@@ -1081,8 +1090,10 @@ export type Notice = {
 export type NoticeTarget = 
 /**  The tray panel: limit alerts. */
 "panel" | 
-/**  The main window's overview: summaries. */
-"overview";
+/**  The main window's overview: the daily summary. */
+"overview" | 
+/**  One limit window's drawer on the windows page: the weekly summary (Step 18e). */
+{ window: number };
 
 /**  When and how the notifier speaks. [`NotifyPrefs::normalized`] makes any value safe to use. */
 export type NotifyPrefs = {

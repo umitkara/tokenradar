@@ -4,6 +4,7 @@ import {
   changeOf,
   countOf,
   dataState,
+  linkedFamily,
   modelRows,
   sharesSettled,
   spansOf,
@@ -69,6 +70,19 @@ describe("modelRows", () => {
     ]);
     expect(rows[0]?.width).toBe(100);
   });
+
+  it("carries each model's family for its link, none for the folded rest", () => {
+    const models = (["sonnet", "synthetic", "haiku"] as const).map((family, i) => ({
+      model: `m${i}`,
+      family,
+      cost: 3 - i,
+      tokens: 0,
+    }));
+    const rows = modelRows(models, 2);
+    expect(rows.map((r) => r.family)).toEqual(["sonnet", "synthetic", null]);
+    // Only families the sessions filter offers are linked.
+    expect(rows.map((r) => linkedFamily(r.family))).toEqual(["sonnet", null, null]);
+  });
 });
 
 describe("spansOf", () => {
@@ -84,7 +98,13 @@ describe("spansOf", () => {
     const five = series("session", [marker(9, 50)]);
     const spans = spansOf([five, weekly], 5);
     expect(spans.map((s) => s.id)).toEqual(["3", "1", "4", "5", "6"]);
-    expect(spans[0]).toMatchObject({ from: 3000, to: 3500, label: "s3", percent: 9 });
+    expect(spans[0]).toMatchObject({
+      from: 3000,
+      to: 3500,
+      label: "s3",
+      percent: 9,
+      href: "#sessions/3",
+    });
   });
 
   it("falls back to the 5-hour window, and to nothing", () => {

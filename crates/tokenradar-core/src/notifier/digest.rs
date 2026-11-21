@@ -341,7 +341,7 @@ fn weekly_text(l10n: &Localizer, clock: &dyn LocalClock, d: &WeeklyDigest) -> No
         rule: Rule::Digest,
         title,
         body: lines.join("\n"),
-        target: NoticeTarget::Overview,
+        target: NoticeTarget::Window(w.id),
     }
 }
 

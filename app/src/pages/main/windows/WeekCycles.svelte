@@ -1,6 +1,6 @@
 <!--
   Weekly cycles (Step 17a, ADR-070): one row per weekly window, newest first. Each row is a link
-  to the window's drawer.
+  to the window's drawer; a scoped limit's value opens that limit's own window (Step 18e).
 
   - Days: seven 24-hour slices from the reset, as bars on one scale for the whole table. Values
     are `≈` (calibrated local use, no "Other"), so they need not add up to the peak; the note
@@ -102,9 +102,10 @@ function surfaces(r: CycleRow): string {
   {#each data.items as r (r.window.id)}
     {@const w = r.window}
     {@const split = surfaces(r)}
-    <a class="row" role="row" href={hrefFor("windows", String(w.id), query)}>
+    <!-- The week's link covers the row (`::after`); a scoped cell is its own link on top. -->
+    <div class="row" role="row">
       <span role="cell" class="week">
-        <span>{weekSpan(w.starts_at, w.resets_at)}</span>
+        <a class="open" href={hrefFor("windows", String(w.id), query)}>{weekSpan(w.starts_at, w.resets_at)}</a>
         {#if w.open}<span class="tag">{t("windows-open")}</span>{/if}
         {#if w.estimated}<span class="tag dashed">{t("windows-estimated")}</span>{/if}
       </span>
@@ -135,13 +136,19 @@ function surfaces(r: CycleRow): string {
       {#each data.scopes as s (JSON.stringify(s))}
         {@const sp = r.scoped.find((x) => JSON.stringify(x.scope) === JSON.stringify(s))}
         <span role="cell" class="num readout" class:dim={sp?.estimated}>
-          {sp ? value(sp.peak_percent, sp.estimated) : t("value-none")}{#if sp?.hit_limit} <span class="mark" aria-label={t("patterns-risk-hit")}>!</span>{/if}
+          {#if sp}
+            <a class="scoped" href={hrefFor("windows", String(sp.window_id), query)} title={scopeName(s)}>
+              {value(sp.peak_percent, sp.estimated)}{#if sp.hit_limit} <span class="mark" aria-label={t("patterns-risk-hit")}>!</span>{/if}
+            </a>
+          {:else}
+            {t("value-none")}
+          {/if}
         </span>
       {/each}
       <span role="cell" class="surfaces" class:none={split === ""} title={t("windows-col-surfaces")}>
         {split || t("value-none")}
       </span>
-    </a>
+    </div>
   {/each}
 </div>
 </div>
@@ -182,9 +189,40 @@ function surfaces(r: CycleRow): string {
   .row:hover {
     background: var(--surface-2);
   }
-  .row:focus-visible {
+  .open {
+    color: inherit;
+    text-decoration: none;
+  }
+  /* The stretched link: the whole row opens the week. */
+  .open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .open:focus-visible {
+    outline: none;
+  }
+  .open:focus-visible::after {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
+  }
+  .row:hover .open {
+    text-decoration: underline;
+  }
+  /* Above the row's link: a scoped limit opens its own window. */
+  .scoped {
+    position: relative;
+    z-index: 1;
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--radius-control);
+  }
+  .scoped:hover {
+    text-decoration: underline;
+  }
+  .scoped:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   .week {
     display: flex;

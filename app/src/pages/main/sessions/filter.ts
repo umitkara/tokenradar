@@ -6,18 +6,20 @@
 
 import type { ModelFamily, SessionFilter, SessionSort, TimeRange } from "../../../lib/ipc/bindings";
 
-export type RangePreset = "today" | "7d" | "30d" | "all" | "custom";
+/**
+ * `since`: from an exact moment (`at`, Unix ms) until now. Only links set it ("All sessions" of
+ * the week starts at the weekly reset, mid-day, Step 18e); it has no button of its own.
+ */
+export type RangePreset = "today" | "7d" | "30d" | "all" | "custom" | "since";
 
+/** The presets a person picks from, in order. */
 export const RANGE_PRESETS: readonly RangePreset[] = ["today", "7d", "30d", "all", "custom"];
+const READABLE_RANGES: readonly RangePreset[] = [...RANGE_PRESETS, "since"];
 export const SORTS: readonly SessionSort[] = ["last_active", "started", "cost", "tokens", "impact"];
 /** The families a person can pick; `synthetic` and `unknown` are not models one works with. */
 export const FAMILIES: readonly ModelFamily[] = ["fable", "mythos", "opus", "sonnet", "haiku"];
 
-export interface SessionQuery {
-  range: RangePreset;
-  /** Local calendar days `YYYY-MM-DD`, both inclusive; only with `range: "custom"`. */
-  from: string | null;
-  to: string | null;
+export interface SessionQuery extends RangeQuery {
   project: number | null;
   family: ModelFamily | null;
   live: boolean;
@@ -30,6 +32,7 @@ export const DEFAULT_QUERY: SessionQuery = {
   range: "30d",
   from: null,
   to: null,
+  at: null,
   project: null,
   family: null,
   live: false,
@@ -97,8 +100,16 @@ export function queryText(p: URLSearchParams): string {
 /** A range preset and its custom days, as the sessions and projects lists keep them. */
 export interface RangeQuery {
   range: RangePreset;
+  /** Local calendar days `YYYY-MM-DD`, both inclusive; only with `range: "custom"`. */
   from: string | null;
   to: string | null;
+  /** Unix ms; only with `range: "since"`. */
+  at: number | null;
+}
+
+/** The query text of a list that starts at `at` (Unix ms), for a link. */
+export function sinceQuery(at: number): string {
+  return `range=since&at=${Math.floor(at)}`;
 }
 
 /**
@@ -125,33 +136,43 @@ export function rangeFilter(f: RangeQuery, now: Date): TimeRange | null {
       to.setDate(to.getDate() + 1);
       return { from: from.getTime(), to: to.getTime() };
     }
+    case "since":
+      return f.at != null ? { from: f.at, to: Math.max(end, f.at) } : null;
     case "all":
       return null;
   }
 }
 
-/** Reads `range`, `from` and `to`; a custom range needs both days, earlier first. */
+/** Reads `range`, `from`, `to` and `at`; a custom range needs both days, earlier first, and a
+ * `since` range a positive whole `at`. */
 export function parseRange(p: URLSearchParams, fallback: RangePreset): RangeQuery {
-  const range = oneOf(p.get("range"), RANGE_PRESETS) ?? fallback;
+  const range = oneOf(p.get("range"), READABLE_RANGES) ?? fallback;
   const from = range === "custom" ? day(p.get("from")) : null;
   const to = range === "custom" ? day(p.get("to")) : null;
   // ISO days compare as text.
   const days = from != null && to != null ? [from, to].sort() : null;
+  const raw = p.get("at");
+  const at = range === "since" && raw != null && /^\d{1,15}$/.test(raw) ? Number(raw) : null;
+  const usable = (range !== "custom" || days != null) && (range !== "since" || (at ?? 0) > 0);
   return {
-    range: range === "custom" && days == null ? fallback : range,
+    range: usable ? range : fallback,
     from: days?.[0] ?? null,
     to: days?.[1] ?? null,
+    at: usable && range === "since" ? at : null,
   };
 }
 
-/** Writes `range`, `from` and `to` unless the range is `fallback`. */
+/** Writes `range`, `from`, `to` and `at` unless the range is `fallback`. */
 export function writeRange(p: URLSearchParams, f: RangeQuery, fallback: RangePreset) {
   const custom = f.range === "custom" && f.from != null && f.to != null;
-  if (f.range !== fallback && (f.range !== "custom" || custom)) p.set("range", f.range);
+  const since = f.range === "since" && f.at != null;
+  const complete = (f.range !== "custom" || custom) && (f.range !== "since" || since);
+  if (f.range !== fallback && complete) p.set("range", f.range);
   if (custom && f.from && f.to) {
     p.set("from", f.from);
     p.set("to", f.to);
   }
+  if (since && f.at != null) p.set("at", String(f.at));
 }
 
 /** The backend filter for `now`. `locked` pins the project (a project's detail). */

@@ -19,6 +19,7 @@ import { commands, events, type SettingsSection } from "../../lib/ipc/bindings";
 import { inTauri } from "../../lib/ipc/runtime";
 import { TABS, tabKey, tabOf } from "../settings/tabs";
 import NavIcon from "./NavIcon.svelte";
+import { nav, nextOrigin, readOrigin, reportPage } from "./nav.svelte";
 import {
   DEFAULT_ROUTE,
   hrefFor,
@@ -61,6 +62,10 @@ let failed = $state(false);
 let heading: HTMLHeadingElement;
 let content: HTMLElement;
 let revealed = false;
+
+// A reload keeps the entry's origin; a new window has none.
+nav.from = readOrigin(history.state) ?? null;
+reportPage();
 
 // The navigation and the heading follow the page on screen, not the one still loading.
 const inSettings = $derived(page?.route === SETTINGS_ROUTE);
@@ -108,8 +113,8 @@ $effect(() => {
   };
 });
 
-function go(route: Route) {
-  const href = hrefFor(route);
+function go(route: Route, param: string | null = null) {
+  const href = hrefFor(route, param);
   if (location.hash === href) return;
   performance.mark("route-start");
   location.hash = href;
@@ -117,13 +122,23 @@ function go(route: Route) {
 
 function onhashchange() {
   const next = parseHash(location.hash);
-  // A new page or item starts at the top; a filter change (only `query`) keeps the place.
-  if (next.route !== where.route || next.param !== where.param) content.scrollTop = 0;
+  const moved = next.route !== where.route || next.param !== where.param;
+  // A new page or item starts at the top; a filter change (only `query`) keeps the place. So does
+  // a window's drawer, which opens and closes over the windows page.
+  const drawer = next.route === "windows" && where.route === "windows";
+  if (moved && !drawer) content.scrollTop = 0;
   if (next.route === SETTINGS_ROUTE && where.route !== SETTINGS_ROUTE) {
     back = hrefFor(where.route, where.param, where.query);
   }
+  // Where "Back" on the new page leads, kept in its history entry (nav.svelte.ts). A filter change
+  // inherits `nav.from`, a state proxy, which `replaceState` cannot clone: store a plain copy.
+  const from = $state.snapshot(nextOrigin(history.state, where, next, nav.from, nav.name));
+  history.replaceState({ ...(history.state ?? {}), from }, "");
+  nav.from = from;
+  if (moved) nav.name = null;
   where = next;
   if (next.route === page?.route) shown = next;
+  reportPage();
 }
 
 function onkeydown(e: KeyboardEvent) {
@@ -142,7 +157,7 @@ function openSettings(section: SettingsSection | null) {
 
 onMount(() => {
   if (!inTauri()) return;
-  const offRoute = events.mainRouteRequested.listen((e) => go(e.payload));
+  const offRoute = events.mainRouteRequested.listen((e) => go(e.payload.route, e.payload.param));
   const offSettings = events.settingsSectionRequested.listen((e) => openSettings(e.payload));
   return () => {
     void offRoute.then((f) => f());

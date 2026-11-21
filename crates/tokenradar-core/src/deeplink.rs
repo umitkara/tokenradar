@@ -6,8 +6,9 @@
 //! (Windows normalizes a toast's `launch` value to `tokenradar://panel/`):
 //! - `tokenradar://panel`
 //! - `tokenradar://main` and `tokenradar://main/<route>`
+//! - `tokenradar://main/windows/<id>`: one limit window (a weekly summary's click, Step 18e)
 //!
-//! Anything else (another host, a query, an unknown route, extra segments) is not a link.
+//! Anything else (another host, a query, an unknown route, other extra segments) is not a link.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -55,8 +56,10 @@ impl MainRoute {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Link {
     Panel,
-    /// `None`: the main window as it is (or its default page when it opens).
+    /// `None`: the main window as it is (or the page it was last on when it opens).
     Main(Option<MainRoute>),
+    /// One limit window's drawer on the windows page; the id is positive.
+    Window(i64),
 }
 
 impl Link {
@@ -66,6 +69,7 @@ impl Link {
             Self::Panel => format!("{SCHEME}panel"),
             Self::Main(None) => format!("{SCHEME}main"),
             Self::Main(Some(route)) => format!("{SCHEME}main/{}", route.as_str()),
+            Self::Window(id) => format!("{SCHEME}main/windows/{id}"),
         }
     }
 
@@ -87,7 +91,13 @@ impl Link {
         if host.eq_ignore_ascii_case("main") {
             return match path {
                 None => Some(Self::Main(None)),
-                Some(name) => MainRoute::parse(name).map(|r| Self::Main(Some(r))),
+                Some(path) => match path.split_once('/') {
+                    Some((name, id)) => (MainRoute::parse(name) == Some(MainRoute::Windows))
+                        .then(|| window_id(id))
+                        .flatten()
+                        .map(Self::Window),
+                    None => MainRoute::parse(path).map(|r| Self::Main(Some(r))),
+                },
             };
         }
         None
@@ -101,6 +111,14 @@ impl Link {
     {
         args.into_iter().find_map(|a| Self::parse(a.as_ref()))
     }
+}
+
+/// A window id as a link writes it: ASCII digits only (no sign, no spaces), positive.
+fn window_id(text: &str) -> Option<i64> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok().filter(|&id| id > 0)
 }
 
 #[cfg(test)]
@@ -148,8 +166,34 @@ mod tests {
     }
 
     #[test]
+    fn a_window_link_takes_a_positive_id_on_the_windows_page_only() {
+        assert_eq!(
+            Link::parse("tokenradar://main/windows/42"),
+            Some(Link::Window(42))
+        );
+        // Windows normalizes a toast's launch with a trailing slash.
+        assert_eq!(
+            Link::parse("TokenRadar://Main/Windows/42/"),
+            Some(Link::Window(42))
+        );
+        for arg in [
+            "tokenradar://main/windows/0",
+            "tokenradar://main/windows/-3",
+            "tokenradar://main/windows/+3",
+            "tokenradar://main/windows/ 3",
+            "tokenradar://main/windows/3x",
+            "tokenradar://main/windows//",
+            "tokenradar://main/windows/1/2",
+            "tokenradar://main/windows/99999999999999999999",
+            "tokenradar://main/sessions/1",
+        ] {
+            assert_eq!(Link::parse(arg), None, "{arg}");
+        }
+    }
+
+    #[test]
     fn uri_round_trips() {
-        let mut links = vec![Link::Panel, Link::Main(None)];
+        let mut links = vec![Link::Panel, Link::Main(None), Link::Window(7)];
         links.extend(MainRoute::ALL.map(|r| Link::Main(Some(r))));
         for link in links {
             assert_eq!(Link::parse(&link.uri()), Some(link));

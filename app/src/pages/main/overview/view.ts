@@ -6,12 +6,15 @@ import type { ChartSpan } from "../../../lib/chart/model";
 import type {
   Basis,
   CalibrationView,
+  ModelFamily,
   ModelSlice,
   Overview,
   TimeSeries,
   TokenBreakdown,
 } from "../../../lib/ipc/bindings";
 import { usd } from "../../panel/detail";
+import { hrefFor } from "../router";
+import { FAMILIES } from "../sessions/filter";
 
 export { usd };
 
@@ -50,11 +53,22 @@ export function tokenRows(t: TokenBreakdown): BarRow<TokenKind>[] {
 }
 
 /** Models by cost, most expensive first (the backend's order); at most `max`, the rest folded. */
-export function modelRows(models: readonly ModelSlice[], max = 5): BarRow[] {
+export function modelRows(
+  models: readonly ModelSlice[],
+  max = 5,
+): (BarRow & { family: ModelFamily | null })[] {
   const shown = models.slice(0, max).map((m) => ({ key: m.model, value: m.cost }));
   const rest = models.slice(max).reduce((sum, m) => sum + m.cost, 0);
   if (rest > 0) shown.push({ key: "", value: rest });
-  return bars(shown);
+  return bars(shown).map((r, i) => ({ ...r, family: r.key ? (models[i]?.family ?? null) : null }));
+}
+
+/**
+ * The family a model row links to (its sessions with `model=<family>`, Step 18e): `null` for
+ * the folded rest and for families the sessions filter does not offer.
+ */
+export function linkedFamily(family: ModelFamily | null): ModelFamily | null {
+  return family != null && FAMILIES.includes(family) ? family : null;
 }
 
 /**
@@ -76,6 +90,7 @@ export function spansOf(series: readonly TimeSeries[], max = 5): ChartSpan[] {
       to: m.end,
       label: m.name.text,
       percent: m.percent,
+      href: hrefFor("sessions", String(m.session_id)),
     }));
 }
 

@@ -723,7 +723,11 @@ fn a_due_weekly_summary_is_sent_once_across_restarts() {
     })
     .expect("weekly summary");
     assert_eq!(notice.title, "Last week: peak 60%");
-    assert_eq!(notice.target, notifier::NoticeTarget::Overview);
+    assert!(
+        matches!(notice.target, notifier::NoticeTarget::Window(id) if id > 0),
+        "{:?}",
+        notice.target
+    );
     handle.shutdown(SHUTDOWN_TIMEOUT);
 
     let handle = CoreRuntime::start(&notify_config(&env)).expect("second restart");

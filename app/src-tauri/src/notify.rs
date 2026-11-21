@@ -4,8 +4,9 @@
 //! On Windows the toast is built here instead of by `tauri-plugin-notification` (ADR-040).
 //! Windows reports a click from the Action Center only to an app with a COM activator, and the
 //! plugin has no way to name one. Our toast uses protocol activation instead: a click, on screen
-//! or in the Action Center, starts `tokenradar-app.exe tokenradar://panel` (a summary:
-//! `tokenradar://main/overview`, Step 17b). The installer
+//! or in the Action Center, starts `tokenradar-app.exe tokenradar://panel` (the daily summary:
+//! `tokenradar://main/overview`, Step 17b; the weekly one: `tokenradar://main/windows/<id>`,
+//! Step 18e). The installer
 //! registers the scheme (`plugins > deep-link` in `tauri.conf.json`). The single-instance plugin
 //! hands that launch to the running app, and a cold start opens the panel itself (`init`).
 //! A portable copy registers no scheme, so there a click does nothing. The same launch path
@@ -51,6 +52,7 @@ pub fn show(app: &AppHandle, notice: &Notice) {
     let link = match notice.target {
         NoticeTarget::Panel => Link::Panel,
         NoticeTarget::Overview => Link::Main(Some(MainRoute::Overview)),
+        NoticeTarget::Window(id) => Link::Window(id),
     };
     show_linked(app, &notice.title, &notice.body, link);
 }
@@ -180,6 +182,20 @@ mod toast {
                 .to_string();
             assert!(
                 xml.contains("launch=\"tokenradar://main/overview\""),
+                "{xml}"
+            );
+        }
+
+        #[test]
+        fn a_weekly_summary_toast_launches_its_window() {
+            let launch = tokenradar_core::deeplink::Link::Window(42).uri();
+            let xml = document("t", "b", &launch)
+                .expect("toast document")
+                .GetXml()
+                .expect("toast xml")
+                .to_string();
+            assert!(
+                xml.contains("launch=\"tokenradar://main/windows/42\""),
                 "{xml}"
             );
         }

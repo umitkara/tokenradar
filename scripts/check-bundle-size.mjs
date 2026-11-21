@@ -3,6 +3,10 @@
 // manifest of a production build (`pnpm -C app build`) and follows static imports, so shared
 // chunks count towards every page that loads them. Also fails if the dev-only gallery leaked
 // into the build. Exit code 1 on any violation.
+//
+// The main window has two JS limits (ADR-075): the first load (the entry, the opening page and
+// what they share) and the total (every page chunk the entry can `import()`). The window reopens
+// on the last page, so every page it can open on is checked; the settings are never restored.
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -12,12 +16,24 @@ import { gzipSync } from "node:zlib";
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../app/dist");
 const manifestPath = join(dist, ".vite/manifest.json");
 
-/** Gzip budgets in bytes, per entry. */
+const KB = 1024;
+
+/**
+ * Gzip budgets in bytes, per entry.
+ * - `js`, `css`: the entry with its static imports.
+ * - `first`: the entry plus one page it can open on (static imports followed), JS only. Each
+ *   page is checked on its own; the largest is reported.
+ * - `total`: the entry with every chunk it can import, statically or with `import()`, JS only.
+ */
+const MAIN_PAGES = ["Overview", "Windows", "Sessions", "Projects", "Patterns"].map(
+  (name) => `src/pages/main/routes/${name}.svelte`,
+);
 const BUDGETS = {
-  "panel.html": { js: 60 * 1024, css: 15 * 1024 },
-  // The main window: 180 KB JS including uPlot. Its pages load on demand; the check counts the
-  // entry with every page chunk it can import (worst case: all pages visited).
-  "main.html": { js: 180 * 1024, dynamic: true },
+  "panel.html": { js: 60 * KB, css: 15 * KB },
+  "main.html": {
+    first: { js: 100 * KB, pages: MAIN_PAGES },
+    total: { js: 240 * KB },
+  },
 };
 
 if (!existsSync(manifestPath)) {
@@ -37,9 +53,28 @@ function collect(key, dynamic, seen = new Set()) {
 }
 
 const gz = (file) => gzipSync(readFileSync(join(dist, file)), { level: 9 }).length;
-const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+const kb = (n) => `${(n / KB).toFixed(1)} KB`;
+
+/** Gzip JS and CSS, raw other assets, of a set of manifest keys. */
+function measure(keys) {
+  const files = { js: new Set(), css: new Set(), other: new Set() };
+  for (const key of keys) {
+    const chunk = manifest[key];
+    if (chunk.file.endsWith(".js")) files.js.add(chunk.file);
+    for (const css of chunk.css ?? []) files.css.add(css);
+    for (const asset of chunk.assets ?? []) files.other.add(asset);
+  }
+  const size = (set) => [...set].reduce((sum, f) => sum + gz(f), 0);
+  const raw = [...files.other].reduce((sum, f) => sum + readFileSync(join(dist, f)).length, 0);
+  return { js: size(files.js), css: size(files.css), assets: raw };
+}
 
 let failed = false;
+
+function report(ok, label, text) {
+  failed ||= !ok;
+  console.log(`${ok ? "ok  " : "FAIL"} ${label}: ${text}`);
+}
 
 for (const [entry, budget] of Object.entries(BUDGETS)) {
   if (!manifest[entry]) {
@@ -47,28 +82,48 @@ for (const [entry, budget] of Object.entries(BUDGETS)) {
     failed = true;
     continue;
   }
-  const files = { js: new Set(), css: new Set(), other: new Set() };
-  for (const key of collect(entry, budget.dynamic === true)) {
-    const chunk = manifest[key];
-    if (chunk.file.endsWith(".js")) files.js.add(chunk.file);
-    for (const css of chunk.css ?? []) files.css.add(css);
-    for (const asset of chunk.assets ?? []) files.other.add(asset);
+  if (budget.js !== undefined) {
+    const m = measure(collect(entry, false));
+    // Entries without a CSS budget report their CSS only (performance-budget.md has none).
+    const ok = m.js <= budget.js && (budget.css === undefined || m.css <= budget.css);
+    report(
+      ok,
+      entry,
+      `JS ${kb(m.js)} / ${kb(budget.js)}, ` +
+        `CSS ${kb(m.css)}${budget.css === undefined ? "" : ` / ${kb(budget.css)}`} (gzip); ` +
+        `other assets ${kb(m.assets)} raw`,
+    );
   }
-  const size = (set) => [...set].reduce((sum, f) => sum + gz(f), 0);
-  const js = size(files.js);
-  const css = size(files.css);
-  const assets = [...files.other].reduce(
-    (sum, f) => sum + readFileSync(join(dist, f)).length,
-    0,
-  );
-  // Entries without a CSS budget report their CSS only (performance-budget.md has none).
-  const ok = js <= budget.js && (budget.css === undefined || css <= budget.css);
-  failed ||= !ok;
-  console.log(
-    `${ok ? "ok  " : "FAIL"} ${entry}: JS ${kb(js)} / ${kb(budget.js)}, ` +
-      `CSS ${kb(css)}${budget.css === undefined ? "" : ` / ${kb(budget.css)}`} (gzip); ` +
-      `other assets ${kb(assets)} raw`,
-  );
+  if (budget.first !== undefined) {
+    let largest = null;
+    for (const page of budget.first.pages) {
+      if (!manifest[page]) {
+        console.error(`FAIL ${entry}: first-load page ${page} is not in the manifest`);
+        failed = true;
+        continue;
+      }
+      const m = measure(collect(page, false, collect(entry, false)));
+      if (largest === null || m.js > largest.js) largest = { ...m, page };
+    }
+    if (largest !== null) {
+      const name = largest.page.split("/").pop().replace(/\.svelte$/, "");
+      report(
+        largest.js <= budget.first.js,
+        `${entry} first load`,
+        `JS ${kb(largest.js)} / ${kb(budget.first.js)}, CSS ${kb(largest.css)} (gzip); ` +
+          `largest opening page: ${name}`,
+      );
+    }
+  }
+  if (budget.total !== undefined) {
+    const m = measure(collect(entry, true));
+    report(
+      m.js <= budget.total.js,
+      `${entry} total`,
+      `JS ${kb(m.js)} / ${kb(budget.total.js)}, CSS ${kb(m.css)} (gzip); ` +
+        `other assets ${kb(m.assets)} raw`,
+    );
+  }
 }
 
 if (existsSync(join(dist, "gallery.html"))) {

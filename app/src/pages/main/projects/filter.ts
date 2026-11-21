@@ -29,6 +29,7 @@ export const DEFAULT_PROJECT_QUERY: ProjectQuery = {
   range: "30d",
   from: null,
   to: null,
+  at: null,
   q: "",
   sort: "last_active",
   view: "list",

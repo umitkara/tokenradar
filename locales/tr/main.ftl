@@ -8,6 +8,20 @@ main-nav-projects = Projeler
 main-nav-patterns = Örüntüler
 main-nav-settings = Ayarlar
 main-nav-back = Geri
+
+## Ayrıntı sayfasındaki "Geri", kullanıcının geldiği sayfaya döner (Adım 18e).
+
+back-to-overview = Genel Bakış'a dön
+back-to-windows = Pencerelere dön
+back-to-sessions = Oturumlara dön
+back-to-projects = Projelere dön
+back-to-patterns = Örüntülere dön
+# $name projenin ya da oturumun adıdır.
+back-to-project = { $name } projesine dön
+back-to-session = { $name } oturumuna dön
+back-to-project-item = Projeye dön
+back-to-session-item = Oturuma dön
+back-to-window = Pencereye dön
 # Pencere başlığı: $page sayfanın adıdır.
 main-title = { $page } – TokenRadar
 main-loading = Yükleniyor…
@@ -25,6 +39,8 @@ chart-empty = Bu aralıkta henüz okuma yok.
 # Açıklama ve ipucu: limitine ulaşmış pencere.
 chart-hit-limit = Limite ulaşıldı
 chart-spans = Oturumlar
+# İpucunun son satırı: tıklama, imlecin altındaki limit penceresini açar.
+chart-band-open = Pencereyi açmak için tıklayın
 chart-span-share = Haftalık limitteki payı
 # Şeritteki bir oturumun ekran okuyucu adı. $value payıdır.
 chart-span-alt = { $name }: { $value }
@@ -41,7 +57,7 @@ overview-calibration-tip = Kullanımın bu limite nasıl sayıldığı { $n } ar
 overview-calibration-none = Kalibrasyon henüz yok
 overview-estimates-only = Yalnızca tahmini değerler var. Ölçülen değerler için statusline köprüsünü kurun ya da API erişimine izin verin.
 # Grafiğin altındaki oturum şeridinin açıklaması.
-overview-spans-note = Alttaki çizgiler haftalık limitte en büyük paya sahip 5 oturum. Üzerine gelince adı ve payı görünür.
+overview-spans-note = Alttaki çizgiler haftalık limitte en büyük paya sahip 5 oturum. Üzerine gelince adı ve payı görünür, tıklayınca oturum açılır.
 
 overview-week = Bu hafta
 # $at hafta penceresinin başladığı yerel gün ve saattir ("Çar 11:00").
@@ -80,6 +96,8 @@ overview-top-projects = Projeler
 overview-top-share = Haftalık limitteki payı
 overview-top-cost = Bu haftaki API karşılığı maliyet
 overview-top-trend = Bu haftanın günlerine göre maliyet
+overview-top-all-sessions = Bu haftanın tüm oturumları
+overview-top-all-projects = Bu haftanın tüm projeleri
 overview-learning = Paylar şimdilik maliyete oranla dağıtılıyor ve yaklaşıktır. Kalibrasyon güveni orta olunca kesinleşir. Şu an { $level ->
         [high] yüksek
         [medium] orta
@@ -130,6 +148,9 @@ sessions-range-7d = 7 gün
 sessions-range-30d = 30 gün
 sessions-range-all = Tümü
 sessions-range-custom = Özel
+# Bir bağlantının kurduğu aralık: belli bir andan şimdiye. $at yerel gün ve saattir.
+sessions-range-since = { TR_SUFFIX($at, "abl") } beri
+sessions-range-since-clear = Bu aralığı kaldır
 sessions-from = Başlangıç
 sessions-to = Bitiş
 sessions-project = Proje
@@ -172,6 +193,7 @@ sessions-clear = Filtreleri temizle
 
 session-back = Oturumlara dön
 session-breadcrumb = Konum
+session-open-project = Projeyi aç
 session-not-found = Bu oturum artık veritabanında yok.
 # $level Claude Code'un /effort değeridir; bilinmeyen değerler olduğu gibi gösterilir.
 session-effort = Efor: { $level ->
@@ -251,6 +273,8 @@ projects-per-week = { $value }/hafta
 projects-count = { NUM($n, 0) } proje
 projects-expanded = açık
 projects-collapsed = kapalı
+projects-open-all = Tümünü aç
+projects-close-all = Tümünü kapat
 projects-loading = Projeler yükleniyor…
 projects-empty = Bu aralıkta proje yok
 projects-empty-body = Claude Code bir klasörde kullanım yazdığı anda projeler burada görünür.

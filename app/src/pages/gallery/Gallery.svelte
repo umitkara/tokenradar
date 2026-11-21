@@ -26,6 +26,7 @@ import OverviewBody from "../main/overview/OverviewBody.svelte";
 import PatternsPage from "../main/patterns/PatternsPage.svelte";
 import ProjectDetail from "../main/projects/ProjectDetail.svelte";
 import ProjectList from "../main/projects/ProjectList.svelte";
+import { sinceQuery } from "../main/sessions/filter";
 import SessionDetail from "../main/sessions/SessionDetail.svelte";
 import SessionList from "../main/sessions/SessionList.svelte";
 import WindowDrawer from "../main/windows/WindowDrawer.svelte";
@@ -187,7 +188,8 @@ function change() {
   <section id="projects">
     <h2>{t("gallery-projects")}</h2>
     <div class="sessions">
-      <ProjectList query="" preset={{ rows: projectsDemo(Date.now(), sessionRows === 40 ? 24 : sessionRows), nodes: [], hidden: 3 }} />
+      <!-- Opened as the overview's "All of this week's projects" link: the "since" chip. -->
+      <ProjectList query="{sinceQuery(Date.now() - 3 * 86_400_000 - 4 * 3_600_000)}&sort=impact" preset={{ rows: projectsDemo(Date.now(), sessionRows === 40 ? 24 : sessionRows), nodes: [], hidden: 3 }} />
     </div>
   </section>
 

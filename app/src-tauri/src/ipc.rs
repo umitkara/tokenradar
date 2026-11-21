@@ -142,6 +142,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             open_settings,
             open_main,
             main_ready,
+            main_page,
+            get_tree_collapsed,
+            set_tree_collapsed,
             get_tray_pin,
             pin_tray_icon,
             open_taskbar_settings,
@@ -923,6 +926,27 @@ async fn open_main(app: AppHandle, route: Option<MainRoute>) -> Result<(), Strin
 #[specta::specta]
 async fn main_ready(app: AppHandle) {
     main_window::ready(&app);
+}
+
+/// The main window shows an analysis page (its URL fragment); the window reopens there.
+#[tauri::command]
+#[specta::specta]
+async fn main_page(app: AppHandle, fragment: String) {
+    main_window::page_shown(&app, &fragment);
+}
+
+/// The project tree's closed folders (their paths), kept across windows.
+#[tauri::command]
+#[specta::specta]
+async fn get_tree_collapsed(app: AppHandle) -> Vec<String> {
+    main_window::tree_collapsed(&app)
+}
+
+/// Stores the project tree's closed folders.
+#[tauri::command]
+#[specta::specta]
+async fn set_tree_collapsed(app: AppHandle, paths: Vec<String>) {
+    main_window::set_tree_collapsed(&app, paths);
 }
 
 /// Whether the tray icon is on the taskbar or in the overflow flyout (Windows 11).

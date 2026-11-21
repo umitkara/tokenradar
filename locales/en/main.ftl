@@ -8,6 +8,20 @@ main-nav-projects = Projects
 main-nav-patterns = Patterns
 main-nav-settings = Settings
 main-nav-back = Back
+
+## "Back" on a detail page leads to the page the user came from (Step 18e).
+
+back-to-overview = Back to the overview
+back-to-windows = Back to windows
+back-to-sessions = Back to sessions
+back-to-projects = Back to projects
+back-to-patterns = Back to patterns
+# $name is the project's or session's name.
+back-to-project = Back to { $name }
+back-to-session = Back to { $name }
+back-to-project-item = Back to the project
+back-to-session-item = Back to the session
+back-to-window = Back to the window
 # The window title: $page is the page's name.
 main-title = { $page } – TokenRadar
 main-loading = Loading…
@@ -25,6 +39,8 @@ chart-empty = No readings in this range yet.
 # Legend and tooltip: a window that reached its limit.
 chart-hit-limit = Limit reached
 chart-spans = Sessions
+# The tooltip's last line: a click opens the limit window under the pointer.
+chart-band-open = Click to open the window
 chart-span-share = Share of the weekly limit
 # Screen reader name of a session in the lane. $value is its share.
 chart-span-alt = { $name }: { $value }
@@ -41,7 +57,7 @@ overview-calibration-tip = How usage counts toward this limit, learned from { $n
 overview-calibration-none = No calibration yet
 overview-estimates-only = Only estimates so far. Install the statusline bridge or allow API access for measured values.
 # Explains the session lane under the chart.
-overview-spans-note = The lines below are the 5 sessions with the largest share of the weekly limit. Hover one for its name and share.
+overview-spans-note = The lines below are the 5 sessions with the largest share of the weekly limit. Hover one for its name and share; click it to open the session.
 
 overview-week = This week
 # $at is the local day and time the weekly window started ("Wed 11:00").
@@ -80,6 +96,8 @@ overview-top-projects = Projects
 overview-top-share = Share of the weekly limit
 overview-top-cost = API-equivalent cost this week
 overview-top-trend = Cost by day of this week
+overview-top-all-sessions = All of this week's sessions
+overview-top-all-projects = All of this week's projects
 overview-learning = Shares are split by cost for now and are approximate. They settle once calibration reaches medium confidence. Now { $level ->
         [high] high
         [medium] medium
@@ -130,6 +148,9 @@ sessions-range-7d = 7 days
 sessions-range-30d = 30 days
 sessions-range-all = All
 sessions-range-custom = Custom
+# A range set by a link: from an exact moment until now. $at is the local day and time.
+sessions-range-since = Since { $at }
+sessions-range-since-clear = Remove this range
 sessions-from = From
 sessions-to = To
 sessions-project = Project
@@ -172,6 +193,7 @@ sessions-clear = Clear filters
 
 session-back = Back to sessions
 session-breadcrumb = Breadcrumb
+session-open-project = Open the project
 session-not-found = This session is not in the database any more.
 # $level is Claude Code's /effort value; unknown values are shown as they are.
 session-effort = Effort: { $level ->
@@ -257,6 +279,8 @@ projects-count = { $n ->
     }
 projects-expanded = expanded
 projects-collapsed = collapsed
+projects-open-all = Open all
+projects-close-all = Close all
 projects-loading = Loading projects…
 projects-empty = No projects in this range
 projects-empty-body = Projects show up here as soon as Claude Code writes usage in a folder.

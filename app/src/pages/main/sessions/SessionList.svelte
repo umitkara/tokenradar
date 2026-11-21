@@ -37,6 +37,7 @@ import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
 import ExportButton from "../ExportButton.svelte";
+import { reportPage } from "../nav.svelte";
 import { countOf } from "../overview/view";
 import { hrefFor } from "../router";
 import Badge from "./Badge.svelte";
@@ -53,6 +54,7 @@ import {
   toFilter,
   toQuery,
 } from "./filter";
+import SinceChip from "./SinceChip.svelte";
 import { durationOf, impactOf, middleEllipsis, modelLabel } from "./view";
 
 interface Props {
@@ -112,7 +114,9 @@ $effect(() => {
 $effect(() => {
   const q = current;
   if (preset) return;
-  list?.reset();
+  // Untracked: the list binding itself (a list appearing) is not a new set of filters, and a
+  // reset then would drop the position it is restoring.
+  untrack(() => list?.reset());
   void loadFirst(q);
 });
 
@@ -200,18 +204,24 @@ function onsearch() {
     history.replaceState(history.state, "", hrefFor(base.route, base.param, text));
     if (locked == null) listMemory.query = text;
     current = next;
+    reportPage();
   }, 200);
 }
 
 function setRange(range: RangePreset) {
   if (range !== "custom") {
-    apply({ range, from: null, to: null });
+    apply({ range, from: null, to: null, at: null });
     return;
   }
   const today = new Date();
   const weekAgo = new Date(today);
   weekAgo.setDate(today.getDate() - 6);
-  apply({ range, from: current.from ?? formatDay(weekAgo), to: current.to ?? formatDay(today) });
+  apply({
+    range,
+    from: current.from ?? formatDay(weekAgo),
+    to: current.to ?? formatDay(today),
+    at: null,
+  });
 }
 
 function setDay(which: "from" | "to", value: string) {
@@ -310,6 +320,9 @@ onMount(() => {
       label={t("sessions-range")}
       onchange={setRange}
     />
+    {#if current.range === "since" && current.at != null}
+      <SinceChip at={current.at} onclear={() => setRange(DEFAULT_QUERY.range)} />
+    {/if}
     {#if current.range === "custom"}
       <label class="day">
         <span>{t("sessions-from")}</span>
@@ -365,6 +378,7 @@ onMount(() => {
     <VirtualList
       bind:this={list}
       {items}
+      memoryKey={hrefFor(base.route, base.param, toQuery(current))}
       key={(r) => r.id}
       label={t("sessions-list")}
       columns={compact ? COMPACT : WIDE}

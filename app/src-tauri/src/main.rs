@@ -35,6 +35,10 @@ pub fn open_link(app: &AppHandle, link: Link) {
     match link {
         Link::Panel => panel::report(panel::show(app)),
         Link::Main(route) => panel::report(main_window::show(app, route)),
+        Link::Window(id) => panel::report(main_window::show_target(
+            app,
+            Some(main_window::Target::Window(id)),
+        )),
     }
 }
 
@@ -113,7 +117,10 @@ fn main() {
         RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),
-        RunEvent::Exit => core_bridge::shutdown(app),
+        RunEvent::Exit => {
+            main_window::exiting(app);
+            core_bridge::shutdown(app);
+        }
         _ => {}
     });
 }

@@ -23,9 +23,12 @@ import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { usd } from "../../panel/detail";
+import BackLink from "../BackLink.svelte";
+import { setItemName } from "../nav.svelte";
 import BarList, { type BarItem } from "../overview/BarList.svelte";
-import { countOf, modelRows } from "../overview/view";
+import { countOf, linkedFamily, modelRows } from "../overview/view";
 import { hrefFor } from "../router";
+import { DEFAULT_QUERY, toQuery } from "../sessions/filter";
 import SessionList from "../sessions/SessionList.svelte";
 import { impactOf, modelLabel } from "../sessions/view";
 import { projectListMemory } from "./filter";
@@ -56,15 +59,27 @@ const backHref = $derived(hrefFor("projects", null, projectListMemory.query));
 const weeks = $derived(detail ? weekBars(detail.weeks) : { bars: [], byCost: false });
 const models = $derived<BarItem[]>(
   detail
-    ? modelRows(detail.models).map((r) => ({
-        key: r.key || "__rest",
-        label: r.key ? modelLabel(r.key) : t("overview-model-rest"),
-        width: r.width,
-        value: money(r.value),
-        title: `${r.key || t("overview-model-rest")} · ${pct(locale(), r.share)}`,
-      }))
+    ? modelRows(detail.models).map((r) => {
+        // The mix is all-time, so its link lists all of this project's sessions of the family.
+        const family = linkedFamily(r.family);
+        return {
+          key: r.key || "__rest",
+          label: r.key ? modelLabel(r.key) : t("overview-model-rest"),
+          width: r.width,
+          value: money(r.value),
+          title: `${r.key || t("overview-model-rest")} · ${pct(locale(), r.share)}`,
+          href: family
+            ? hrefFor("projects", String(id), toQuery({ ...DEFAULT_QUERY, range: "all", family }))
+            : undefined,
+        };
+      })
     : [],
 );
+
+// A page opened from here says "Back to <name>".
+$effect(() => {
+  setItemName(detail?.project.name ?? null);
+});
 
 async function load() {
   if (preset) return;
@@ -127,9 +142,7 @@ function span(from: number, to: number): string {
 }
 </script>
 
-<nav class="crumbs" aria-label={t("session-breadcrumb")}>
-  <a href={backHref}>← {t("project-back")}</a>
-</nav>
+<BackLink href={backHref} label="project-back" self={hrefFor("projects", String(id))} />
 
 {#if !loaded}
   <Card><Skeleton width="100%" height="120px" /></Card>
@@ -168,16 +181,19 @@ function span(from: number, to: number): string {
       <ol class="weeks" aria-label={t("project-weeks")}>
         {#each weeks.bars as w, i (w.key)}
           <!-- Fewer than 8 weeks: the newest still sits at the right edge. -->
-          <li style:grid-column-start={i === 0 ? 9 - weeks.bars.length : undefined} title="{span(w.starts, w.resets)} · {weekly(w.percent)} · {money(w.cost)}{w.estimated ? ` · ${t('project-week-estimated')}` : ''}">
-            <span class="value readout" class:dim={w.estimated}>
-              {weeks.byCost ? money(w.cost) : weekly(w.percent)}
-            </span>
-            <span class="track" aria-hidden="true">
-              {#if w.height > 0}
-                <span class="bar" class:estimated={w.estimated} style:height="max(2px, {w.height}%)"></span>
-              {/if}
-            </span>
-            <span class="when">{day(w.starts)}</span>
+          <!-- A week opens its window's drawer (Step 18e). -->
+          <li style:grid-column-start={i === 0 ? 9 - weeks.bars.length : undefined}>
+            <a href={hrefFor("windows", String(w.key))} title="{span(w.starts, w.resets)} · {weekly(w.percent)} · {money(w.cost)}{w.estimated ? ` · ${t('project-week-estimated')}` : ''}">
+              <span class="value readout" class:dim={w.estimated}>
+                {weeks.byCost ? money(w.cost) : weekly(w.percent)}
+              </span>
+              <span class="track" aria-hidden="true">
+                {#if w.height > 0}
+                  <span class="bar" class:estimated={w.estimated} style:height="max(2px, {w.height}%)"></span>
+                {/if}
+              </span>
+              <span class="when">{day(w.starts)}</span>
+            </a>
           </li>
         {/each}
       </ol>
@@ -233,15 +249,6 @@ function span(from: number, to: number): string {
 {/if}
 
 <style>
-  .crumbs a {
-    color: var(--text-2);
-    text-decoration: none;
-    font: var(--type-body);
-  }
-  .crumbs a:hover {
-    color: var(--text-1);
-    text-decoration: underline;
-  }
   .head {
     display: flex;
     flex-direction: column;
@@ -292,11 +299,24 @@ function span(from: number, to: number): string {
     list-style: none;
   }
   .weeks li {
+    min-width: 0;
+  }
+  .weeks a {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-1);
-    min-width: 0;
+    padding-block: var(--space-1);
+    border-radius: var(--radius-control);
+    color: var(--text-1);
+    text-decoration: none;
+  }
+  .weeks a:hover {
+    background: var(--surface-1);
+  }
+  .weeks a:hover .when {
+    color: var(--text-1);
+    text-decoration: underline;
   }
   .weeks .value {
     text-align: center;

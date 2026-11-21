@@ -8,8 +8,10 @@ import Card from "../../../lib/components/Card.svelte";
 import { pct, weekdayClock } from "../../../lib/i18n/format";
 import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
 import type { Overview } from "../../../lib/ipc/bindings";
+import { hrefFor } from "../router";
+import { DEFAULT_QUERY, toQuery } from "../sessions/filter";
 import BarList, { type BarItem } from "./BarList.svelte";
-import { changeOf, countOf, modelRows, tokenRows, usd } from "./view";
+import { changeOf, countOf, linkedFamily, modelRows, tokenRows, usd } from "./view";
 
 let { overview }: { overview: Overview } = $props();
 
@@ -39,20 +41,36 @@ const tokens = $derived<BarItem[]>(
   })),
 );
 const models = $derived<BarItem[]>(
-  modelRows(overview.models).map((r) => ({
-    key: r.key || "__rest",
-    label: r.key || t("overview-model-rest"),
-    width: r.width,
-    value: t("overview-cost-value", { usd: usd(r.value) }),
-    title: pct(locale(), r.share),
-  })),
+  modelRows(overview.models).map((r) => {
+    // A model leads to this week's sessions of its family, from the exact week start.
+    const family = linkedFamily(r.family);
+    const query = {
+      ...DEFAULT_QUERY,
+      range: "since" as const,
+      at: overview.week.starts_at,
+      family,
+    };
+    return {
+      key: r.key || "__rest",
+      label: r.key || t("overview-model-rest"),
+      width: r.width,
+      value: t("overview-cost-value", { usd: usd(r.value) }),
+      title: pct(locale(), r.share),
+      href: family ? hrefFor("sessions", null, toQuery(query)) : undefined,
+    };
+  }),
 );
 const empty = $derived(overview.cost === 0 && tokenTotal === 0);
 </script>
 
 <Card title={t("overview-week")}>
   {#snippet corner()}
-    <span class="since">{since}</span>
+    <!-- The week's window opens in its drawer (Step 18e). -->
+    {#if overview.week.window_id != null}
+      <a class="since" href={hrefFor("windows", String(overview.week.window_id))}>{since}</a>
+    {:else}
+      <span class="since">{since}</span>
+    {/if}
   {/snippet}
   {#if empty}
     <p class="note">{t("overview-week-empty")}</p>
@@ -95,6 +113,13 @@ const empty = $derived(overview.cost === 0 && tokenTotal === 0);
   .since {
     font: var(--type-caption);
     color: var(--text-2);
+  }
+  a.since {
+    text-decoration: none;
+  }
+  a.since:hover {
+    color: var(--text-1);
+    text-decoration: underline;
   }
   .week {
     display: grid;

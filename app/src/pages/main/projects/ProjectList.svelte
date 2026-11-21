@@ -6,7 +6,8 @@
   - Temporary folders are hidden by default; the backend applies the patterns from the settings
     and says how many projects it hid, and a link shows them.
   - Tree: a folder row opens and closes with a click, Enter, → and ←; a project row opens its
-    detail. ← on a project moves to its folder. The open state lives here only.
+    detail. ← on a project moves to its folder. Closed folders are kept by the backend
+    (Step 18e), and "Open all" / "Close all" set every folder at once.
   - Refreshes while visible on new usage, at most every 10 s.
 -->
 <script lang="ts">
@@ -31,8 +32,10 @@ import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
+import { reportPage } from "../nav.svelte";
 import { hrefFor } from "../router";
 import { formatDay, RANGE_PRESETS, type RangePreset } from "../sessions/filter";
+import SinceChip from "../sessions/SinceChip.svelte";
 import { middleEllipsis } from "../sessions/view";
 import {
   DEFAULT_PROJECT_QUERY,
@@ -83,6 +86,18 @@ let debounce: ReturnType<typeof setTimeout> | null = null;
 
 const visible = $derived(visibleNodes(nodes, collapsed));
 
+// The saved closed folders, read once; the first tree waits for them, so it does not open fully
+// and then fold.
+const savedCollapsed: Promise<void> =
+  inTauri() && !untrack(() => preset)
+    ? commands.getTreeCollapsed().then(
+        (paths) => {
+          collapsed = new Set(paths);
+        },
+        () => {},
+      )
+    : Promise.resolve();
+
 $effect(() => {
   const next = parseProjectQuery(query);
   projectListMemory.query = query;
@@ -95,8 +110,11 @@ $effect(() => {
 $effect(() => {
   const q = current;
   if (preset) return;
-  list?.reset();
-  treeList?.reset();
+  // Untracked: a list appearing is not a new set of filters (it may be restoring its position).
+  untrack(() => {
+    list?.reset();
+    treeList?.reset();
+  });
   void loadFirst(q);
 });
 
@@ -106,7 +124,7 @@ async function loadFirst(q: ProjectQuery, keep = 0) {
   lastLoad = Date.now();
   const filter = toProjectFilter(q, new Date());
   if (q.view === "tree") {
-    const result = await commands.projectTree(filter, q.sort);
+    const [result] = await Promise.all([commands.projectTree(filter, q.sort), savedCollapsed]);
     if (mine !== generation) return;
     finish(result.status === "ok");
     if (result.status === "ok") {
@@ -175,18 +193,24 @@ function onsearch() {
     history.replaceState(history.state, "", hrefFor("projects", null, text));
     projectListMemory.query = text;
     current = next;
+    reportPage();
   }, 200);
 }
 
 function setRange(range: RangePreset) {
   if (range !== "custom") {
-    apply({ range, from: null, to: null });
+    apply({ range, from: null, to: null, at: null });
     return;
   }
   const today = new Date();
   const weekAgo = new Date(today);
   weekAgo.setDate(today.getDate() - 6);
-  apply({ range, from: current.from ?? formatDay(weekAgo), to: current.to ?? formatDay(today) });
+  apply({
+    range,
+    from: current.from ?? formatDay(weekAgo),
+    to: current.to ?? formatDay(today),
+    at: null,
+  });
 }
 
 function setDay(which: "from" | "to", value: string) {
@@ -210,7 +234,18 @@ function toggle(node: ProjectNode, open?: boolean) {
   const close = open === undefined ? !next.has(node.path) : !open;
   if (close) next.add(node.path);
   else next.delete(node.path);
+  setCollapsed(next);
+}
+
+/** Closed folders are kept by the backend, so the tree reopens as it was left (Step 18e). */
+function setCollapsed(next: Set<string>) {
   collapsed = next;
+  if (inTauri() && !preset) void commands.setTreeCollapsed([...next]);
+}
+
+/** "Open all" forgets every closed folder; "Close all" closes every folder in the tree. */
+function setAll(open: boolean) {
+  setCollapsed(open ? new Set() : new Set(nodes.filter((n) => n.children > 0).map((n) => n.path)));
 }
 
 function activateNode(node: ProjectNode) {
@@ -327,6 +362,9 @@ onMount(() => {
       placeholder={t("projects-search-placeholder")}
     />
     <Segmented value={current.range} options={rangeOptions} label={t("sessions-range")} onchange={setRange} />
+    {#if current.range === "since" && current.at != null}
+      <SinceChip at={current.at} onclear={() => setRange(DEFAULT_PROJECT_QUERY.range)} />
+    {/if}
     {#if current.range === "custom"}
       <label class="day">
         <span>{t("sessions-from")}</span>
@@ -353,6 +391,12 @@ onMount(() => {
       label={t("sessions-sort")}
       onchange={(sort: ProjectSort) => apply({ sort })}
     />
+    {#if current.view === "tree" && nodes.some((n) => n.children > 0)}
+      <span class="fold">
+        <button type="button" class="link" onclick={() => setAll(true)}>{t("projects-open-all")}</button>
+        <button type="button" class="link" onclick={() => setAll(false)}>{t("projects-close-all")}</button>
+      </span>
+    {/if}
   </search>
 
   {#if hidden != null && hidden > 0}
@@ -380,6 +424,7 @@ onMount(() => {
     <VirtualList
       bind:this={treeList}
       items={visible}
+      memoryKey={hrefFor("projects", null, toProjectQuery(current))}
       key={(n) => n.path}
       label={t("projects-tree")}
       {columns}
@@ -423,6 +468,7 @@ onMount(() => {
     <VirtualList
       bind:this={list}
       items={rows}
+      memoryKey={hrefFor("projects", null, toProjectQuery(current))}
       key={(r) => r.id}
       label={t("projects-list")}
       {columns}
@@ -493,6 +539,28 @@ onMount(() => {
     color: var(--text-1);
     font: var(--type-body);
     color-scheme: inherit;
+  }
+  .fold {
+    display: inline-flex;
+    gap: var(--space-1);
+  }
+  .link {
+    min-height: 32px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-2);
+    font: var(--type-body);
+    cursor: pointer;
+  }
+  .link:hover {
+    background: var(--surface-1);
+    color: var(--text-1);
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
   }
   .note {
     margin: 0;

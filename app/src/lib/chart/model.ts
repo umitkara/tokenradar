@@ -31,6 +31,15 @@ export interface ChartBand {
   from: number;
   to: number;
   kind: "window" | "hit" | "estimated";
+  /** Where a click inside the band leads (its window's drawer, Step 18e). */
+  href?: string;
+}
+
+/** The band under `at`, the last one listed winning where bands overlap. */
+export function bandAt(bands: readonly ChartBand[], at: number): ChartBand | null {
+  let found: ChartBand | null = null;
+  for (const b of bands) if (at >= b.from && at < b.to) found = b;
+  return found;
 }
 
 /**
@@ -44,6 +53,8 @@ export interface ChartSpan {
   label: string;
   /** `≈` points of the limit; `null` without a percentage. */
   percent: number | null;
+  /** The session's page (Step 18e). */
+  href?: string;
 }
 
 export interface ChartModel {

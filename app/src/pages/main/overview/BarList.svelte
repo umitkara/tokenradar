@@ -12,6 +12,8 @@ export interface BarItem {
   value: string;
   /** Hover text: the exact value and share. */
   title?: string;
+  /** Where the label leads (a model's sessions, Step 18e). */
+  href?: string;
 }
 
 let { items, label }: { items: BarItem[]; label: string } = $props();
@@ -20,7 +22,11 @@ let { items, label }: { items: BarItem[]; label: string } = $props();
 <ul class="bars" aria-label={label}>
   {#each items as item (item.key)}
     <li title={item.title}>
-      <span class="label">{item.label}</span>
+      {#if item.href}
+        <a class="label" href={item.href}>{item.label}</a>
+      {:else}
+        <span class="label">{item.label}</span>
+      {/if}
       <span class="track" aria-hidden="true">
         {#if item.width > 0}
           <span class="bar" style:width="max(4px, {item.width}%)"></span>
@@ -52,6 +58,12 @@ let { items, label }: { items: BarItem[]; label: string } = $props();
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: 220px;
+  }
+  a.label {
+    text-decoration: none;
+  }
+  a.label:hover {
+    text-decoration: underline;
   }
   .track {
     display: block;

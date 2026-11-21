@@ -8,6 +8,11 @@
 //! - **Geometry:** position, size and maximized state are kept in `kv`. A saved position whose
 //!   title bar would not be reachable on any monitor's work area (a monitor was unplugged) is
 //!   dropped and the window opens centered.
+//! - **Last page** (Step 18e, ADR-075): the page reports each analysis page it shows
+//!   (`main_page`, kept in memory); hiding the window stores the last one in `kv`. A window
+//!   created without a target opens there; a target (deep link, `tokenradar open <page>`, a
+//!   toast) always wins. The settings are never reported, so a window closed on them reopens on
+//!   the page their "Back" leads to.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -34,16 +39,27 @@ const READY_TIMEOUT: Duration = Duration::from_millis(1500);
 const MIN_SIZE: (f64, f64) = (900.0, 600.0);
 const DEFAULT_SIZE: (f64, f64) = (1180.0, 760.0);
 const KV_GEOMETRY: &str = "main_window_geometry";
+const KV_PAGE: &str = "main_window_page";
+/// Longer than any fragment the page writes (route, id, a list's filters and search text).
+const MAX_PAGE_LEN: usize = 1024;
+const KV_TREE: &str = "projects_tree_collapsed";
+const MAX_TREE_PATHS: usize = 1000;
+const MAX_TREE_PATH_LEN: usize = 1024;
 
-/// Sent to an open main window that should switch to `0`. A new window reads the route from
-/// its URL fragment (`main.html#sessions`).
+/// Sent to an open main window that should switch to `route` (and `param`, `#windows/42`). A
+/// new window reads the page from its URL fragment (`main.html#sessions`).
 #[derive(Debug, Clone, Serialize, Type, Event)]
-pub struct MainRouteRequested(pub MainRoute);
+pub struct MainRouteRequested {
+    pub route: MainRoute,
+    pub param: Option<String>,
+}
 
 /// What a caller wants the window to show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Route(MainRoute),
+    /// One limit window's drawer on the windows page.
+    Window(i64),
     /// The settings page: on a section, or as it is.
     Settings(Option<SettingsSection>),
 }
@@ -53,6 +69,7 @@ impl Target {
     fn fragment(self) -> String {
         match self {
             Self::Route(route) => route.as_str().to_owned(),
+            Self::Window(id) => format!("{}/{id}", MainRoute::Windows.as_str()),
             Self::Settings(None) => "settings".to_owned(),
             Self::Settings(Some(section)) => format!("settings?section={}", section.as_str()),
         }
@@ -61,10 +78,30 @@ impl Target {
     /// Tells an open window's page.
     fn send(self, app: &AppHandle) {
         let _ = match self {
-            Self::Route(route) => MainRouteRequested(route).emit_to(app, LABEL),
+            Self::Route(route) => MainRouteRequested { route, param: None }.emit_to(app, LABEL),
+            Self::Window(id) => MainRouteRequested {
+                route: MainRoute::Windows,
+                param: Some(id.to_string()),
+            }
+            .emit_to(app, LABEL),
             Self::Settings(section) => SettingsSectionRequested(section).emit_to(app, LABEL),
         };
     }
+}
+
+/// A fragment the page reported (`sessions/42?range=7d`), if it is one of the analysis pages:
+/// its route is known and it holds nothing that could leave the fragment. `None` otherwise.
+fn page_fragment(text: &str) -> Option<&str> {
+    let text = text.strip_prefix('#').unwrap_or(text);
+    if text.is_empty()
+        || text.len() > MAX_PAGE_LEN
+        || !text.bytes().all(|b| b.is_ascii_graphic())
+        || text.contains('#')
+    {
+        return None;
+    }
+    let end = text.find(['/', '?']).unwrap_or(text.len());
+    MainRoute::parse(&text[..end]).map(|_| text)
 }
 
 /// Managed by Tauri.
@@ -78,6 +115,8 @@ struct Inner {
     page: Page,
     /// A target asked for while the page was loading: sent once it is ready.
     pending: Option<Target>,
+    /// The analysis page on screen, as the page reported it; stored when the window hides.
+    last_page: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -132,9 +171,79 @@ pub fn show_target(app: &AppHandle, target: Option<Target>) -> tauri::Result<()>
     }
 }
 
+/// The page reported the analysis page it shows (`#` fragment); unknown text is ignored.
+pub fn page_shown(app: &AppHandle, fragment: &str) {
+    if let Some(page) = page_fragment(fragment) {
+        state(app).last_page = Some(page.to_owned());
+    }
+}
+
+/// The fragment a window created without a target opens on: the stored last page.
+fn last_page(app: &AppHandle) -> Option<String> {
+    let text = core_bridge::store(app)?.kv_get(KV_PAGE).ok()??;
+    page_fragment(&text).map(str::to_owned)
+}
+
+/// The app quits: a window still on screen was never hidden, so its page is stored now. Runs
+/// before the core stops.
+pub fn exiting(app: &AppHandle) {
+    save_last_page(app);
+}
+
+fn save_last_page(app: &AppHandle) {
+    let Some(page) = state(app).last_page.clone() else {
+        return;
+    };
+    if let Some(store) = core_bridge::store(app)
+        && let Err(error) = store.writer().kv_set(KV_PAGE.to_owned(), page)
+    {
+        tracing::warn!(%error, "main window page not saved");
+    }
+}
+
+/// The project tree's closed folders (paths), as the page last stored them; empty without any.
+pub fn tree_collapsed(app: &AppHandle) -> Vec<String> {
+    core_bridge::store(app)
+        .and_then(|store| store.kv_get(KV_TREE).ok().flatten())
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+        .map(collapsed_paths)
+        .unwrap_or_default()
+}
+
+/// Stores the project tree's closed folders (Step 18e).
+pub fn set_tree_collapsed(app: &AppHandle, paths: Vec<String>) {
+    let Some(store) = core_bridge::store(app) else {
+        return;
+    };
+    let Ok(text) = serde_json::to_string(&collapsed_paths(paths)) else {
+        return;
+    };
+    if let Err(error) = store.writer().kv_set(KV_TREE.to_owned(), text) {
+        tracing::warn!(%error, "project tree state not saved");
+    }
+}
+
+/// At most [`MAX_TREE_PATHS`] distinct folder paths, each at most [`MAX_TREE_PATH_LEN`] bytes.
+fn collapsed_paths(paths: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for path in paths {
+        if out.len() == MAX_TREE_PATHS {
+            break;
+        }
+        if !path.is_empty() && path.len() <= MAX_TREE_PATH_LEN && !out.contains(&path) {
+            out.push(path);
+        }
+    }
+    out
+}
+
 fn create(app: &AppHandle, target: Option<Target>) -> tauri::Result<()> {
-    let url = match target {
-        Some(target) => format!("main.html#{}", target.fragment()),
+    let fragment = match target {
+        Some(target) => Some(target.fragment()),
+        None => last_page(app),
+    };
+    let url = match fragment {
+        Some(fragment) => format!("main.html#{fragment}"),
         None => "main.html".to_owned(),
     };
     let saved = load_geometry(app);
@@ -167,6 +276,7 @@ fn create(app: &AppHandle, target: Option<Target>) -> tauri::Result<()> {
             since: Instant::now(),
         };
         s.pending = None;
+        s.last_page = None;
     }
     let handle = app.clone();
     window.on_window_event(move |event| match event {
@@ -237,6 +347,7 @@ fn hide(app: &AppHandle) {
         return;
     };
     save_geometry(app, &window);
+    save_last_page(app);
     report(window.hide());
     let generation = {
         let mut s = state(app);
@@ -388,11 +499,56 @@ mod tests {
     #[test]
     fn a_new_window_opens_on_the_target() {
         assert_eq!(Target::Route(MainRoute::Sessions).fragment(), "sessions");
+        assert_eq!(Target::Window(42).fragment(), "windows/42");
         assert_eq!(Target::Settings(None).fragment(), "settings");
         assert_eq!(
             Target::Settings(Some(SettingsSection::Api)).fragment(),
             "settings?section=api"
         );
+    }
+
+    #[test]
+    fn only_analysis_pages_are_kept_as_the_last_page() {
+        for (text, kept) in [
+            ("sessions", "sessions"),
+            (
+                "#projects/12?range=7d&q=orbit%20api",
+                "projects/12?range=7d&q=orbit%20api",
+            ),
+            ("windows/42?tab=list", "windows/42?tab=list"),
+            ("Overview", "Overview"),
+        ] {
+            assert_eq!(page_fragment(text), Some(kept), "{text}");
+        }
+        let long = format!("sessions?q={}", "a".repeat(MAX_PAGE_LEN));
+        for text in [
+            "",
+            "#",
+            "settings/general",
+            "settings?section=api",
+            "unknown",
+            "sessions?q=a b",
+            "sessions\n",
+            "sessions#x",
+            "sessionsx",
+            long.as_str(),
+        ] {
+            assert_eq!(page_fragment(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn closed_folders_are_distinct_bounded_paths() {
+        let paths = vec![
+            "C:\\a".to_owned(),
+            String::new(),
+            "C:\\a".to_owned(),
+            "x".repeat(MAX_TREE_PATH_LEN + 1),
+            "C:\\b".to_owned(),
+        ];
+        assert_eq!(collapsed_paths(paths), ["C:\\a", "C:\\b"]);
+        let many = (0..MAX_TREE_PATHS + 5).map(|i| format!("p{i}")).collect();
+        assert_eq!(collapsed_paths(many).len(), MAX_TREE_PATHS);
     }
 
     #[test]

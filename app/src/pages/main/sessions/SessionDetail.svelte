@@ -25,6 +25,8 @@ import {
 import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
+import BackLink from "../BackLink.svelte";
+import { setItemName } from "../nav.svelte";
 import { countOf } from "../overview/view";
 import { hrefFor } from "../router";
 import Badge from "./Badge.svelte";
@@ -55,6 +57,11 @@ const chart = $derived(detail ? costChart(detail.timeline, detail.bucket_ms) : n
 const bands = $derived(detail ? windowBands(detail.impact) : []);
 const impact = $derived(detail ? impactRows(detail.impact) : []);
 const backHref = $derived(hrefFor("sessions", null, listMemory.query));
+
+// A page opened from here says "Back to <name>".
+$effect(() => {
+  setItemName(detail?.session.name.text ?? null);
+});
 
 async function load() {
   if (preset) return;
@@ -123,9 +130,7 @@ async function openDir(path: string) {
 }
 </script>
 
-<nav class="crumbs" aria-label={t("session-breadcrumb")}>
-  <a href={backHref}>← {t("session-back")}</a>
-</nav>
+<BackLink href={backHref} label="session-back" self={hrefFor("sessions", String(id))} />
 
 {#if !loaded}
   <Card><Skeleton width="100%" height="120px" /></Card>
@@ -144,7 +149,11 @@ async function openDir(path: string) {
       {s.name.text}
     </h2>
     <div class="badges">
-      {#if s.project}<Badge tone="accent">{s.project.name}</Badge>{/if}
+      {#if s.project}
+        <a class="badge-link" href={hrefFor("projects", String(s.project.id))} title={t("session-open-project")}>
+          <Badge tone="accent">{s.project.name}</Badge>
+        </a>
+      {/if}
       {#each s.models as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
       {#each detail.efforts as level (level)}<Badge>{t("session-effort", { level })}</Badge>{/each}
       {#if detail.fast}
@@ -198,7 +207,7 @@ async function openDir(path: string) {
             {@const style = shareStyle(r.basis)}
             <tr class:weekly={r.kind !== "session"}>
               <th scope="row">
-                <span class="window">{limitName(r)}</span>
+                <a class="window" href={hrefFor("windows", String(r.window_id))}>{limitName(r)}</a>
                 <span class="when">{new Date(r.starts_at).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}</span>
               </th>
               <td class="num readout" class:dim={style.dim}>
@@ -286,14 +295,18 @@ async function openDir(path: string) {
 {/if}
 
 <style>
-  .crumbs a {
-    color: var(--text-2);
+  .badge-link {
+    display: inline-flex;
+    border-radius: var(--radius-control);
     text-decoration: none;
-    font: var(--type-body);
   }
-  .crumbs a:hover {
+  .badge-link:hover :global(.badge) {
     color: var(--text-1);
     text-decoration: underline;
+  }
+  .badge-link:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   .head {
     display: flex;
@@ -367,8 +380,13 @@ async function openDir(path: string) {
   .num {
     text-align: end;
   }
+  /* A row link like every other: text color, underlined on hover. */
   .window {
     color: var(--text-1);
+    text-decoration: none;
+  }
+  .window:hover {
+    text-decoration: underline;
   }
   .when {
     margin-inline-start: var(--space-2);

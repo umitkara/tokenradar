@@ -53,13 +53,14 @@ function keydown(e: KeyboardEvent) {
 </script>
 
 <div class="segmented" role="radiogroup" aria-label={label} bind:this={group} onkeydown={keydown} tabindex="-1">
-  {#each options as option (option.value)}
+  {#each options as option, i (option.value)}
     {@const on = option.value === value}
+    <!-- With no option chosen (a range set by a link), Tab still reaches the first one. -->
     <button
       type="button"
       role="radio"
       aria-checked={on}
-      tabindex={on ? 0 : -1}
+      tabindex={on || (i === 0 && !options.some((o) => o.value === value)) ? 0 : -1}
       {disabled}
       onclick={() => pick(option.value)}
     >

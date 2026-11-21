@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_QUERY, parseQuery, type SessionQuery, toFilter, toQuery } from "./filter";
+import {
+  DEFAULT_QUERY,
+  parseQuery,
+  type SessionQuery,
+  sinceQuery,
+  toFilter,
+  toQuery,
+} from "./filter";
 
 const q = (over: Partial<SessionQuery>): SessionQuery => ({ ...DEFAULT_QUERY, ...over });
 
@@ -44,6 +51,23 @@ describe("toQuery / parseQuery", () => {
     expect(toQuery(q({ range: "custom" }))).toBe("");
     expect(toQuery(q({ q: "   " }))).toBe("");
   });
+
+  it("round-trips a since range from a link, with the exact moment", () => {
+    const at = new Date(2026, 10, 18, 11, 0).getTime();
+    expect(sinceQuery(at)).toBe(`range=since&at=${at}`);
+    const f = parseQuery(`${sinceQuery(at)}&model=opus`);
+    expect(f).toEqual(q({ range: "since", at, family: "opus" }));
+    expect(toQuery(f)).toBe(`range=since&at=${at}&model=opus`);
+  });
+
+  it("needs a positive whole moment for a since range", () => {
+    for (const bad of ["", "at=", "at=-5", "at=0", "at=1.5", "at=12abc", "at=1e12"]) {
+      expect(parseQuery(`range=since&${bad}`)).toEqual(DEFAULT_QUERY);
+    }
+    // `at` without `since` is ignored, and a since range without one is not written.
+    expect(parseQuery("at=123").at).toBeNull();
+    expect(toQuery(q({ range: "since" }))).toBe("");
+  });
 });
 
 describe("toFilter", () => {
@@ -66,6 +90,17 @@ describe("toFilter", () => {
     expect(f.range).toEqual({
       from: new Date(2026, 10, 1).getTime(),
       to: new Date(2026, 10, 11).getTime(),
+    });
+  });
+
+  it("starts a since range at its moment and ends it now", () => {
+    const at = new Date(2026, 10, 18, 11, 0).getTime();
+    expect(toFilter(q({ range: "since", at }), now).range).toEqual({ from: at, to: now.getTime() });
+    // A moment after now (a clock change) is an empty range, not a reversed one.
+    const later = now.getTime() + 1000;
+    expect(toFilter(q({ range: "since", at: later }), now).range).toEqual({
+      from: later,
+      to: later,
     });
   });
 

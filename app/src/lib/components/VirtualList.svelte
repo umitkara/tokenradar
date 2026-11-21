@@ -9,9 +9,34 @@
     opens the row too. Other keys go to `onkey` (a tree's ← and →).
   - Paging: when the rendered slice comes within `overscan` rows of the end and `hasMore`,
     `onmore` is called (once per page; the caller sets `loading` while it fetches).
+  - `memoryKey` (Step 18e, ADR-075): the scroll position and active row are kept in memory
+    under it when the list goes away, and restored when a list with the same key comes back
+    (back from a detail). Pages are fetched until the remembered row count is there again.
+    Memory only: a new window starts at the top.
 -->
+<script lang="ts" module>
+interface Position {
+  top: number;
+  active: number | null;
+  count: number;
+}
+
+/** Positions of lists no longer on screen, by `memoryKey`; a few dozen at most per session. */
+const positions = new Map<string, Position>();
+const MAX_POSITIONS = 50;
+
+function remember(key: string, p: Position) {
+  positions.delete(key);
+  positions.set(key, p);
+  if (positions.size > MAX_POSITIONS) {
+    const oldest = positions.keys().next().value;
+    if (oldest !== undefined) positions.delete(oldest);
+  }
+}
+</script>
+
 <script lang="ts" generics="T">
-import type { Snippet } from "svelte";
+import { onDestroy, type Snippet, untrack } from "svelte";
 import { isNavKey, moveSelection, scrollToShow, visibleRange } from "../virtual";
 
 interface Props {
@@ -32,6 +57,8 @@ interface Props {
   onkey?: (key: string, item: T, index: number) => boolean;
   /** Out: the list's width in CSS px, for callers that pick `columns` by it. */
   width?: number;
+  /** Keeps the position under this key while the list is away (its page and filters). */
+  memoryKey?: string;
 }
 
 let {
@@ -48,6 +75,7 @@ let {
   onactivate,
   onkey,
   width = $bindable(0),
+  memoryKey,
 }: Props = $props();
 
 const OVERSCAN = 6;
@@ -72,8 +100,39 @@ $effect(() => {
   if (viewport > 0) bar = scroller.offsetWidth - scroller.clientWidth;
 });
 
+/** The position to come back to, until it is restored or the filters change. */
+let restore = $state<Position | null>(
+  untrack(() => (memoryKey ? (positions.get(memoryKey) ?? null) : null)),
+);
+
 $effect(() => {
-  if (hasMore && !loading && viewport > 0 && range.end >= items.length - OVERSCAN) onmore?.();
+  const short = restore != null && items.length < restore.count;
+  if (hasMore && !loading && viewport > 0 && (short || range.end >= items.length - OVERSCAN)) {
+    onmore?.();
+  }
+});
+
+// Enough rows (or no more to fetch) and a laid-out viewport: jump back.
+$effect(() => {
+  const p = restore;
+  if (p == null || viewport === 0 || (items.length < p.count && hasMore)) return;
+  restore = null;
+  scroller.scrollTop = p.top;
+  scrollTop = scroller.scrollTop;
+  active = p.active != null && p.active < items.length ? p.active : null;
+});
+
+// A prop read only at teardown gives its last read value, here the key the list was created
+// with: follow it, so the position is kept under the filters on screen when the list goes.
+let lastKey = untrack(() => memoryKey);
+$effect.pre(() => {
+  lastKey = memoryKey;
+});
+
+onDestroy(() => {
+  if (lastKey && items.length > 0) {
+    remember(lastKey, { top: scrollTop, active, count: items.length });
+  }
 });
 
 function show(index: number) {
@@ -116,6 +175,7 @@ export function select(index: number) {
 /** Back to the top, for a new set of filters. */
 export function reset() {
   active = null;
+  restore = null;
   if (scroller) scroller.scrollTop = 0;
 }
 </script>

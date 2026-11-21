@@ -42,6 +42,15 @@ describe("toProjectQuery / parseProjectQuery", () => {
     expect(toProjectQuery(q({ range: "7d" }))).toBe("range=7d");
     expect(parseProjectQuery("range=7d").range).toBe("7d");
   });
+
+  it("round-trips the since range of the overview's link", () => {
+    const at = new Date(2026, 10, 18, 11, 0).getTime();
+    const f = q({ range: "since", at, sort: "impact" });
+    const text = toProjectQuery(f);
+    expect(text).toBe(`range=since&at=${at}&sort=impact`);
+    expect(parseProjectQuery(text)).toEqual(f);
+    expect(toProjectFilter(f, new Date(2026, 10, 21, 12)).range?.from).toBe(at);
+  });
 });
 
 describe("toProjectFilter", () => {

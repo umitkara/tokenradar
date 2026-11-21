@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   align,
+  bandAt,
   type ChartLine,
   latest,
   shortDate,
@@ -116,5 +117,21 @@ describe("labels in both languages", () => {
   it("formats the tooltip time", () => {
     expect(tooltipTime("tr", false, local(19, 14, 5))).toBe("Per 19 Kas 14:05");
     expect(tooltipTime("en", true, local(19, 14, 5))).toBe("Thu Nov 19 2:05 PM");
+  });
+});
+
+describe("bandAt", () => {
+  const bands = [
+    { from: 0, to: 50, kind: "window" as const, href: "#windows/1" },
+    { from: 50, to: 100, kind: "window" as const, href: "#windows/2" },
+    { from: 40, to: 60, kind: "hit" as const, href: "#windows/9" },
+  ];
+
+  it("finds the band under a moment, its end excluded, the last listed winning", () => {
+    expect(bandAt(bands, 10)?.href).toBe("#windows/1");
+    expect(bandAt(bands, 50)?.href).toBe("#windows/9");
+    expect(bandAt(bands, 70)?.href).toBe("#windows/2");
+    expect(bandAt(bands, 100)).toBeNull();
+    expect(bandAt([], 10)).toBeNull();
   });
 });

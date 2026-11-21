@@ -10,7 +10,9 @@
     a window that reached its limit in the critical tint, an estimated window in grey.
   - No animation (ADR-019): uPlot draws once per change.
   - `model.spans`: a lane under the plot, one row per session, on the plot's own x scale. Each
-    span is a focusable mark; hover or focus shows its name and share in the same tooltip.
+    span is a focusable mark; hover or focus shows its name and share in the same tooltip. A span
+    with `href` is a link to its session (Step 18e).
+  - A band with `href` opens on click (a window's drawer); the tooltip says so.
 -->
 <script lang="ts">
 import { onMount } from "svelte";
@@ -21,6 +23,7 @@ import { hour12, locale, t } from "../i18n/i18n.svelte";
 import ChartTooltip, { type TooltipRow } from "./ChartTooltip.svelte";
 import {
   align,
+  bandAt,
   type ChartModel,
   latest,
   spanBox,
@@ -50,6 +53,12 @@ let themeEpoch = $state(0);
 let tip = $state<{ title: string; rows: TooltipRow[]; x: number; y: number } | null>(null);
 /** The plot area inside the canvas, CSS px: where the span lane lines up. */
 let box = $state<{ left: number; width: number } | null>(null);
+/** The band link under the pointer (a window's drawer); a click follows it. */
+let link = $state<string | null>(null);
+
+function follow() {
+  if (link) location.hash = link;
+}
 
 const FONT = '11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 const Y_SPLITS = [0, 25, 50, 75, 100];
@@ -115,6 +124,7 @@ function updateTip(u: uPlot, colors: ChartColors) {
   const { left, top, idx } = u.cursor;
   if (idx == null || left == null || top == null || left < 0) {
     tip = null;
+    link = null;
     return;
   }
   const at = aligned.xs[idx];
@@ -132,6 +142,15 @@ function updateTip(u: uPlot, colors: ChartColors) {
   }
   if (model.bands.some((b) => b.kind === "hit" && b.from <= at && at < b.to)) {
     rows.push({ label: t("chart-hit-limit"), value: "", color: "", note: true });
+  }
+  // The window under the pointer, opened by a click; the tooltip says so.
+  link =
+    bandAt(
+      model.bands.filter((b) => b.href),
+      u.posToVal(left, "x"),
+    )?.href ?? null;
+  if (link && rows.length > 0) {
+    rows.push({ label: t("chart-band-open"), value: "", color: "", note: true });
   }
   if (rows.length === 0) {
     tip = null;
@@ -214,6 +233,7 @@ function destroy() {
   plot = null;
   tip = null;
   box = null;
+  link = null;
 }
 
 function measure(u: uPlot) {
@@ -295,8 +315,21 @@ onMount(() => {
 </script>
 
 <div class="chart" style:min-height="{height + lane}px">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="plot" bind:this={host} role="img" aria-label={summary} onpointerleave={() => (tip = null)}></div>
+  <!-- A click on a band is a pointer shortcut; keyboard users reach the same window from the
+       windows page, so the plot stays one image to assistive tech. -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+  <div
+    class="plot"
+    class:linked={link != null}
+    bind:this={host}
+    role="img"
+    aria-label={summary}
+    onclick={follow}
+    onpointerleave={() => {
+      tip = null;
+      link = null;
+    }}
+  ></div>
   {#if empty}
     <p class="empty">{t("chart-empty")}</p>
   {/if}
@@ -310,7 +343,21 @@ onMount(() => {
       {#each spans as span, i (span.id)}
         {@const at = spanBox(span, model.from, model.to, box.width)}
         <li style:height="{SPAN_ROW}px">
-          {#if at}
+          {#if at && span.href}
+            <!-- A session's span opens the session (Step 18e). -->
+            <a
+              class="span"
+              class:none={span.percent == null}
+              href={span.href}
+              style:left="{at.left}px"
+              style:width="{at.width}px"
+              aria-label={t("chart-span-alt", { name: span.label, value: spanText(span.percent) })}
+              onpointerenter={() => showSpan(i, at.left, at.width)}
+              onpointerleave={() => (tip = null)}
+              onfocus={() => showSpan(i, at.left, at.width)}
+              onblur={() => (tip = null)}
+            ></a>
+          {:else if at}
             <button
               type="button"
               class="span"
@@ -349,6 +396,9 @@ onMount(() => {
   .plot {
     width: 100%;
   }
+  .plot.linked :global(.u-over) {
+    cursor: pointer;
+  }
   .spans {
     margin-top: var(--space-1);
     margin-bottom: 0;
@@ -368,6 +418,10 @@ onMount(() => {
     border: 0;
     background: none;
     cursor: default;
+  }
+  a.span {
+    display: block;
+    cursor: pointer;
   }
   .span::before {
     content: "";

@@ -9,7 +9,9 @@ import Card from "../../../lib/components/Card.svelte";
 import Sparkline from "../../../lib/components/Sparkline.svelte";
 import { t } from "../../../lib/i18n/i18n.svelte";
 import type { Overview } from "../../../lib/ipc/bindings";
+import { DEFAULT_PROJECT_QUERY, toProjectQuery } from "../projects/filter";
 import { hrefFor } from "../router";
+import { DEFAULT_QUERY, toQuery } from "../sessions/filter";
 import { dataState, usd } from "./view";
 
 let { overview }: { overview: Overview } = $props();
@@ -47,6 +49,33 @@ const projects = $derived<Row[]>(
     daily: p.daily,
   })),
 );
+// "All sessions" / "All projects": the full lists from the exact week start, in the same order
+// as these tops (share; cost without a weekly window). Step 18e.
+const byShare = $derived(overview.week.window_id != null);
+const allSessions = $derived(
+  hrefFor(
+    "sessions",
+    null,
+    toQuery({
+      ...DEFAULT_QUERY,
+      range: "since",
+      at: overview.week.starts_at,
+      sort: byShare ? "impact" : "cost",
+    }),
+  ),
+);
+const allProjects = $derived(
+  hrefFor(
+    "projects",
+    null,
+    toProjectQuery({
+      ...DEFAULT_PROJECT_QUERY,
+      range: "since",
+      at: overview.week.starts_at,
+      sort: byShare ? "impact" : "cost",
+    }),
+  ),
+);
 const learning = $derived(dataState(overview).learning);
 const dim = $derived(overview.basis?.dim ?? true);
 const learningText = $derived.by(() => {
@@ -57,7 +86,7 @@ const learningText = $derived.by(() => {
 });
 </script>
 
-{#snippet list(title: string, rows: Row[])}
+{#snippet list(title: string, rows: Row[], all: string, allLabel: string)}
   <div class="list">
     <h3>{title}</h3>
     {#if rows.length === 0}
@@ -82,14 +111,15 @@ const learningText = $derived.by(() => {
           </li>
         {/each}
       </ol>
+      <a class="all" href={all}>{allLabel} →</a>
     {/if}
   </div>
 {/snippet}
 
 <Card title={t("overview-top")}>
   <div class="lists">
-    {@render list(t("overview-top-sessions"), sessions)}
-    {@render list(t("overview-top-projects"), projects)}
+    {@render list(t("overview-top-sessions"), sessions, allSessions, t("overview-top-all-sessions"))}
+    {@render list(t("overview-top-projects"), projects, allProjects, t("overview-top-all-projects"))}
   </div>
   {#if learningText}
     <p class="note foot">{learningText}</p>
@@ -179,6 +209,17 @@ const learningText = $derived.by(() => {
   .cost {
     justify-content: flex-end;
     color: var(--text-2);
+  }
+  .all {
+    display: inline-block;
+    margin-top: var(--space-2);
+    font: var(--type-caption);
+    color: var(--text-2);
+    text-decoration: none;
+  }
+  .all:hover {
+    color: var(--text-1);
+    text-decoration: underline;
   }
   .note {
     margin: 0;

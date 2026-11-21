@@ -33,7 +33,6 @@ import {
   WINDOWS_TABS,
   type WindowsQuery,
   type WindowsTab,
-  windowsMemory,
 } from "./filter";
 import SpanFilter from "./SpanFilter.svelte";
 import WeekCycles from "./WeekCycles.svelte";
@@ -75,7 +74,6 @@ let lastLoad = 0;
 let pending: ReturnType<typeof setTimeout> | null = null;
 
 $effect(() => {
-  windowsMemory.query = query;
   current = parseWindowsQuery(query);
 });
 

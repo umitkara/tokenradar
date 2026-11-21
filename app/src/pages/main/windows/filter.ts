@@ -124,6 +124,3 @@ export function toPatternsQuery(q: PatternsQuery): string {
   if (q.metric !== DEFAULT_PATTERNS_QUERY.metric) p.set("metric", q.metric);
   return queryText(p);
 }
-
-/** The windows page's last query text, for "Back" from a window's drawer. */
-export const windowsMemory = { query: "" };
