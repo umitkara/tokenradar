@@ -12,13 +12,15 @@
 
 - Bu tema yapılır (bkz. 18e, dizinin kapsamı).
 
-## Önerilen kararlar (kullanıcı onayı bekliyor)
+Adımın başında (2026-11-22) kullanıcı önerilen kararların hepsini onayladı:
 
-1. **Tahmini yüzdeler tam sayıya yuvarlanır** (`≈%95`), ölçülenlerle aynı biçimde. Ondalık yalnızca %10'un altındaki paylarda kalır (`≈%3,1`).
-2. **Tazelik satırı:** her sayfanın başlık satırında "Güncellendi: 14:32" ve bir yenile düğmesi. Yenileme başarısızsa satır uyarı rengine döner ve "yenilenemedi, yeniden dene" der; eski veri ekranda kalır.
+1. **Tahmini yüzdeler tam sayıya yuvarlanır** (`≈%95`), ölçülenlerle aynı biçimde. Ondalık yalnızca %10'un altındaki değerlerde kalır (`≈%3,1`). Her zaman tam sayı ve bugünkü biçim seçilmedi.
+2. **Tazelik satırı:** her sayfanın başlık satırında "Güncellendi 14:32" ve bir yenile düğmesi. Yenileme başarısızsa satır uyarı rengine döner ve "Yenilenemedi · Yeniden dene" der; eski veri ekranda kalır. Saat arka uç damgasından gelir; damgası olmayan sorgulara `generated_at` eklenir. Göreli süre ("2 dk önce") ve yalnızca hatada görünen satır seçilmedi.
+   - **Ek (2026-11-22, bir yan ajanın notu üzerine):** Damga sorgunun çalıştığı andır, verinin yaşı değil. Bu yüzden satır "Güncellendi" değil **"Yenilendi 14:32"** der. İpucu bunun sayfanın en son okunduğu an olduğunu, limit okumasının yaşının ise Genel Bakış'taki kaynak rozetinde durduğunu söyler. Her sayfaya "son limit okuması" eklemek ve açıklamasız bırakmak seçilmedi.
 3. **Hata durumu bölüm düzeyindedir:** bir kart yüklenemezse yalnızca o kart hata gösterir ("Yeniden dene" ile); sayfanın geri kalanı çalışır.
 4. **Eski kalibrasyon işareti:** `basis.stale` olan değerlerin yanında küçük bir "yeniden hesaplanıyor" işareti; ipucu nedenini açıklar.
 5. **Bildirimler'de 5 saatlik eşik satırı**, 5 saatlik penceresi olmayan hesapta gizlenir (ayar silinmez).
+6. **"API" öneki:** başlıkta bir kez, hücrede çıplak. Sütun ve kart başlıkları "API karşılığı maliyet" der, ipucu "fatura değildir" açıklamasını taşır; değerler her yerde `$12,40`. Genel Bakış'taki `API $` kalkar. Her değerde önek ve önekin tamamen kalkması seçilmedi.
 
 ## Önce oku
 
@@ -52,15 +54,15 @@
 
 ## Görevler
 
-- [ ] `basis`'i okuyan ortak bir görünüm yardımcısı; Pencereler listesi, döngüler, çekmece, ısı haritası.
-- [ ] Çekmecede "Diğer" notları.
-- [ ] Kalibrasyon kayması satırı.
-- [ ] Tahmini yüzdelerin yuvarlanması (biçimlendirici ve testleri; TR ve EN).
-- [ ] Tazelik satırı bileşeni ve yenile düğmesi; beş sayfa ve çekmece.
-- [ ] Bölüm düzeyinde hata ve "Yeniden dene"; liste sonu hatası.
-- [ ] Eşik satırının gizlenmesi.
-- [ ] Model adı ve maliyet öneki kuralı; `design-language.md` sözlüğü.
-- [ ] Galeri: düşük güven, eski kalibrasyon, şüpheli "Diğer" ve hata sahneleri.
+- [x] `basis`'i okuyan ortak bir görünüm yardımcısı; Pencereler listesi, döngüler, çekmece, ısı haritası.
+- [x] Çekmecede "Diğer" notları.
+- [x] Kalibrasyon kayması satırı.
+- [x] Tahmini yüzdelerin yuvarlanması (biçimlendirici ve testleri; TR ve EN).
+- [x] Tazelik satırı bileşeni ve yenile düğmesi; beş sayfa ve çekmece.
+- [x] Bölüm düzeyinde hata ve "Yeniden dene"; liste sonu hatası.
+- [x] Eşik satırının gizlenmesi.
+- [x] Model adı ve maliyet öneki kuralı; `design-language.md` sözlüğü.
+- [x] Galeri: düşük güven, eski kalibrasyon, şüpheli "Diğer" ve hata sahneleri.
 
 ## Teknik notlar ve tuzaklar
 
@@ -72,11 +74,11 @@
 
 ## Kabul kriterleri
 
-- [ ] `dim` olan her atıf değeri beş sayfada da soluktur; `stale` olanlar işaretlidir.
-- [ ] Tahmini ve ölçülen yüzdeler aynı basamak kuralıyla yazılır.
-- [ ] Her sayfa son güncelleme anını gösterir; başarısız yenileme görünür ve yeniden denenebilir.
-- [ ] Tek bir sorgunun düşmesi sayfanın tamamını boşaltmaz.
-- [ ] 5 saatlik penceresi olmayan hesapta 5 saatlik eşik satırı görünmez.
+- [x] `dim` olan her atıf değeri beş sayfada da soluktur; `stale` olanlar işaretlidir.
+- [x] Tahmini ve ölçülen yüzdeler aynı basamak kuralıyla yazılır.
+- [x] Her sayfa son güncelleme anını gösterir; başarısız yenileme görünür ve yeniden denenebilir.
+- [x] Tek bir sorgunun düşmesi sayfanın tamamını boşaltmaz.
+- [x] 5 saatlik penceresi olmayan hesapta 5 saatlik eşik satırı görünmez.
 
 ## Doğrulama
 
@@ -89,4 +91,35 @@ node scripts/audit-layout.mjs main   # yeni satırlar taşma üretmemeli
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+**Yapılanlar**
+
+- **Çekirdek:** on iki sorgu görünümüne `generated_at` (`QueryContext::now`) eklendi: `WeekCycles`, `WindowStrip`, `LimitRisk`, `MixTrend`, `ProjectPage`, `ProjectTree`, `ProjectDetail`, `Heatmap`, `SessionPage`, `SessionDetail`, `WindowPage`, `WindowDetail`. Bağlamalar yeniden üretildi.
+- **Ortak parçalar (`app/src/pages/main/`):**
+  - `basis.ts` (`basisStyle`, `peakStyle`).
+  - `live.svelte.ts` (`createLive`, `fresh`, `refreshPage`): kısma, olaylar, görünürlüğe dönüş ve başlık sahipliği tek yerde. `active` seçeneği oturum ayrıntısının "yalnızca canlıyken" kuralını korur.
+  - `Freshness.svelte`, `LoadError.svelte` (satır içi biçimiyle), `Stale.svelte`. `VirtualList`'e `footer` parçası eklendi.
+- **Biçim:** `estimateDigits` ve `percentText`. Tüm `value-pct` kullanımları ona geçti (`limit.ts`, grafik ipucu ve ekran okuyucu cümlesi dahil). Panelin ölçülen değerleri ve ayarların eşik çipleri değişmedi, çünkü onlar zaten tam sayı.
+- **Sayfalar:** Genel Bakış, Pencereler (döngüler, şerit, liste, çekmece), Oturumlar (liste, ayrıntı), Projeler (liste, ağaç, ayrıntı) ve Örüntüler `createLive` + `LoadError` kullanıyor.
+  - Pencereler'de şerit ya da ana sorgu tek başına düşebilir; Örüntüler'de her kart kendi hatasını gösterir. Listelerde sonraki sayfa hatası liste sonunda çıkar.
+  - Güven ve eski kalibrasyon şuralarda okunuyor: pencere listesi (tepe ve "Diğer"), döngüler (tepe, gün çubukları, proje payları), çekmece (tepe, paylar, "Diğer" ve "Paylar yaklaşıktır" notu), oturum listesi ve ayrıntısı, proje ayrıntısının en pahalı oturumları ve ısı haritası.
+- Çekmecede "Diğer" notları; Genel Bakış'ta kalibrasyon kayması satırı; Bildirimler'de 5 saatlik eşik satırının gizlenmesi.
+- **Yazım:** maliyet sütunlarının başlığı "API karşılığı" ve ipucu; Genel Bakış'ta `API $` kalktı. Genel Bakış'ın model satırları ve proje ayrıntısındaki model ipucu `modelLabel`'a geçti. Aile adlarının dört kopya yazımı `familyLabel`'da toplandı. Artık kullanılmayan `shareStyle` kaldırıldı.
+- **Galeri:** "Zayıf sayılar ve hatalar" bölümü: iki tazelik durumu, iki hata biçimi, düşük güvenli, eski kalibrasyonlu ve şüpheli "Diğer"li bir çekmece.
+- **Testler:** `estimate.test.ts` (TR/EN, 9,95 sınırı, negatifler), `basis.test.ts`.
+- **Belgeler:** ADR-076 (Önerildi), `design-language.md` (yeni bölüm ve sözlük), `docs/perf/2026-11-22-honest-numbers.md`.
+
+**Sapmalar**
+
+- Dar sütunlarda başlık "API karşılığı maliyet" yerine kısa form **"API karşılığı"** (EN "API cost") oldu; "fatura değildir" ipucu duruyor. Kartlarda ve sözlükte uzun form kalıyor.
+- Proje satırları (`ProjectRow`, `ProjectNode`) `basis` taşımıyor; haftalık ortalamaları soluklaştırılmadı. Bunun için sorguya alan eklemek gerekir, bu da kapsam dışıydı.
+
+**Açık konular**
+
+- `node scripts/audit-layout.mjs main` çalıştırılamadı: kurulu TokenRadar açıktı. _(Kullanıcı kapatınca çalıştırılıp sonucu buraya yazılacak.)_
+- Tepsi ipucu ve widget 10'un altındaki tahminleri de tam sayı yazıyor (`≈%3`); ana pencere `≈%3,1` yazıyor. Birleştirilecekse Rust tarafı (`tray/tooltip.rs`, `widget/model.rs`) ve ortak vektörler değişir.
+- ADR-076'daki uygulama seçimleri kullanıcı onayını bekliyor.
+
+**Sonraki adıma notlar**
+
+- İlk yüklemede 6,5 KB pay kaldı (93,5 / 100 KB).
+- Yeni bir sayfa ya da kart, `createLive` ile yüklenmeli ve hatasını `LoadError` ile kendi yerinde göstermeli. Yüzde yazımı için `percentText`, güven için de `basisStyle`/`peakStyle` + `Stale` kullanılmalı.

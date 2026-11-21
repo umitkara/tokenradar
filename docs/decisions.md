@@ -1869,3 +1869,36 @@
   - "Geri" için kendi geçmiş yığını: tarayıcı geçmişi zaten var ve geri/ileri tuşlarıyla tutarlı kalıyor.
   - Liste konumunu `kv`'de saklamak: kullanıcı yalnızca belleği seçti.
   - "Tümü" bağlantısında tam gün ve ipucu notu ya da "son 7 gün": kullanıcı seçmedi; liste kartla aynı sayıları göstermezdi.
+
+### ADR-076 — Dürüst sayılar: basamak kuralı, güven, tazelik ve bölüm düzeyinde hata
+
+**Durum:** Önerildi (2026-11-22, Adım 18f). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı; diğerleri uygulama sırasında yapılan seçimlerdir ve kullanıcının onayını bekler.
+
+- **Bağlam:**
+  - v0.2 sayfaları `basis`'i (ADR-065) yalnızca kısmen okuyordu: Pencereler yalnızca `estimated` bayrağına bakıyor, düşük güven ve eski kalibrasyon görünmüyordu.
+  - Tahmini yüzdeler tek ondalıkla, ölçülenler tam sayıyla yazılıyordu; aynı tabloda iki basamak kuralı vardı.
+  - Bir sayfanın ne zaman okunduğu görünmüyordu. Başarısız bir yenileme sessizdi; Pencereler'de tek sorgunun düşmesi bütün sekmeleri gizliyordu.
+- **Karar:**
+  - **Basamak kuralı (kullanıcı kararı):** tahmini yüzde 10'dan itibaren tam sayı, altında tek ondalık (`≈%42`, `≈%3,1`). Dışa aktarma tam değeri taşır.
+    - Uygulama: `estimateDigits` sınırı 9,95'e koyar (tek ondalıkla "10,0" yazılacak değer tam 10 olur); `percentText` tüm sayfaların ortak yazımıdır. Tepsi ipucu ve widget her zaman tam sayıdır, değiştirilmedi.
+  - **Tazelik satırı (kullanıcı kararı):** başlık satırında "Yenilendi 14:32" ve yenile düğmesi. Başarısız yenileme uyarı renginde görünür ve yeniden denenebilir; eski veri ekranda kalır. Damga sorgunun çalıştığı andır, verinin yaşı değil; ipucu bunu ve limit okumasının yaşının Genel Bakış'taki kaynak rozetinde durduğunu söyler.
+    - Uygulama: on iki sorgu görünümüne `generated_at` (çekirdeğin saati, `QueryContext::now`) eklendi. Birden çok sorgulu sayfa en eski damgayı gösterir.
+    - Ortak `createLive` yardımcısı sayfaların kopya kısma kodunun yerini aldı: olaya bağlı yeniden yükleme en çok 10 sn'de bir (ADR-067, ADR-068), elle yenileme ve "Yeniden dene" beklemeyi atlar. Başlığı ekrandaki sayfa sahiplenir; proje ayrıntısına gömülü oturum listesi ve pencere çekmecesi sahiplenmez. Çekmecenin kendi satırı vardır.
+    - Oturum ayrıntısı olaylarla yalnızca oturum canlıyken yenilenir (önceki davranış); yenile düğmesi her zaman çalışır.
+  - **Bölüm düzeyinde hata (kullanıcı kararı):** yüklenemeyen kart kendi yerinde "Yeniden dene" gösterir. Listede sonraki sayfa düşerse listenin sonunda satır içi hata çıkar ve otomatik yükleme durur. Sayfa modülü yüklenemezse kabuk "Yeniden dene" gösterir. Örüntüler `limits_updated` olayını da dinler.
+  - **Eski kalibrasyon işareti (kullanıcı kararı):** `basis.stale` değerin ardında `↻`; ipucu 15 dakikalık yeniden hesaplama turunu (`RECOMPUTE_INTERVAL`) anlatır.
+  - **Güven:** `basis.dim` olan atıf değerleri `opacity: 0.6` ile çizilir; ipucu "Düşük güven" der. Ölçülen pencerenin tepesi bir okumadır ve atfının güveninden etkilenmez; tahmini pencerenin tepesi kendi `basis`'iyle çizilir. Kesin olduğu için maliyet soluklaşmaz (maliyete göre çizilen gün çubukları dahil). Proje satırları `basis` taşımaz; soluklaştırılmadı (yeni sorgu kapsam dışıydı).
+  - **Çekmecede "Diğer":** `breakdown_other`, `suspect` (uyarı) ve `other_excess` notları Genel Bakış'takilerle aynı metinle gösterilir. **Kalibrasyon kayması** Genel Bakış'ın kalibrasyon satırının altında, yön ve başlangıç tarihiyle.
+  - **5 saatlik eşik satırı (kullanıcı kararı)** 5 saatlik penceresi olmayan hesapta gizlenir; ayar silinmez. Bilgi panel anlık görüntüsünün `absent` listesinden okunur.
+  - **"API" öneki (kullanıcı kararı):** başlıkta bir kez, değer çıplak. Uygulama: dar sütunlarda başlık kısa form "API karşılığı" (EN "API cost"), "fatura değildir" ipucuyla. Genel Bakış'taki `API $` kalktı; panel ve statusline değişmedi.
+  - **Model adları** her yerde `modelLabel`; aile adının büyük harfle yazımı tek bir `familyLabel` yardımcısında toplandı.
+- **Sonuç (ölçüm, gzip JS):** ilk yükleme 89,4 → 93,5 KB (Pencereler), toplam 182,6 → 185,5 KB, panel 46,6 → 46,4 KB.
+- **Bedel:**
+  - İlk yüklemede 6,5 KB pay kaldı; 18g–18j dikkatli olmalı.
+  - Tepsi/widget ile ana pencere 10'un altındaki tahminlerde farklı basamak gösterir (`≈%3` / `≈%3,1`).
+  - "Yenilendi" saati verinin yaşını söylemez; bunun için kaynak rozetine bakmak gerekir.
+- **Alternatifler:**
+  - Her zaman tam sayı ya da bugünkü biçim; göreli süre ("2 dk önce"); yalnızca hatada görünen satır; her değerde önek ya da önekin tamamen kalkması: kullanıcı seçmedi.
+  - Her sayfaya "son limit okuması" eklemek: kullanıcı seçmedi.
+  - Uzun başlık "API karşılığı maliyet" dar sütunlarda kırılıyordu; kısa form ve ipucu seçildi.
+

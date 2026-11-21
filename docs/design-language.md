@@ -335,6 +335,17 @@ Native çizilir (`tiny-skia` + layered window, ADR-058). Üst çubuk haftalık, 
 - Windows yüksek kontrast modu (`forced-colors`) desteklenir.
 - Metin ölçeklemesi %200'e kadar desteklenir. Panel bu durumda kaydırılabilir hale gelir.
 
+### Dürüst sayılar, tazelik ve hatalar (Adım 18f, ADR-076)
+
+- **Basamak kuralı:** ölçülen yüzde tam sayıdır. Tahmini yüzde 10'dan itibaren tam sayı, altında tek ondalıklıdır (`≈%42`, `≈%3,1`). Sınır 9,95'tir, tek ondalıkla "10,0" yazılacak değer tam 10 olur. Dışa aktarılan dosyalar tam değeri taşır. Tepsi ipucu ve widget her zaman tam sayı yazar.
+- **Güven:** `basis.dim` olan atıf değerleri (paylar, "Diğer", tahmini tepe, düşük güvenli günler, ısı haritası) `opacity: 0.6` ile çizilir ve ipucu "Düşük güven" der. Eşik arayüzde tanımlanmaz, karar arka uçtan gelir. Maliyet kesin olduğu için soluklaşmaz.
+- **Ölçülen pencerenin tepesi** bir okumadır: atfının güveni ne olursa olsun düz yazılır. Tahmini pencerenin tepesi kendi `basis`'iyle çizilir ve her zaman `≈` alır.
+- **Yeniden hesaplanıyor işareti:** `basis.stale` olan değerin hemen ardından `--text-2` renkte küçük bir `↻`. İpucu nedenini söyler, ekran okuyucu "(yeniden hesaplanıyor)" okur.
+- **Tazelik satırı:** sayfa başlığının sağında, `--type-caption`, `--text-2`: "Yenilendi 14:32" (bugün değilse gün adıyla) ve yenile simge düğmesi. Saat arka ucun `generated_at` damgasıdır, istemci saati değil. Yenileme başarısız olursa satır `--signal-warn` renginde "Yenilenemedi; eski veri gösteriliyor · Yeniden dene" der ve eski veri ekranda kalır. Pencere çekmecesinin başlığında kendi satırı vardır. Ayarlarda satır yoktur.
+- **Hatalar bölüm düzeyindedir:** yüklenemeyen kart yalnızca kendi yerinde "Bu bölüm yüklenemedi. · Yeniden dene" gösterir. Listenin sonraki sayfası yüklenemezse listenin sonunda satır içi hata ve yeniden deneme çıkar, liste otomatik yüklemeyi bırakır.
+- **Maliyet öneki:** "API" başlıkta bir kez yazılır (sütun başlığı "API karşılığı", ipucu "fatura değildir"); hücre ve kartlarda değer çıplaktır: `$12,40`. Panel ve statusline'daki `API $` kuralı değişmez.
+- **Model adları** her yerde `modelLabel` ile yazılır ("Opus 5.5"); aile adı tek başına büyük harfle başlar ("Opus").
+
 ## 8. Metin tonu ve terim sözlüğü
 
 **Ton:** Kısa, kesin ve sakin. Panik yaratılmaz. Uyarılar eyleme dönüştürülebilir bilgi içerir.
@@ -358,7 +369,13 @@ Native çizilir (`tiny-skia` + layered window, ADR-058). Üst çubuk haftalık, 
 | Impact | Etki | "Bu oturumun etkisi: ≈ %23" |
 | Calibration | Kalibrasyon | |
 | Live / API / Estimated | Canlı / API / Tahmini | Kaynak rozetleri |
-| API-equivalent cost | API karşılığı maliyet | İkincil metrik |
+| API-equivalent cost | API karşılığı maliyet | İkincil metrik. Ana pencerede sütun başlığı kısa form "API karşılığı" (EN "API cost"); değer çıplak `$12,40` (ADR-076) |
+| Refreshed 14:32 | Yenilendi 14:32 | Sayfanın veriyi en son okuduğu an; verinin yaşı değil (ADR-076) |
+| Couldn't refresh | Yenilenemedi | "; eski veri gösteriliyor" ile, yanında "Yeniden dene" |
+| Retry | Yeniden dene | Bölüm ve liste sonu hataları |
+| being recomputed | yeniden hesaplanıyor | `basis.stale` işareti `↻`; ipucu ve ekran okuyucu metni |
+| Low confidence | Düşük güven | Soluk değerin ipucu |
+| Opus 5.5 | Opus 5.5 | Model adı her yerde `modelLabel` ile; kimlik (`claude-opus-5-5`) gösterilmez |
 | Overview | Genel Bakış | Ana pencerenin ilk sayfası |
 | This week / Top consumers | Bu hafta / En çok tüketenler | Genel Bakış bölümleri |
 | against the same point last week | geçen haftanın aynı anına göre | `▲ %12` / `▼ %12`; yarım yüzdenin altı "Değişmedi" (ADR-067) |
