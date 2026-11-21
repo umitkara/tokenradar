@@ -26,8 +26,8 @@
                          │  │ tiny-skia    │   └──────┬──────────────┬───────────────┬──────────────┬─────┘ │
                          │  │ ikili halka  │          │ istek üzerine │               │              │       │
                          │  └──────────────┘   ┌──────▼─────┐ ┌──────▼─────┐ ┌───────▼─────┐ ┌──────▼─────┐ │
-                         │                     │ panel      │ │ main (v0.2)│ │ settings /  │ │ widget     │ │
-                         │                     │ (WebView2) │ │ (WebView2) │ │ onboarding  │ │ (native)   │ │
+                         │                     │ panel      │ │ main       │ │ onboarding  │ │ widget     │ │
+                         │                     │ (WebView2) │ │ (WebView2) │ │ (WebView2)  │ │ (native)   │ │
                          │                     └────────────┘ └────────────┘ └─────────────┘ └────────────┘ │
                          └──────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -55,18 +55,19 @@
 5. Polling zamanlayıcısı başlar.
 
 **Pencere yaşam döngüsü ("lazy destroy"):**
-- Pencereler gizlendikten sonra `warm_ttl` süresi boyunca sıcak tutulur. Süre panel için 60 s, ana pencere için 30 s, ayarlar için 0 s. Süre dolunca webview **yok edilir**.
+- Pencereler gizlendikten sonra `warm_ttl` süresi boyunca sıcak tutulur. Süre panel için 60 s, ana pencere için 30 s, onboarding için 0 s. Süre dolunca webview **yok edilir**.
 - Sık açılıp kapanan panel bu sayede anında açılır. Belleğin geri verilmesi ise birkaç saniye gecikir.
 - Son webview yok edildiğinde WebView2 tarayıcı süreçlerinin de sonlanması beklenir. **Bu varsayım Adım 02'de ölçülerek doğrulanır.** Doğrulanamazsa ADR-004'te tanımlanan yedek plana (UI'yı ayrı bir sürece bölmek) geçilir.
 
 **Ana pencere (`main`, Adım 15a, `main_window.rs`):**
-- Üç giriş noktası: tray menüsü ("TokenRadar'ı aç"), paneldeki başlık düğmesi ve `tokenradar open [sayfa]`.
+- Üç giriş noktası: tray menüsü ("TokenRadar'ı aç"), paneldeki başlık düğmesi ve `tokenradar open [sayfa]`. Ayarlara giden her bağlantı (panel, tray, widget) da bu pencereyi açar.
 - Gizli oluşturulur; sayfa ilk kez boyandığında `main_ready` komutu pencereyi gösterir. Komut 1,5 sn içinde gelmezse pencere yine gösterilir.
 - Kapatma isteği pencereyi gizler; `warm_ttl` 30 sn dolunca webview yok edilir.
 - Konum ve boyut `kv.main_window_geometry`'de tutulur: dış konum fiziksel, iç boyut mantıksal piksel, büyütülmüşse son normal dikdörtgen saklanır. Başlık şeridi hiçbir ekranın çalışma alanına en az 120×24 px düşmüyorsa kayıtlı konum yok sayılır ve pencere ortalanır.
 - Sayfalar URL parçasıyla (`#sessions/…`) seçilir. Sayfa modülleri tembel `import()` ile gelir. Pencere açıkken gelen bir rota isteği `main-route-requested` olayıyla iletilir.
+- **Ayarlar bu pencerenin bir sayfasıdır** (`#settings/<bölüm>`, Adım 18c, ADR-073). Ayar sayfaları ve mesajları ayarlara girilince yüklenir. Bir bölüm isteği yeni pencerede `#settings?section=<ad>` ile, açık pencerede `settings-section-requested` olayıyla gelir.
 
-**Pencereler:** `panel` (tray popover), `main` (analitik, v0.2), `settings`, `onboarding`. Vite **çok sayfalı** derlenir; her pencere yalnızca kendi bundle'ını yükler. `widget` bir WebView penceresi değildir: kendi thread'inde çalışan, `tiny-skia` ve DirectWrite ile çizilen native bir layered window'dur (`app/src-tauri/src/widget/`, ADR-058). Yalnızca kullanıcı açınca vardır.
+**Pencereler:** `panel` (tray popover), `main` (analitik ve ayarlar), `onboarding`. Vite **çok sayfalı** derlenir; her pencere yalnızca kendi bundle'ını yükler. `widget` bir WebView penceresi değildir: kendi thread'inde çalışan, `tiny-skia` ve DirectWrite ile çizilen native bir layered window'dur (`app/src-tauri/src/widget/`, ADR-058). Yalnızca kullanıcı açınca vardır.
 
 ## 3. Repo düzeni
 
@@ -80,7 +81,7 @@ TokenRadar/
 │  └─ tokenradar-cli/            # bin: tokenradar
 ├─ app/
 │  ├─ src-tauri/                 # bin: tokenradar-app (Tauri kabuğu, tray, pencereler, IPC sunucusu)
-│  └─ src/                       # Svelte 5 frontend (çok sayfalı: panel, main, settings, onboarding)
+│  └─ src/                       # Svelte 5 frontend (çok sayfalı: panel, main, onboarding)
 │     ├─ lib/ (components, stores, i18n, ipc-bindings)
 │     └─ pages/ (panel/, main/, settings/, onboarding/)
 ├─ locales/{en,tr}/*.ftl         # TEK çeviri kaynağı (Rust ve TS ortak kullanır)

@@ -1773,3 +1773,34 @@
 - **Alternatifler:**
   - Bütçeyi yükseltmek: büyüme sürecek, sorun ertelenir.
   - Her şeyi `s` ile derlemek: 0,9 MiB daha küçük, ama bütçeli indeksleme ve sorgu yolları yavaşlayabilir (ölçülmedi).
+
+### ADR-073 — Ayarlar ana pencerenin bir sayfasıdır; mesaj dosyaları yorumsuz paketlenir
+
+**Durum:** Önerildi (2026-11-21, Adım 18c). "(kullanıcı kararı)" işaretli maddeler kullanıcıyla kararlaştırıldı; diğerleri öneridir ve kullanıcı onayı bekler. ADR-034'ün "ayarlar penceresi" kısmının ve ADR-050'nin pencere boyutu maddesinin yerini alır.
+
+- **Bağlam:**
+  - Ayarlar ayrı bir WebView penceresiydi (960×680, sıcak tutma 0 sn). Kullanıcı ayarların ayrı pencerede açılmasını istemedi.
+  - Ana pencerede 200 px gezinme var; ayarların da kendi 200 px sekme listesi vardı. İkisi iç içe konursa en küçük pencerede (900 px) içeriğe ≈ 500 px kalır. Statusline düzenleyicisi 800 px'lik pencerede bile dağılıyordu (ADR-050).
+  - Ana pencerenin JS bütçesi 180 KB'dır ve tembel sayfaların tümünü sayar. Ayarlar taşınmadan önce 124,8 KB idi; ayarlar ≈ 57 KB ekliyor.
+- **Karar:**
+  - **Ayarlar ayrı pencere değildir (kullanıcı kararı).** `settings` penceresi, `settings.html` ve capability kaydı kaldırıldı.
+  - **Gezinme dönüşür (kullanıcı kararı).** Ayarlar sayfasında sol sütun "Geri" bağlantısını ve altı ayar bölümünü gösterir. İçerik tam genişlikte kalır.
+  - **Adres:** `#settings/<bölüm>`; bölümler `general`, `sources`, `statusline`, `notifications`, `privacy`, `about`. Bölüm değişimi geçmişe yazılır, geri/ileri çalışır.
+  - **Geri**, ayarlara girilmeden önceki sayfaya (parametresi ve filtreleriyle) döner; pencere doğrudan ayarlarda açıldıysa Genel Bakış'a gider.
+  - **Bölüm istekleri:** Panel, tray ve widget `SettingsSection` adını verir. Yeni pencere `main.html#settings?section=<ad>` ile açılır; açık pencereye `settings-section-requested` olayı gider. Sayfa adı sekmeye ve çapaya çevirir (`targetFor`), adresi bölümün kendi adresiyle değiştirir (geçmişe yazmadan). Bölümsüz istek (tray → Ayarlar) kullanıcı zaten ayarlardaysa bölümü değiştirmez.
+  - **Tembel yükleme:** Ayar sayfaları ve `settings.ftl` yalnızca ayarlara girilince yüklenir (`extendI18n`). Ana pencerenin ilk boyamasındaki paket değişmez.
+  - **Yüklenen sayfa kendi parametresini görür:** Yeni sayfanın modülü yüklenirken eski sayfa yeni adresin parametresini okumaz.
+  - **Statusline bölümünde** sayfa başlığı görsel olarak gizlenir (düzenleyicinin kendi başlık satırı var) ve içerik alanı kaydırmaz; düzenleyici sütunlarını kendisi kaydırır.
+  - **`.ftl` dosyaları yorumsuz paketlenir.** Vite eklentisi `*.ftl?raw` içe aktarmalarından yorum satırlarını ve girdiler arasındaki boş satırları atar (`stripFtl`). Çok satırlı değerlerin içindeki boş satırlar kalır; bir test her dosyanın aynı mesajlara ayrıştığını doğrular.
+- **Sonuç (ölçüm):**
+  - Ana pencere JS: ayarlarla 181,0 KB (aşım) → yorumsuz mesajlarla **177,8 KB** (≤ 180). Panel 47,6 → 45,8 KB.
+  - Bütçede 2,2 KB pay kaldı. Ana pencereye eklenecek her yeni sayfa bütçeyi yeniden gündeme getirir.
+- **Bedel:**
+  - Panelden ayarlara gitmek ana pencereyi açar (soğuk açılış ≈ 0,4 sn; ayarlar penceresi daha hafifti).
+  - Ayarlardayken analiz sayfalarına tek tıkla geçilmez; önce Geri gerekir (`Ctrl+1..5` çalışır).
+  - Ayarlar artık ana pencerenin 30 sn'lik sıcak tutma süresine uyar; eskiden kapanınca hemen yok ediliyordu.
+- **Alternatifler:**
+  - Üstte yatay sekmeler: altı sekme dar pencerede ve Türkçe etiketlerle sıkışır, içerik 200 px daralır. Kullanıcı reddetti.
+  - Pencere üstü katman: geri/ileri ve derin bağlantı doğal çalışmaz, düzenleyicinin diyalogları katman üstü katman olur. Kullanıcı reddetti.
+  - Bütçeyi yükseltmek veya ayarları ayrı saymak: gerekmedi; kullanıcı onayı isterdi.
+  - Mesajları dile göre ayrı yüklemek: denetim betiği tüm tembel parçaları saydığı için bütçeye yansımaz.

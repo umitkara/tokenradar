@@ -107,7 +107,8 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Ana pencere kabuğu (Adım 15a)
 
 - Native başlık çubuğu + Mica (kullanıcı kararı). Başlık `Sayfa – TokenRadar` biçimindedir ve `document.title`'ı izler.
-- Solda 200 px navigasyon: 16 px simge + etiket, 36 px satır. Seçili satır `--surface-2` zeminli, yarı kalın, simgesi `--accent` renginde; solda ayarlar penceresindeki gibi 3 px'lik seçim hapı. Ayarlar en altta ayrı bir düğmedir ve ayarlar penceresini açar.
+- Solda 200 px navigasyon: 16 px simge + etiket, 36 px satır. Seçili satır `--surface-2` zeminli, yarı kalın, simgesi `--accent` renginde; solda 3 px'lik seçim hapı. Ayarlar en altta ayrı bir bağlantıdır.
+- **Ayarlar sayfasında gezinme dönüşür** (Adım 18c, ADR-073): en üstte "Geri" (sol ok simgesi), altında `--type-caption` "Ayarlar" etiketi ve altı bölüm. Bölüm satırlarında simge yoktur; adları sayfa adlarıyla aynı hizadadır. Sayfa başlığı bölümün adıdır. Statusline bölümünde başlık görsel olarak gizlenir.
 - İçerik: `--type-heading` (600 20/28) sayfa başlığı, altında kartlar; boşluk `--space-4`.
 - Kısayollar: `Ctrl+1..5` sayfalar, `Ctrl+,` ayarlar.
 

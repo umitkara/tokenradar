@@ -52,8 +52,8 @@
 | Installer (NSIS) | ≤ 12 MB |
 | `tokenradar-app.exe` | ≤ 15 MB. Adım 11b: 12,04 MiB. Adım 12o: 13,81 MiB (`lzma-rust2`, `ttf-parser`, +314 KiB). Adım 18: 14,22 MiB (DirectWrite/Direct2D/WIC özellikleri dahil). Adım 17b: `opt-level = 3` ile 16,05 MiB (aşım); ADR-072 profiliyle 12,91 MiB |
 | `tokenradar.exe` (CLI) | ≤ 3 MB. Adım 07: 2,95 MiB. Adım 11b: doctor ile `--release` 3,14 MiB; `release-cli` profili (`opt-level = "s"`, ADR-034) ile 2,17 MiB. Adım 12c: 2,21 MiB. Adım 12i: 2,30 MiB. Adım 12k: 2,33 MiB (`unicode-width`, +28,5 KiB). Adım 12m: 2,35 MiB. Adım 12n: 2,37 MiB. Adım 12o: 2,37 MiB (+1,5 KiB). Adım 12p: 2,37 MiB (simge setleri ve iki bar stili, +5 KiB). Adım 12q: 2,51 MiB, main 2,46 MiB (yeni payload alanları, sekiz öğe, on bir biçim, +52 KiB) |
-| Frontend bundle (panel sayfası, gzip) | ≤ 60 KB JS + ≤ 15 KB CSS |
-| Frontend bundle (ana pencere, gzip) | ≤ 180 KB JS |
+| Frontend bundle (panel sayfası, gzip) | ≤ 60 KB JS + ≤ 15 KB CSS. Adım 18c: 45,8 KB JS, 5,9 KB CSS |
+| Frontend bundle (ana pencere, gzip) | ≤ 180 KB JS. Adım 17b: 124,8 KB. Adım 18c: ayarlar sayfasıyla 177,8 KB (yorumsuz `.ftl` ile; yorumlarla 181,0 KB, ADR-073) |
 | Veritabanı büyümesi | ≤ 30 MB/ay (referans kullanım). Ham olaylar 90 gün sonra silinir, `usage_5m` kalıcıdır. |
 | Loglar | ≤ 20 MB toplam |
 
