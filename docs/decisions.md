@@ -1820,7 +1820,7 @@
   - **Haftalık döngüler tablosu** 900 px'in altında yatay kaydırmaz: sütunlar daralır, "Anthropic'in kırılımı" satırın ikinci satırına iner (başlığı yalnızca ekran okuyucuya kalır).
   - **İpucu üst katmandadır.** `Tooltip`, `popover="manual"` kullanır: kapalıyken kutusu yoktur, açıkken hiçbir kaydırma kabı onu kırpmaz. Konumu `tipPosition` hesaplar (tetikleyicinin üstü ya da altı, pencere içinde). CSS anchor positioning kullanılmadı: WebKitGTK'de yok.
   - **Yer tutucular içerik kadar yer kaplar:** grafiğin oturum şeridi, Örüntüler kartları ve statusline önizlemesi yüklenmeden önce de aynı yüksekliktedir.
-  - **Ayar bölümleri en çok 880 px genişler (kullanıcı kararı: B12 dahil "hepsi").** Statusline düzenleyicisi tam genişlikte kalır.
+  - **Ayar bölümleri pencere genişliğini doldurur (kullanıcı geri bildirimi, 2026-11-21).** İlk sürümdeki 880 px sınırı (B12) ekranı kaplayan pencerede sağda boşluk bırakıyor ve diğer sayfalarla uyumsuz görünüyordu; kaldırıldı. Satırlar Windows 11 Ayarlar'daki gibi etiketi sola, denetimi sağa koyar.
   - **`TOKENRADAR_NO_PIPE` (kullanıcı kararı):** Yalnızca debug derlemelerinde, çekirdeği statusline pipe'ı olmadan başlatır. Denetim kopyası bununla çalışır; CLI okumaları spool'a yazar, kurulu uygulama açılınca içe alır.
 - **Bedel:**
   - İçeriği sığan sayfalarda sağda çubuk genişliğinde (Windows'ta 15 px, panelde 10 px) boş şerit kalır.

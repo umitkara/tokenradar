@@ -201,7 +201,7 @@ onMount(() => {
     </nav>
   {/if}
   <!-- The statusline editor has its own heading row and scrolls its own columns. -->
-  <main bind:this={content} class:fill class:form={inSettings && !fill}>
+  <main bind:this={content} class:fill>
     <h1 bind:this={heading} tabindex="-1" class:visually-hidden={fill}>{title}</h1>
     {#if failed}
       <p class="error" role="alert">{t("main-load-failed")}</p>
@@ -304,14 +304,10 @@ onMount(() => {
     flex-direction: column;
     gap: var(--space-4);
   }
+  /* The statusline editor scrolls its own columns. The gutter stays, so its right edge lines
+     up with every other page. */
   main.fill {
     overflow: hidden;
-    scrollbar-gutter: auto;
-  }
-  /* Settings are rows of a label and a control: in a wide window the pair must stay within
-     one glance, so the sections stop growing (Step 18d). */
-  main.form > :global(*) {
-    max-width: 880px;
   }
   h1 {
     /* As wide as its text, so the focus ring after a navigation hugs the title. */
