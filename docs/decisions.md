@@ -1830,3 +1830,42 @@
   - Üste binen (overlay) kaydırma çubuğu: WebView2'de platform ayarına bağlı, her yerde yok.
   - Dar pencerede sütun gizlemek: bilgi kaybı; alt satıra indirmek tercih edildi.
   - İpucunu `position: fixed` ile konumlamak: `backdrop-filter` kullanan kartlar sabit konum için kap olur, panelde kırpılırdı.
+
+### ADR-075 — İki katmanlı paket bütçesi; sayfalar arası bağlantılar ve hatırlanan durum
+
+**Durum:** Önerildi (2026-11-22, Adım 18e). "(kullanıcı kararı)" işaretli maddeler kullanıcıyla kararlaştırıldı; diğerleri uygulama tercihidir ve kullanıcı onayı bekler. ADR-073'ün "ana pencere JS ≤ 180 KB" sınırının yerini alır.
+
+- **Bağlam:**
+  - Ana pencere JS bütçesinde (≤ 180 KB, tüm tembel sayfalar dahil) 0,8 KB kalmıştı; 18e–18j dizisi her sayfaya bir şey ekleyecek. Tek sayı, kullanıcının gerçekten beklediği yükü (giriş + açılan sayfa) ölçmüyordu.
+  - Beş sayfanın verisi oturum, proje ve pencere kimliklerini taşıyordu, ama Pencereler sayfasına hiçbir yerden bağlantı yoktu; oturum şeridi, proje rozeti ve model satırları tıklanır görünüp hiçbir yere gitmiyordu.
+  - Pencere yeniden oluşturulunca hep Genel Bakış açılıyordu; ayrıntıdan dönünce liste en üste atlıyor, "geri" hep sabit listeye gidiyordu.
+- **Karar:**
+  - **İki katmanlı bütçe (kullanıcı kararı).** İlk yükleme = giriş + beş analiz sayfasından her biri ayrı ayrı ≤ 100 KB; tüm sayfalar birlikte ≤ 240 KB (gzip JS). `check-bundle-size.mjs` ikisini Vite manifest'inden ölçer.
+  - **Ayarlar geri yüklenmez (kullanıcı kararı).** Ayarlarda kapanan pencere, ayarların "Geri" hedefinde açılır. Bu yüzden ayarlar ilk yükleme ölçüsüne girmez.
+  - **Son sayfa (kullanıcı kararı):** rota, parametre ve sorgu `kv`'de (`main_window_page`) saklanır; deep link ve `tokenradar open` her zaman önceliklidir.
+    - Uygulama: sayfa her adres değişiminde parçayı `main_page` komutuyla çekirdeğin belleğine bildirir, pencere gizlenirken (geometriyle birlikte) ve pencere açıkken uygulamadan çıkılırken yazılır. Gezinme başına disk yazımı yoktur; rota URL'den senkron okunduğu için `main_ready` beklemez.
+    - Çekirdek parçayı doğrular: ASCII, ≤ 1.024 bayt, `#` içermez, rotası bilinen bir analiz sayfasıdır.
+  - **Bağlama duyarlı "geri" (kullanıcı kararı):** ayrıntı sayfasının "geri"si geldiği uygulama sayfasına döner ve adını ondan alır ("← orbit-api projesine dön").
+    - Uygulama: kabuk, her geçmiş girdisinin `history.state.from` alanına kaynağı (adres, rota, öğe mi, adı) yazar. Geri/ileri girdinin kendi kaynağını korur; aynı sayfadaki filtre değişimi kaynağı devralır; yeni sayfa ya da öğe bir önceki konumu kaydeder. Ad, ayrıntı sayfasının bildirdiği addır (`setItemName`).
+    - Kaynak yoksa (deep link, yeni pencere) ya da kaynak sayfanın kendisi veya ayarlarsa, bugünkü hedef (listenin son filtreleri) kalır.
+    - Pencere çekmecesinin "Kapat"ı ve Escape aynı kaynağa döner; yoksa pencere listesine. Kullanılmayan `windowsMemory` kaldırıldı.
+  - **Liste konumu yalnızca bellekte (kullanıcı kararı).** `VirtualList`'in `memoryKey`'i (sayfa + filtreler) altında kaydırma, etkin satır ve satır sayısı tutulur. Dönüşte satır sayısına ulaşana kadar sayfalar yüklenir, sonra konuma atlanır. En fazla 50 konum tutulur; pencere yok edilince sıfırlanır.
+  - **Ağaç durumu `kv`'de (kullanıcı kararı):** kapalı klasörler (`projects_tree_collapsed`, en çok 1.000 farklı yol, her biri ≤ 1.024 bayt) saklanır. İlk ağaç kayıtlı durumu bekler, böylece önce açılıp sonra katlanmaz. "Tümünü aç" ve "Tümünü kapat" eklendi.
+  - **Haftalık özetin hedefi pencere çekmecesidir (kullanıcı kararı).** `NoticeTarget::Window(id)` → `tokenradar://main/windows/<id>`. Günlük özet Genel Bakış'ta kalır.
+  - **"Tümü" bağlantıları kesin başlangıç anını taşır (kullanıcı kararı).** Yeni aralık `range=since&at=<ms>`; segmentte düğmesi yoktur, filtre satırında kaldırılabilir "… beri" çipi görünür. Liste "Bu hafta" kartıyla aynı aralığı kapsar.
+  - **Bağlantılar:** oturum ayrıntısının limit payı satırları ve proje rozeti; proje ayrıntısının hafta çubukları ve model satırları (projenin kendi listesi, tüm zamanlar, aile filtresi); "Bu hafta" kartının hafta başlangıcı ve model satırları (Oturumlar, haftanın başından, aile filtresi); grafiğin oturum şeridi ve pencere bantları; haftalık döngülerin kapsamlı limit hücreleri.
+    - Yalnızca oturum filtresinin sunduğu aileler bağlanır; "Diğer modeller" ve `synthetic`/`unknown` bağlanmaz.
+    - Grafik bandı bir fare kısayoludur (imleç el olur, ipucu söyler). Yalnızca en kısa gösterilen pencerenin bantları bağlanır, böylece bir an hep aynı pencereye gider. Klavyeyle aynı pencereye kart ve Pencereler sayfasından ulaşılır.
+    - Haftalık döngülerde satır bir `<a>` değil: ilk hücredeki bağlantı satırı kaplar, kapsamlı limit bağlantısı üstte durur.
+- **Sonuç (ölçüm, gzip JS):** ilk yükleme 87,6 → 89,4 KB (en ağır sayfa Pencereler), toplam 179,2 → 182,6 KB, panel 46,2 → 46,6 KB.
+- **Bedel:**
+  - Toplam tavanı 60 KB gevşedi; tek tek sayfaların ağırlaşması artık yalnızca 100 KB'lık sınırda yakalanır.
+  - Ayarlarda kapatılan pencere ayarlarda açılmaz.
+  - "Geri"nin adı geçmiş girdisinde saklanır: ad sonradan değişirse (oturum yeniden adlandırıldı), eski girdide eski ad görünür.
+  - Uzun bir listede derinden dönüş, o satıra kadar sayfaları yeniden çeker (100'erli).
+- **Alternatifler:**
+  - Tavanı düz yükseltmek ya da önce yer açmak: kullanıcı seçmedi.
+  - Son sayfayı her gezinmede `kv`'ye yazmak: gereksiz disk yazımı; gizlenirken yazmak yeterli.
+  - "Geri" için kendi geçmiş yığını: tarayıcı geçmişi zaten var ve geri/ileri tuşlarıyla tutarlı kalıyor.
+  - Liste konumunu `kv`'de saklamak: kullanıcı yalnızca belleği seçti.
+  - "Tümü" bağlantısında tam gün ve ipucu notu ya da "son 7 gün": kullanıcı seçmedi; liste kartla aynı sayıları göstermezdi.

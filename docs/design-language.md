@@ -112,6 +112,17 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - İçerik: `--type-heading` (600 20/28) sayfa başlığı, altında kartlar; boşluk `--space-4`.
 - Kısayollar: `Ctrl+1..5` sayfalar, `Ctrl+,` ayarlar.
 
+### Sayfalar arası bağlantılar (Adım 18e, ADR-075)
+
+- **Çıkmaz yok:** bir sayfada adı geçen her oturum, proje ve limit penceresi kendi sayfasına (pencere için çekmecesine) götürür. Örnekler: oturum ayrıntısındaki proje rozeti ve limit payı satırları, proje ayrıntısındaki hafta çubukları, "Bu hafta" kartının köşesindeki hafta başlangıcı, grafik bantları ve oturum şeridi, haftalık döngülerdeki kapsamlı limit değerleri.
+- **Görünüm:** satır içi bağlantı metin rengini korur (`--text-1` ya da bulunduğu yerin rengi), altı çizili değildir. Üzerine gelince altı çizilir; ikincil bağlantılar (`--text-2`) aynı anda `--text-1`'e döner. Rozet ve çubuk gibi bağlantılı nesneler de üzerine gelince zemin (`--surface-1`) ya da alt çizgiyle tepki verir. Klavye odağı `--focus-ring` 2 px'tir.
+- **Satırın tamamı bağlantıysa** ve içinde ikinci bir bağlantı olacaksa satır `<a>` olmaz: ilk hücredeki bağlantı `::after` ile satırı kaplar ("gerilmiş bağlantı"), iç bağlantı `z-index` ile üstte durur (haftalık döngüler).
+- **"← Geri"** ayrıntı sayfasının üstündedir ve kullanıcının geldiği sayfaya, onun adıyla döner: "← orbit-api projesine dön", "← Genel Bakış'a dön", "← Pencereye dön". Geldiği sayfa bilinmiyorsa (dış bağlantı, yeni pencere) sayfanın kendi listesine, son filtreleriyle döner. Uzun ad tek satırda üç noktayla kısalır, tam metin ipucundadır.
+- **Pencere çekmecesinin "Kapat"ı** ve Escape çekmecenin açıldığı sayfaya döner; bilinmiyorsa pencere listesine.
+- **"Tümü" bağlantıları** (Genel Bakış'taki en çok tüketenler listelerinin altında, `--type-caption`, `--text-2`, sonda `→`) listenin kapsamını taşır: haftanın tam başlangıç anından bu yana, aynı sıralamayla.
+- **"… beri" çipi:** bir bağlantının kurduğu "belli bir andan bu yana" aralığının segment kontrolünde düğmesi yoktur. Filtre satırında segmentin yanında, vurgu çerçeveli bir çip olarak görünür ("Çar 18 Kas 11:00'den beri ×"). × aralığı varsayılana döndürür. Segmentte seçili düğme yokken klavye odağı ilk düğmeye gider.
+- **Grafik bantları:** bağlantılı bandın üzerinde imleç el olur ve ipucunun son satırı "Pencereyi açmak için tıklayın" der. Bu yalnızca fare kısayoludur; aynı pencerelere klavyeyle Pencereler sayfasından ulaşılır.
+
 ### Zaman grafiği (ana pencere, uPlot)
 
 - Çizgiler 2 px; düz serinin altı %14 dolgulu, tahmin kesikli (`5 4`) ve dolgusuz.
@@ -152,7 +163,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 ### Proje ayrıntısı (Adım 16b)
 
-- Üstte "← Projelere dön" bağlantısı listenin son filtreleriyle döner.
+- Üstte "← Geri" bağlantısı (Adım 18e): geldiği sayfaya, yoksa listenin son filtreleriyle döner.
 - Başlık: ad, tam yol (mono) ve dört okuma: tüm zamanların maliyeti, oturum, son etkinlik, tüm zamanların haftalık ortalaması (`≈`, soluk).
 - "Haftalık etki" kartı son 8 haftalık pencereyi çubuklarla gösterir. Rengi `--series-2`'dir, çünkü haftalık limit (ADR-066). Tahmini pencereler kesikli çerçeveli ve içi boştur; değerleri soluktur. 8'den az hafta varsa çubuklar sağa yaslanır, en yeni hafta hep sağ kenarda kalır. Hiçbir haftada pay yoksa çubuklar maliyeti gösterir ve not bunu söyler.
 - Yan yana iki kart: model karışımı (Genel Bakış'taki büyüklük listesi) ve en pahalı 5 oturum. Oturumlar tek ızgarada durur, böylece sayı sütunları hizalı kalır.
@@ -167,7 +178,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
   - Tahmini haftanın çubukları kesikli çerçeveli ve içi boştur, tepe `≈` ile ve soluk yazılır, "Tahmini" etiketi kesikli kenarlıklıdır.
   - Tablonun altındaki not günlerin `≈` tahmin olduğunu, "Diğer"i içermediğini ve toplamlarının tepenin altında kalabileceğini söyler.
 - **5 saatlik şerit:** her yerel gün bir satır, en yenisi üstte, 24 saat soldan sağa. Pencere bloğunun dolgusu tepeyle koyulaşır (`--signal-ok` karışımı, ADR-066). Limite takılan blok `--signal-crit` çerçevelidir, tahmini blok kesikli. Lejant cümlesi bunu söyler; satırlar sanal kaydırılır.
-- **Pencere çekmecesi** sağdan açılan modal bir paneldir (Escape ya da "Kapat" listeye döner):
+- **Pencere çekmecesi** sağdan açılan modal bir paneldir (Escape ya da "Kapat" açıldığı sayfaya, yoksa listeye döner):
   - Kullanım eğrisi (zaman grafiği, 75 ve 90 eşikleri). Tahmini pencerede yerine not vardır.
   - Oturum katkıları: en büyük dört oturum `--series-2…5` sırasıyla, "Diğer oturumlar" `--text-3`; yığılı alan, 1 px zemin rengi ayırıcı. Lejant her zaman vardır, sol üstte yığının tepe değeri yazar, üzerine gelince dikey çizgi ve değerler çıkar.
   - Pay tablosu oturumlara bağlantı verir; "Diğer (claude.ai, Desktop)" ayrı satırdır.
@@ -188,7 +199,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 - Grafiğin altında, aynı zaman ekseninde 10 px'lik bir şerit. Haftalık limitte payı en büyük 5 oturum (5 saatlik pencere yalnızca haftalık yoksa) 4 px'lik `--text-2` çubuklarla çizilir; payı bilinmeyen oturum daha soluktur.
 - Konum ve genişlik uPlot'un çizim alanından (`bbox`) okunur; çok kısa oturum en az 6 px'tir.
-- Her çubuk bir düğmedir: imleç ya da klavye odağı ortak ipucunu açar (oturum adı, zaman aralığı, `≈` pay). Renk taşımaz; kimliği ad verir.
+- Her çubuk oturumun sayfasına bir bağlantıdır (Adım 18e): imleç ya da klavye odağı ortak ipucunu açar (oturum adı, zaman aralığı, `≈` pay). Renk taşımaz; kimliği ad verir.
 
 ### Büyüklük listesi (Genel Bakış)
 
