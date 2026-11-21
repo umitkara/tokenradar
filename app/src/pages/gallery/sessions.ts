@@ -169,6 +169,7 @@ export function sessionDetailDemo(now: number): SessionDetail {
   ];
   const row = sessionsDemo(now, 1)[0] as SessionRow;
   return {
+    generated_at: now,
     session: {
       ...row,
       name: { text: TITLES[3] ?? "", fallback: false },

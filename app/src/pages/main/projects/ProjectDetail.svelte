@@ -12,22 +12,24 @@ import { onMount, untrack } from "svelte";
 import Card from "../../../lib/components/Card.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { pct } from "../../../lib/i18n/format";
-import { locale, t } from "../../../lib/i18n/i18n.svelte";
+import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
   type ProjectDetail,
   type SessionRow,
 } from "../../../lib/ipc/bindings";
-import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { usd } from "../../panel/detail";
 import BackLink from "../BackLink.svelte";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import { setItemName } from "../nav.svelte";
 import BarList, { type BarItem } from "../overview/BarList.svelte";
 import { countOf, linkedFamily, modelRows } from "../overview/view";
 import { hrefFor } from "../router";
+import Stale from "../Stale.svelte";
 import { DEFAULT_QUERY, toQuery } from "../sessions/filter";
 import SessionList from "../sessions/SessionList.svelte";
 import { impactOf, modelLabel } from "../sessions/view";
@@ -51,9 +53,6 @@ let loaded = $state(untrack(() => preset) != null || !inTauri());
 let failed = $state(false);
 
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "calibration_updated"]);
-const MIN_GAP_MS = 10_000;
-let lastLoad = 0;
-let pending: ReturnType<typeof setTimeout> | null = null;
 
 const backHref = $derived(hrefFor("projects", null, projectListMemory.query));
 const weeks = $derived(detail ? weekBars(detail.weeks) : { bars: [], byCost: false });
@@ -67,7 +66,7 @@ const models = $derived<BarItem[]>(
           label: r.key ? modelLabel(r.key) : t("overview-model-rest"),
           width: r.width,
           value: money(r.value),
-          title: `${r.key || t("overview-model-rest")} · ${pct(locale(), r.share)}`,
+          title: `${r.key ? modelLabel(r.key) : t("overview-model-rest")} · ${pct(locale(), r.share)}`,
           href: family
             ? hrefFor("projects", String(id), toQuery({ ...DEFAULT_QUERY, range: "all", family }))
             : undefined,
@@ -81,41 +80,27 @@ $effect(() => {
   setItemName(detail?.project.name ?? null);
 });
 
-async function load() {
-  if (preset) return;
-  lastLoad = Date.now();
-  const result = await commands.getProject(id);
-  if (result.status === "ok") {
+const live = createLive({
+  relevant: RELEVANT,
+  header: true,
+  load: async () => {
+    const result = await commands.getProject(id);
+    loaded = true;
+    if (result.status !== "ok") {
+      if (!detail) failed = true;
+      return null;
+    }
     detail = result.data;
     failed = false;
-  } else if (!detail) {
-    failed = true;
-  }
-  loaded = true;
-}
-
-function schedule() {
-  if (pending || preset) return;
-  const wait = Math.max(0, lastLoad + MIN_GAP_MS - Date.now());
-  pending = setTimeout(() => {
-    pending = null;
-    void load();
-  }, wait);
-}
+    return result.data?.generated_at ?? null;
+  },
+});
 
 onMount(() => {
   if (preset) return;
-  void load();
-  const stop = subscribeCoreEvents({
-    onEvent: (e) => {
-      if (RELEVANT.has(e.type)) schedule();
-    },
-    onResume: () => void load(),
-  });
-  return () => {
-    stop();
-    if (pending) clearTimeout(pending);
-  };
+  const stop = live.start();
+  void live.run();
+  return stop;
 });
 
 function money(micro: number): string {
@@ -123,7 +108,7 @@ function money(micro: number): string {
 }
 
 function weekly(p: number | null): string {
-  return p == null ? t("value-none") : t("value-pct", { pct: p, estimate: "yes" });
+  return percentText(p, true);
 }
 
 function ago(ms: number | null): string {
@@ -148,7 +133,7 @@ function span(from: number, to: number): string {
   <Card><Skeleton width="100%" height="120px" /></Card>
   <Card><Skeleton width="100%" height="200px" /></Card>
 {:else if failed}
-  <p class="error" role="alert">{t("main-load-failed")}</p>
+  <LoadError onretry={() => void live.run()} />
 {:else if !detail}
   <p class="error" role="alert">{t("project-not-found")}</p>
 {:else}
@@ -221,10 +206,10 @@ function span(from: number, to: number): string {
               <a class="title" class:fallback={s.name.fallback} href={hrefFor("sessions", String(s.id))} title={s.name.text}>
                 {s.name.text}
               </a>
-              <span class="readout dim">
+              <span class="readout dim" class:faint={impact?.dim} title={impact?.dim ? t("main-dim-tip") : undefined}>
                 {impact
-                  ? t("value-pct", { pct: impact.percent, estimate: impact.kind === "weekly" || s.impact_basis?.approx ? "yes" : "no" })
-                  : ""}
+                  ? percentText(impact.percent, impact.kind === "weekly" || (s.impact_basis?.approx ?? true))
+                  : ""}<Stale on={impact != null && (s.impact_basis?.stale ?? false)} />
               </span>
               <span class="readout">{money(s.cost)}</span>
               <span class="readout dim">{t("overview-count", countOf(s.tokens.input + s.tokens.output + s.tokens.cache_read + s.tokens.cache_write))}</span>
@@ -404,5 +389,9 @@ function span(from: number, to: number): string {
     border-left: 2px solid var(--signal-crit);
     background: var(--surface-1);
     border-radius: var(--radius-control);
+  }
+  /* Low confidence (`basis.dim`): fainter than the secondary text around it. */
+  .faint {
+    opacity: 0.6;
   }
 </style>

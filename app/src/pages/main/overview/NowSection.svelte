@@ -10,7 +10,7 @@ import EmptyState from "../../../lib/components/EmptyState.svelte";
 import LimitBar from "../../../lib/components/LimitBar.svelte";
 import RingGauge from "../../../lib/components/RingGauge.svelte";
 import SourceBadge from "../../../lib/components/SourceBadge.svelte";
-import { t } from "../../../lib/i18n/i18n.svelte";
+import { locale, t } from "../../../lib/i18n/i18n.svelte";
 import { commands, type Overview, type SettingsSection } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
@@ -99,6 +99,13 @@ function open(section: SettingsSection) {
             <span>{t("overview-calibration-none")}</span>
           {/if}
         </p>
+        {#if calibration?.drift}
+          <!-- A recent change in how use counts toward the limit (Step 18f, ADR-061). -->
+          <p class="note">{t("overview-calibration-drift", {
+            dir: calibration.drift.direction,
+            since: new Date(calibration.drift.since).toLocaleDateString(locale(), { day: "numeric", month: "short" }),
+          })}</p>
+        {/if}
         {#if limits.fiveHourAbsent}
           <p class="note">{t("panel-no-five-hour")}</p>
         {/if}

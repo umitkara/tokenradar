@@ -56,6 +56,8 @@ pub struct WindowPage {
     pub items: Vec<WindowRow>,
     /// Pass back for the next page; `None` on the last one.
     pub next: Option<String>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// One session tree's part of a window.
@@ -95,6 +97,8 @@ pub struct WindowDetail {
     pub contrib: Contrib,
     /// Notifications fired for this window (the log keeps 30 days).
     pub alerts: Vec<AlertRow>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// What [`Contrib`] values count.
@@ -264,7 +268,11 @@ pub fn list_windows(
         }
         .encode()
     });
-    Ok(WindowPage { items, next })
+    Ok(WindowPage {
+        items,
+        next,
+        generated_at: ctx.now,
+    })
 }
 
 pub(crate) fn window_row(
@@ -324,6 +332,7 @@ pub fn get_window(store: &Store, ctx: &QueryContext<'_>, id: i64) -> Result<Opti
     let contrib = contrib(store, ctx, &window, &shares)?;
     let alerts = alerts(store, &window)?;
     Ok(Some(WindowDetail {
+        generated_at: ctx.now,
         window,
         shares,
         other,

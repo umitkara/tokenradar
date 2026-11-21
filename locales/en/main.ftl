@@ -25,7 +25,25 @@ back-to-window = Back to the window
 # The window title: $page is the page's name.
 main-title = { $page } – TokenRadar
 main-loading = Loading…
-main-load-failed = This page could not be loaded. Close the window and open it again.
+main-load-failed = This page could not be loaded.
+main-retry = Retry
+
+## Freshness and errors (Step 18f)
+
+# Next to the page title. $at is a time ("14:32") or a weekday and time ("Mon 14:32").
+main-refreshed = Refreshed { $at }
+main-refreshed-tip = When this page last read its data. How old the limit readings are is on the overview's source badge.
+main-refresh = Refresh now
+main-refresh-failed = Couldn't refresh; showing older data
+main-section-failed = This part could not be loaded.
+main-more-failed = The next rows could not be loaded.
+# Next to a value computed with an older calibration.
+main-stale = recomputing
+main-stale-tip = Computed with an older calibration. A background pass redoes it within 15 minutes.
+main-dim-tip = Low confidence: the calibration is not good enough yet, or nothing was measured.
+# Column header of an API-priced cost; the tooltip says it is not a bill.
+main-cost = API cost
+main-cost-tip = Computed at API prices; not a bill.
 
 ## Pages that arrive in a later version.
 
@@ -55,6 +73,10 @@ overview-calibration = Calibration: { $level ->
     } confidence
 overview-calibration-tip = How usage counts toward this limit, learned from { $n } intervals.
 overview-calibration-none = No calibration yet
+overview-calibration-drift = { $dir ->
+        [up] Use now counts more toward the weekly limit than before (since { $since }); relearning.
+       *[down] Use now counts less toward the weekly limit than before (since { $since }); relearning.
+    }
 overview-estimates-only = Only estimates so far. Install the statusline bridge or allow API access for measured values.
 # Explains the session lane under the chart.
 overview-spans-note = The lines below are the 5 sessions with the largest share of the weekly limit. Hover one for its name and share; click it to open the session.
@@ -64,7 +86,7 @@ overview-week = This week
 overview-week-since = Week started { $at }
 overview-week-rolling = Weekly window unknown; last 7 days
 overview-cost = API-equivalent cost
-overview-cost-value = API ${ NUM($usd, 2) }
+overview-cost-value = ${ NUM($usd, 2) }
 overview-cost-tip = Computed at API prices; not a bill.
 overview-change = { $dir ->
         [up] ▲ { PCT($pct) }
@@ -73,7 +95,7 @@ overview-change = { $dir ->
     }
 overview-change-basis = against the same point last week
 overview-change-none = No previous week to compare with
-overview-previous = All of last week: API ${ NUM($usd, 2) }
+overview-previous = All of last week: ${ NUM($usd, 2) }
 overview-tokens = Tokens
 overview-token-input = Input
 overview-token-output = Output
@@ -134,7 +156,7 @@ overview-plan-ratio-label = Times the fee
 overview-plan-note = These numbers are for information: computed at API prices, not your bill.
 overview-plan-no-fee = This plan's fee is not known. You can enter it in the settings.
 overview-plan-elapsed = { PCT($pct) } of the month gone
-overview-plan-previous = Last month ×{ NUM($x, 1) } (API ${ NUM($usd, 2) })
+overview-plan-previous = Last month ×{ NUM($x, 1) } (${ NUM($usd, 2) })
 overview-plan-edit = Edit plan fee
 
 ## Sessions (Step 16a)
@@ -356,6 +378,9 @@ window-contrib-empty = No Claude Code use in this window.
 window-shares = Shares
 window-share-other = Other (claude.ai, Desktop)
 window-shares-empty = Not attributed yet.
+# Under the shares: Anthropic's breakdown for this window. $pct is the share outside Claude Code.
+window-other-breakdown = Anthropic's breakdown: { PCT($pct) } outside Claude Code.
+window-shares-dim = Shares are approximate: split by cost, or with a low-confidence calibration.
 window-alerts = Notifications
 window-alerts-empty = No notification for this window. The log keeps 30 days.
 window-alert = { $rule ->
@@ -385,6 +410,7 @@ patterns-heat-legend-low = Less
 patterns-heat-legend-high = More
 patterns-percent-none = There is no reliable calibration yet, so ≈ % is not available. Pick cost or tokens.
 patterns-empty = No usage in this range.
+patterns-percent-note = ≈ % is this computer's use estimated with the weekly calibration; usage elsewhere is not in it.
 patterns-hours = Time of day
 patterns-weekday = Weekdays
 patterns-weekend = Weekend

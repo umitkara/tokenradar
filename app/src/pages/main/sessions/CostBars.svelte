@@ -17,7 +17,15 @@ import { tickLabel, tooltipTime } from "../../../lib/chart/model";
 import { resolver } from "../../../lib/chart/theme";
 import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
 import { usd } from "../../panel/detail";
-import { type CostChart, costAxis, costTicks, modelLabel, type StackKey, stackMax } from "./view";
+import {
+  type CostChart,
+  costAxis,
+  costTicks,
+  familyLabel,
+  modelLabel,
+  type StackKey,
+  stackMax,
+} from "./view";
 
 interface Props {
   chart: CostChart;
@@ -52,8 +60,8 @@ const totals = $derived(
 );
 const total = $derived(totals.reduce((a, s) => a + s.total, 0));
 
-function familyLabel(key: StackKey): string {
-  return key === "other" ? t("session-chart-other") : key.charAt(0).toUpperCase() + key.slice(1);
+function stackLabel(key: StackKey): string {
+  return key === "other" ? t("session-chart-other") : familyLabel(key);
 }
 
 function money(micro: number): string {
@@ -182,7 +190,7 @@ function onpointermove(e: PointerEvent) {
   for (const s of chart.stacks) {
     const v = s.values[found] ?? 0;
     if (v <= 0) continue;
-    rows.push({ label: familyLabel(s.key), value: money(v), color: read(`var(${s.token})`) });
+    rows.push({ label: stackLabel(s.key), value: money(v), color: read(`var(${s.token})`) });
   }
   (read as unknown as { dispose: () => void }).dispose();
   const start = chart.xs[found] ?? 0;
@@ -235,7 +243,7 @@ onMount(() => {
     {#each totals as s (s.key)}
       <li title={s.models.map(modelLabel).join(", ")}>
         <span class="swatch" style:--swatch="var({s.token})" aria-hidden="true"></span>
-        <span>{familyLabel(s.key)}</span>
+        <span>{stackLabel(s.key)}</span>
         <span class="readout">{money(s.total)}</span>
       </li>
     {/each}

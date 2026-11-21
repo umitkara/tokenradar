@@ -15,24 +15,27 @@ import { limitName } from "../../../lib/components/limit";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Tooltip from "../../../lib/components/Tooltip.svelte";
 import { dur } from "../../../lib/i18n/format";
-import { locale, t } from "../../../lib/i18n/i18n.svelte";
+import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
   type ImpactRow,
   type SessionDetail,
 } from "../../../lib/ipc/bindings";
-import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
 import BackLink from "../BackLink.svelte";
+import { basisStyle, peakStyle } from "../basis";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import { setItemName } from "../nav.svelte";
 import { countOf } from "../overview/view";
 import { hrefFor } from "../router";
+import Stale from "../Stale.svelte";
 import Badge from "./Badge.svelte";
 import CostBars from "./CostBars.svelte";
 import { listMemory } from "./filter";
-import { costChart, durationOf, impactRows, modelLabel, shareStyle, windowBands } from "./view";
+import { costChart, durationOf, impactRows, modelLabel, windowBands } from "./view";
 
 interface Props {
   id: number;
@@ -49,9 +52,6 @@ let failed = $state(false);
 let dirError = $state<{ path: string; message: string } | null>(null);
 
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "calibration_updated"]);
-const MIN_GAP_MS = 10_000;
-let lastLoad = 0;
-let pending: ReturnType<typeof setTimeout> | null = null;
 
 const chart = $derived(detail ? costChart(detail.timeline, detail.bucket_ms) : null);
 const bands = $derived(detail ? windowBands(detail.impact) : []);
@@ -63,40 +63,29 @@ $effect(() => {
   setItemName(detail?.session.name.text ?? null);
 });
 
-async function load() {
-  if (preset) return;
-  lastLoad = Date.now();
-  const result = await commands.getSession(id);
-  if (result.status === "ok") {
+// Live only while the session runs; the title row's refresh works always.
+const live = createLive({
+  relevant: RELEVANT,
+  header: true,
+  active: () => detail?.session.live === true,
+  load: async () => {
+    const result = await commands.getSession(id);
+    loaded = true;
+    if (result.status !== "ok") {
+      if (!detail) failed = true;
+      return null;
+    }
     detail = result.data;
     failed = false;
-  } else if (!detail) {
-    failed = true;
-  }
-  loaded = true;
-}
-
-function schedule() {
-  if (pending || !detail?.session.live) return;
-  const wait = Math.max(0, lastLoad + MIN_GAP_MS - Date.now());
-  pending = setTimeout(() => {
-    pending = null;
-    void load();
-  }, wait);
-}
+    return result.data?.generated_at ?? null;
+  },
+});
 
 onMount(() => {
   if (preset) return;
-  const stop = subscribeCoreEvents({
-    onEvent: (e) => {
-      if (RELEVANT.has(e.type)) schedule();
-    },
-    onResume: () => void load(),
-  });
-  return () => {
-    stop();
-    if (pending) clearTimeout(pending);
-  };
+  const stop = live.start();
+  void live.run();
+  return stop;
 });
 
 function money(micro: number): string {
@@ -107,10 +96,7 @@ function count(n: number): string {
   return t("overview-count", countOf(n));
 }
 
-function share(percent: number | null, approx: boolean): string {
-  if (percent == null) return t("value-none");
-  return t("value-pct", { pct: percent, estimate: approx ? "yes" : "no" });
-}
+const share = percentText;
 
 function hitText(r: ImpactRow): string {
   if (r.hit_limit == null) return t("session-impact-unknown");
@@ -136,7 +122,7 @@ async function openDir(path: string) {
   <Card><Skeleton width="100%" height="120px" /></Card>
   <Card><Skeleton width="100%" height="200px" /></Card>
 {:else if failed}
-  <p class="error" role="alert">{t("main-load-failed")}</p>
+  <LoadError onretry={() => void live.run()} />
 {:else if !detail}
   <p class="error" role="alert">{t("session-not-found")}</p>
 {:else}
@@ -170,7 +156,7 @@ async function openDir(path: string) {
       {/if}
     </div>
     <dl class="stats">
-      <div><dt>{t("sessions-col-cost")}</dt><dd class="readout">{money(s.cost)}</dd></div>
+      <div><dt title={t("main-cost-tip")}>{t("main-cost")}</dt><dd class="readout">{money(s.cost)}</dd></div>
       <div><dt>{t("session-tokens")}</dt><dd class="readout">{count(tokens)}</dd></div>
       <div>
         <dt>{t("sessions-col-duration")}</dt>
@@ -204,17 +190,18 @@ async function openDir(path: string) {
         </thead>
         <tbody>
           {#each impact as r (r.window_id)}
-            {@const style = shareStyle(r.basis)}
+            {@const style = basisStyle(r.basis)}
+            {@const peak = peakStyle(r)}
             <tr class:weekly={r.kind !== "session"}>
               <th scope="row">
                 <a class="window" href={hrefFor("windows", String(r.window_id))}>{limitName(r)}</a>
                 <span class="when">{new Date(r.starts_at).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}</span>
               </th>
               <td class="num readout" class:dim={style.dim}>
-                {share(r.percent, style.approx)}
+                {share(r.percent, style.approx)}<Stale on={style.stale && r.percent != null} />
                 <span class="readout">· {money(r.cost)}</span>
               </td>
-              <td class="num readout" class:dim={r.estimated}>{share(r.peak_percent, r.estimated)}</td>
+              <td class="num readout" class:dim={peak.dim}>{share(r.peak_percent, peak.approx)}<Stale on={peak.stale} /></td>
               <td title={r.estimated ? t("session-impact-estimated") : undefined}>{hitText(r)}</td>
             </tr>
           {/each}

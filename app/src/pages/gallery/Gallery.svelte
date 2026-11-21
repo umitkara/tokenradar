@@ -22,6 +22,8 @@ import { locale, setLocale, t } from "../../lib/i18n/i18n.svelte";
 import type { Source, ThemePref } from "../../lib/ipc/bindings";
 import { inTauri } from "../../lib/ipc/runtime";
 import { applyTheme, settings } from "../../lib/settings.svelte";
+import Freshness from "../main/Freshness.svelte";
+import LoadError from "../main/LoadError.svelte";
 import OverviewBody from "../main/overview/OverviewBody.svelte";
 import PatternsPage from "../main/patterns/PatternsPage.svelte";
 import ProjectDetail from "../main/projects/ProjectDetail.svelte";
@@ -45,6 +47,7 @@ import {
   stripDemo,
   weeksDemo,
   windowDetailDemo,
+  windowDetailWeakDemo,
   windowRowsDemo,
 } from "./windows";
 
@@ -246,6 +249,19 @@ function change() {
     <h2>{t("gallery-window-detail")}</h2>
     <div class="overview">
       <WindowDrawer id={898} query="" inline preset={windowDetailDemo(Date.now())} />
+    </div>
+  </section>
+
+  <section id="honest">
+    <h2>{t("gallery-honest")}</h2>
+    <div class="overview">
+      <div class="row">
+        <Freshness state={{ at: Date.now() - 4 * 60_000, failed: false, busy: false }} onrefresh={() => {}} />
+        <Freshness state={{ at: Date.now() - 4 * 60_000, failed: true, busy: false }} onrefresh={() => {}} />
+      </div>
+      <LoadError onretry={() => {}} />
+      <LoadError inline text={t("main-more-failed")} onretry={() => {}} />
+      <WindowDrawer id={897} query="" inline preset={windowDetailWeakDemo(Date.now())} />
     </div>
   </section>
 

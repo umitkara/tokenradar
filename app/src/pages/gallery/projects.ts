@@ -118,6 +118,7 @@ export function projectDetailDemo(now: number): ProjectDetail {
     .map((s) => ({ ...s, project: { id: project.id, name: project.name } }))
     .sort((a, b) => b.cost - a.cost);
   return {
+    generated_at: now,
     project,
     weeks,
     models: [

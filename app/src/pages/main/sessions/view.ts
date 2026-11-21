@@ -3,13 +3,7 @@
 // row shows and lay out the detail's chart and tables.
 
 import { type ChartBand, timeTicks } from "../../../lib/chart/model";
-import type {
-  Basis,
-  ImpactRow,
-  ModelFamily,
-  SessionRow,
-  TimelineBucket,
-} from "../../../lib/ipc/bindings";
+import type { ImpactRow, ModelFamily, SessionRow, TimelineBucket } from "../../../lib/ipc/bindings";
 
 /**
  * A long name shortened in the middle, so both the start and the distinguishing end stay
@@ -28,6 +22,11 @@ export function middleEllipsis(text: string, max = 64): string {
     .trimStart()}`;
 }
 
+/** A model family as text: `opus` → `Opus` (the same word `modelLabel` starts with). */
+export function familyLabel(family: string): string {
+  return family.charAt(0).toUpperCase() + family.slice(1);
+}
+
 /**
  * A model id as a badge: `claude-opus-5-5` → `Opus 5.5`, `claude-haiku-4-5-20251001` →
  * `Haiku 4.5`. Ids that do not follow the pattern are shown without the `claude-` prefix.
@@ -36,7 +35,7 @@ export function modelLabel(id: string): string {
   const name = id.replace(/^claude-/, "");
   const m = /^([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(name);
   if (!m?.[1] || !m[2]) return name;
-  const family = m[1].charAt(0).toUpperCase() + m[1].slice(1);
+  const family = familyLabel(m[1]);
   return `${family} ${m[2]}${m[3] ? `.${m[3]}` : ""}`;
 }
 
@@ -148,11 +147,6 @@ export function windowBands(impact: readonly ImpactRow[]): ChartBand[] {
 export function impactRows(impact: readonly ImpactRow[]): ImpactRow[] {
   const rank = (r: ImpactRow) => (r.scope != null ? 2 : r.kind === "session" ? 0 : 1);
   return [...impact].sort((a, b) => rank(a) - rank(b) || b.resets_at - a.resets_at);
-}
-
-/** How a share is written: `≈` unless split with a usable calibration, dimmed when weak. */
-export function shareStyle(basis: Basis | null): { approx: boolean; dim: boolean } {
-  return { approx: basis?.approx ?? true, dim: basis?.dim ?? true };
 }
 
 /**

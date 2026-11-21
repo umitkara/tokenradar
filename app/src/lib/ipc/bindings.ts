@@ -794,6 +794,8 @@ export type Heatmap = {
 	basis: Basis | null,
 	/**  The same totals per hour of the day, weekday and weekend averages (Step 17a). */
 	hours: HourSplit[],
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  One hour of the day: weekday and weekend averages per calendar day of that kind. */
@@ -944,6 +946,8 @@ export type LimitRisk = {
 	hours: RiskHour[],
 	/**  Set only with enough data and a span clearly above the overall rate. */
 	span: RiskSpan | null,
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 export type LimitView = {
@@ -1031,6 +1035,8 @@ export type MixTrend = {
 	families: (ModelFamily | null)[],
 	/**  Oldest first, every week from the first usage in range, empty weeks included. */
 	weeks: MixWeek[],
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  One local week of the model mix. */
@@ -1333,6 +1339,8 @@ export type ProjectDetail = {
 	weeks: ProjectWeek[],
 	models: ModelSlice[],
 	top_sessions: SessionRow[],
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 export type ProjectFilter = {
@@ -1380,6 +1388,8 @@ export type ProjectPage = {
 	 *  in the range it hides.
 	 */
 	hidden: number | null,
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  A project as rows refer to it. */
@@ -1416,6 +1426,8 @@ export type ProjectTree = {
 	nodes: ProjectNode[],
 	/**  As in [`ProjectPage::hidden`]. */
 	hidden: number | null,
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  One weekly window of a project. */
@@ -1625,6 +1637,8 @@ export type SessionDetail = {
 	subagents: SubagentRow[],
 	cache: CacheStats,
 	impact: ImpactRow[],
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  Which sessions a list shows. Cost and tokens count the range only. */
@@ -1665,6 +1679,8 @@ export type SessionName = {
 export type SessionPage = {
 	items: SessionRow[],
 	next: string | null,
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 export type SessionRow = {
@@ -2116,6 +2132,8 @@ export type WeekCycles = {
 	 *  `cost_only`.
 	 */
 	day_basis: Basis,
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  The week the overview is about. */
@@ -2187,6 +2205,8 @@ export type WindowDetail = {
 	contrib: Contrib,
 	/**  Notifications fired for this window (the log keeps 30 days). */
 	alerts: AlertRow[],
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  Which windows a list shows. */
@@ -2201,6 +2221,8 @@ export type WindowPage = {
 	items: WindowRow[],
 	/**  Pass back for the next page; `None` on the last one. */
 	next: string | null,
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /**  One window in a list. */
@@ -2235,6 +2257,8 @@ export type WindowStrip = {
 	windows: StripWindow[],
 	/**  Every local day from the first window in range to today, newest first. */
 	days: StripDay[],
+	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
+	generated_at: Timestamp,
 };
 
 /* Tauri Specta runtime */

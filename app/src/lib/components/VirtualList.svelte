@@ -8,7 +8,8 @@
   - Keys: ↑ ↓, Page Up / Page Down, Home / End move the active row; Enter opens it. A click
     opens the row too. Other keys go to `onkey` (a tree's ← and →).
   - Paging: when the rendered slice comes within `overscan` rows of the end and `hasMore`,
-    `onmore` is called (once per page; the caller sets `loading` while it fetches).
+    `onmore` is called (once per page; the caller sets `loading` while it fetches). After a
+    failed page the caller turns `hasMore` off and puts its retry in `footer`.
   - `memoryKey` (Step 18e, ADR-075): the scroll position and active row are kept in memory
     under it when the list goes away, and restored when a list with the same key comes back
     (back from a detail). Pages are fetched until the remembered row count is there again.
@@ -52,6 +53,8 @@ interface Props {
   hasMore?: boolean;
   loading?: boolean;
   onmore?: () => void;
+  /** Under the last row, inside the scroll area: a failed next page and its retry (Step 18f). */
+  footer?: Snippet;
   onactivate?: (item: T, index: number) => void;
   /** Other keys on the active row (a tree's ← and →); `true` when handled. */
   onkey?: (key: string, item: T, index: number) => boolean;
@@ -72,6 +75,7 @@ let {
   hasMore = false,
   loading = false,
   onmore,
+  footer,
   onactivate,
   onkey,
   width = $bindable(0),
@@ -223,6 +227,7 @@ export function reset() {
         {/each}
       </div>
     </div>
+    {#if footer}<div class="footer">{@render footer()}</div>{/if}
   </div>
 </div>
 
@@ -270,6 +275,9 @@ export function reset() {
   }
   .spacer {
     position: relative;
+  }
+  .footer {
+    padding: 0 var(--space-3);
   }
   .slice {
     position: absolute;

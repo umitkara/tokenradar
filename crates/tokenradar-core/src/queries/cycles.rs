@@ -88,6 +88,8 @@ pub struct WeekCycles {
     /// How the day values were computed: `estimated` with the calibration's confidence, or
     /// `cost_only`.
     pub day_basis: Basis,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// Weekly windows overlapping `range`, newest first, with their days.
@@ -176,6 +178,7 @@ pub fn list_weeks(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Re
         });
     }
     Ok(WeekCycles {
+        generated_at: ctx.now,
         items,
         scopes: scope_keys
             .into_iter()
@@ -376,6 +379,8 @@ pub struct WindowStrip {
     pub windows: Vec<StripWindow>,
     /// Every local day from the first window in range to today, newest first.
     pub days: Vec<StripDay>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// 5-hour windows overlapping `range`, cut into local days.
@@ -393,6 +398,7 @@ pub fn window_strip(
         .is_some())
     })?;
     let mut strip = WindowStrip {
+        generated_at: ctx.now,
         any,
         windows: Vec::new(),
         days: Vec::new(),

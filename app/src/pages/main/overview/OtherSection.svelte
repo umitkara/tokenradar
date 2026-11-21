@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 import Card from "../../../lib/components/Card.svelte";
-import { t } from "../../../lib/i18n/i18n.svelte";
+import { percentText, t } from "../../../lib/i18n/i18n.svelte";
 import type { Overview } from "../../../lib/ipc/bindings";
 import { surfaceKey } from "./view";
 
@@ -26,7 +26,7 @@ const rows = $derived(
     <dt>{t("overview-other-ours")}</dt>
     <dd>
       {#if ours?.percent != null}
-        <span class="readout">{t("value-pct", { pct: ours.percent, estimate: "yes" })}</span>
+        <span class="readout">{percentText(ours.percent, true)}</span>
         {#if ours.share_of_total != null}
           <span class="sub">{t("overview-other-ours-share", { pct: ours.share_of_total })}</span>
         {/if}
@@ -41,7 +41,7 @@ const rows = $derived(
           {#each rows as row (row.key)}
             <li>
               <span>{row.label}</span>
-              <span class="readout">{row.percent == null ? t("value-none") : t("value-pct", { pct: row.percent, estimate: "no" })}</span>
+              <span class="readout">{percentText(row.percent, false)}</span>
             </li>
           {/each}
         </ul>

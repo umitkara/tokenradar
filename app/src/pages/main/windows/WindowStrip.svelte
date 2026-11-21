@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
 import { clock as clockText, pct } from "../../../lib/i18n/format";
-import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
+import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import type { StripWindow, WindowStrip } from "../../../lib/ipc/bindings";
 import { visibleRange } from "../../../lib/virtual";
 import { hrefFor } from "../router";
@@ -34,10 +34,7 @@ function time(ms: number): string {
 }
 
 function peakText(w: StripWindow): string {
-  const p = w.window.peak_percent;
-  return p == null
-    ? t("value-none")
-    : t("value-pct", { pct: p, estimate: w.window.estimated ? "yes" : "no" });
+  return percentText(w.window.peak_percent, w.window.estimated);
 }
 
 function tip(w: StripWindow): string {

@@ -13,11 +13,13 @@
 -->
 <script lang="ts">
 import { pct, weekdayClock } from "../../../lib/i18n/format";
-import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
+import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import type { CycleRow, Scope, WeekCycles } from "../../../lib/ipc/bindings";
 import { usd } from "../../panel/detail";
+import { basisStyle, peakStyle } from "../basis";
 import { surfaceKey } from "../overview/view";
 import { hrefFor } from "../router";
+import Stale from "../Stale.svelte";
 import { barHeight, dayMax } from "./view";
 
 interface Props {
@@ -29,6 +31,9 @@ interface Props {
 let { data, query }: Props = $props();
 
 const scale = $derived(dayMax(data.items));
+// Day values are `≈` local use; with a low-confidence calibration they are drawn faint. Costs
+// (no calibration) are exact and stay as they are.
+const lowDays = $derived(!scale.byCost && data.day_basis.dim);
 const columns = $derived(
   `minmax(150px, auto) 150px 72px minmax(96px, auto) minmax(170px, 1fr)${" 84px".repeat(data.scopes.length)} minmax(180px, 0.7fr)`,
 );
@@ -40,9 +45,7 @@ function money(micro: number): string {
   return t("sessions-usd", { usd: usd(micro) });
 }
 
-function value(p: number | null, approx: boolean): string {
-  return p == null ? t("value-none") : t("value-pct", { pct: p, estimate: approx ? "yes" : "no" });
-}
+const value = percentText;
 
 function dayName(ms: number): string {
   const d = new Date(ms);
@@ -102,6 +105,8 @@ function surfaces(r: CycleRow): string {
   {#each data.items as r (r.window.id)}
     {@const w = r.window}
     {@const split = surfaces(r)}
+    {@const peak = peakStyle(w)}
+    {@const share = basisStyle(w.basis)}
     <!-- The week's link covers the row (`::after`); a scoped cell is its own link on top. -->
     <div class="row" role="row">
       <span role="cell" class="week">
@@ -109,7 +114,7 @@ function surfaces(r: CycleRow): string {
         {#if w.open}<span class="tag">{t("windows-open")}</span>{/if}
         {#if w.estimated}<span class="tag dashed">{t("windows-estimated")}</span>{/if}
       </span>
-      <span role="cell" class="days" aria-label={r.days.map((_, i) => dayTip(r, i)).join("; ")}>
+      <span role="cell" class="days" class:low={lowDays} aria-label={r.days.map((_, i) => dayTip(r, i)).join("; ")}>
         {#each r.days as d, i (d.starts_at)}
           {@const h = barHeight(scale.byCost ? d.cost : (d.percent ?? 0), scale.max)}
           <span class="day" class:future={d.future} class:hit={r.hit_day === i} title={dayTip(r, i)}>
@@ -117,8 +122,8 @@ function surfaces(r: CycleRow): string {
           </span>
         {/each}
       </span>
-      <span role="cell" class="num readout" class:dim={w.estimated}>
-        {value(w.peak_percent, w.estimated)}
+      <span role="cell" class="num readout" class:dim={peak.dim} title={peak.dim ? t("main-dim-tip") : undefined}>
+        {value(w.peak_percent, peak.approx)}<Stale on={peak.stale} />
       </span>
       <span role="cell" class="hit" class:crit={r.hit_at != null}>
         {#if r.hit_at != null}<span class="mark" aria-hidden="true">!</span>{/if}
@@ -129,7 +134,9 @@ function surfaces(r: CycleRow): string {
           {@const name = p.project?.name ?? t("windows-project-none")}
           <span class="project">
             <span class="name" title={name}>{name}</span>
-            <span class="readout dim">{p.percent != null ? value(p.percent, true) : money(p.cost)}</span>
+            <span class="readout dim" class:faint={p.percent != null && share.dim}>
+              {p.percent != null ? value(p.percent, true) : money(p.cost)}<Stale on={p.percent != null && share.stale} />
+            </span>
           </span>
         {/each}
       </span>
@@ -280,6 +287,11 @@ function surfaces(r: CycleRow): string {
   }
   .dim {
     color: var(--text-2);
+  }
+  /* Low confidence (`basis.dim`): fainter than the secondary text around it. */
+  .faint,
+  .days.low .bar {
+    opacity: 0.6;
   }
   .hit {
     display: flex;

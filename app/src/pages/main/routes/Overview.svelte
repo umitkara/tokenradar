@@ -4,22 +4,22 @@
   from `get_overview`; the page lays it out.
 
   - Refreshes from core events while visible (usage, limits, calibration), at most every 10 s,
-    and in full whenever the window becomes visible again (`subscribeCoreEvents`).
+    and in full whenever the window becomes visible again (`live.svelte.ts`). The title row shows
+    when it last read the data; a failed refresh keeps the old data (Step 18f).
 -->
 <script lang="ts">
 import { onMount, tick } from "svelte";
 import Card from "../../../lib/components/Card.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
-import { t } from "../../../lib/i18n/i18n.svelte";
 import { type CoreEvent, commands, type Overview } from "../../../lib/ipc/bindings";
-import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import OverviewBody from "../overview/OverviewBody.svelte";
 
 let _props: { param: string | null } = $props();
 
 let overview = $state<Overview | null>(null);
-let failed = $state(false);
 let loaded = $state(!inTauri());
 
 /** Events that change what the page shows. */
@@ -29,27 +29,20 @@ const RELEVANT = new Set<CoreEvent["type"]>([
   "calibration_updated",
   "calibration_suspect",
 ]);
-const MIN_GAP_MS = 10_000;
-let lastLoad = 0;
-let pending: ReturnType<typeof setTimeout> | null = null;
-let loading = false;
 
-async function load() {
-  if (loading) return;
-  loading = true;
-  lastLoad = Date.now();
-  const result = await commands.getOverview();
-  loading = false;
-  if (result.status === "ok") {
+const live = createLive({
+  relevant: RELEVANT,
+  header: true,
+  load: async () => {
+    const result = await commands.getOverview();
+    loaded = true;
+    if (result.status !== "ok") return null;
     const first = overview == null;
     overview = result.data;
-    failed = false;
     if (first) void markPainted();
-  } else if (!overview) {
-    failed = true;
-  }
-  loaded = true;
-}
+    return result.data.generated_at;
+  },
+});
 
 /** `overview:data`: from navigation to the first paint with data (perf budget, Step 15b). */
 async function markPainted() {
@@ -60,26 +53,10 @@ async function markPainted() {
   });
 }
 
-function schedule() {
-  if (pending) return;
-  const wait = Math.max(0, lastLoad + MIN_GAP_MS - Date.now());
-  pending = setTimeout(() => {
-    pending = null;
-    void load();
-  }, wait);
-}
-
 onMount(() => {
-  const stop = subscribeCoreEvents({
-    onEvent: (e) => {
-      if (RELEVANT.has(e.type)) schedule();
-    },
-    onResume: () => void load(),
-  });
-  return () => {
-    stop();
-    if (pending) clearTimeout(pending);
-  };
+  const stop = live.start();
+  if (inTauri()) void live.run();
+  return stop;
 });
 </script>
 
@@ -87,8 +64,8 @@ onMount(() => {
   {#if !loaded}
     <Card><Skeleton width="100%" height="168px" /></Card>
     <Card><Skeleton width="100%" height="220px" /></Card>
-  {:else if failed || !overview}
-    <p class="error" role="alert">{t("main-load-failed")}</p>
+  {:else if !overview}
+    <LoadError onretry={() => void live.run()} />
   {:else}
     <OverviewBody {overview} />
   {/if}
@@ -101,11 +78,5 @@ onMount(() => {
     gap: var(--space-4);
     container-type: inline-size;
     min-width: 0;
-  }
-  .error {
-    padding: var(--space-2) var(--space-3);
-    border-left: 2px solid var(--signal-crit);
-    background: var(--surface-1);
-    border-radius: var(--radius-control);
   }
 </style>

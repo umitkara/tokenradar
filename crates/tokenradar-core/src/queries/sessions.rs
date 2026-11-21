@@ -73,6 +73,8 @@ pub struct SessionRow {
 pub struct SessionPage {
     pub items: Vec<SessionRow>,
     pub next: Option<String>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// One window a session took part in.
@@ -156,6 +158,8 @@ pub struct SessionDetail {
     pub subagents: Vec<SubagentRow>,
     pub cache: CacheStats,
     pub impact: Vec<ImpactRow>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 fn sort_expr(sort: SessionSort) -> &'static str {
@@ -182,6 +186,7 @@ pub fn list_sessions(
 ) -> Result<SessionPage> {
     if filter.live_only && live.is_empty() {
         return Ok(SessionPage {
+            generated_at: ctx.now,
             items: Vec::new(),
             next: None,
         });
@@ -345,7 +350,11 @@ pub fn list_sessions(
         }
         Ok(())
     })?;
-    Ok(SessionPage { items, next })
+    Ok(SessionPage {
+        items,
+        next,
+        generated_at: ctx.now,
+    })
 }
 
 /// Model names a session tree used in `[from, to)`, most expensive first.
@@ -513,6 +522,7 @@ pub fn get_session(
                 .collect();
             efforts.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.1.cmp(&b.1)));
             Ok(SessionDetail {
+                generated_at: ctx.now,
                 cwds,
                 efforts: efforts.into_iter().map(|a| a.1.clone()).collect(),
                 fast: attrs.iter().any(|a| a.0 == SessionAttrKind::Speed),

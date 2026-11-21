@@ -46,6 +46,14 @@ export function pct(locale: Locale, n: number): string {
   return locale === "tr" ? `%${digits}` : `${digits}%`;
 }
 
+/**
+ * An estimate's digits (Step 18f): whole from 10 up, like the measured readings; one decimal
+ * below, so small shares stay apart (`≈%3,1`). Only what is shown; exports keep the full value.
+ */
+export function estimateDigits(n: number): number {
+  return Math.abs(n) >= 9.95 ? roundHalfAway(n) : n;
+}
+
 /** Rust's `f64::round`: halves away from zero (`Math.round` sends -2.5 to -2). */
 function roundHalfAway(x: number): number {
   return Math.sign(x) * Math.round(Math.abs(x));

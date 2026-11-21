@@ -8,6 +8,7 @@
 import { pct } from "../../../lib/i18n/format";
 import { locale, t } from "../../../lib/i18n/i18n.svelte";
 import type { MixTrend, ModelFamily } from "../../../lib/ipc/bindings";
+import { familyLabel } from "../sessions/view";
 import { familyColor, mixShares, nearestIndex, stackPaths } from "../windows/view";
 
 let { trend }: { trend: MixTrend } = $props();
@@ -20,7 +21,7 @@ const shares = $derived(mixShares(trend));
 const paths = $derived(stackPaths(shares, W, H, 100));
 
 function name(f: ModelFamily | null): string {
-  return f == null ? t("session-chart-other") : f.charAt(0).toUpperCase() + f.slice(1);
+  return f == null ? t("session-chart-other") : familyLabel(f);
 }
 
 function week(ms: number): string {

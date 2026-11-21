@@ -111,6 +111,8 @@ pub struct LimitRisk {
     pub hours: Vec<RiskHour>,
     /// Set only with enough data and a span clearly above the overall rate.
     pub span: Option<RiskSpan>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// Limit hits of measured 5-hour windows by local start hour.
@@ -160,6 +162,7 @@ pub fn limit_risk(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Re
         None
     };
     Ok(LimitRisk {
+        generated_at: ctx.now,
         any,
         windows,
         hit,
@@ -227,6 +230,8 @@ pub struct MixTrend {
     pub families: Vec<Option<ModelFamily>>,
     /// Oldest first, every week from the first usage in range, empty weeks included.
     pub weeks: Vec<MixWeek>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 const MIX_ORDER: [ModelFamily; 4] = [
@@ -256,6 +261,7 @@ pub fn model_mix_trend(
     })?;
     let Some(first) = store.earliest_bucket(ctx.account)? else {
         return Ok(MixTrend {
+            generated_at: ctx.now,
             families: Vec::new(),
             weeks: Vec::new(),
         });
@@ -302,6 +308,7 @@ pub fn model_mix_trend(
         })
         .collect();
     Ok(MixTrend {
+        generated_at: ctx.now,
         families: used.iter().map(|&i| MIX_ORDER.get(i).copied()).collect(),
         weeks,
     })

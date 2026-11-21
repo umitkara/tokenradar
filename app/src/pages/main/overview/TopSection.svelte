@@ -7,7 +7,7 @@
 <script lang="ts">
 import Card from "../../../lib/components/Card.svelte";
 import Sparkline from "../../../lib/components/Sparkline.svelte";
-import { t } from "../../../lib/i18n/i18n.svelte";
+import { percentText, t } from "../../../lib/i18n/i18n.svelte";
 import type { Overview } from "../../../lib/ipc/bindings";
 import { DEFAULT_PROJECT_QUERY, toProjectQuery } from "../projects/filter";
 import { hrefFor } from "../router";
@@ -100,7 +100,7 @@ const learningText = $derived.by(() => {
               {#if row.sub}<span class="sub" title={row.sub}>{row.sub}</span>{/if}
             </span>
             <span class="pct readout" class:dim title={t("overview-top-share")}>
-              {row.percent == null ? t("value-none") : t("value-pct", { pct: row.percent, estimate: "yes" })}
+              {percentText(row.percent, true)}
             </span>
             <span class="cost readout" title={t("overview-top-cost")}>
               {t("overview-cost-value", { usd: usd(row.cost) })}

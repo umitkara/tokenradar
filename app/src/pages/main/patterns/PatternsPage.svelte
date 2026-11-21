@@ -6,8 +6,8 @@
   - Limit risk: start hours of 5-hour windows that hit the limit; only with 5-hour windows.
   - Model mix by week, weeks starting on the locale's first day.
 
-  Range and metric live in the URL fragment. Refreshes while visible on new usage, at most
-  every 10 s.
+  Range and metric live in the URL fragment. Refreshes while visible on new usage, limits or
+  calibration, at most every 10 s. Each card fails on its own with a retry (Step 18f).
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
@@ -15,7 +15,7 @@ import Card from "../../../lib/components/Card.svelte";
 import EmptyState from "../../../lib/components/EmptyState.svelte";
 import Segmented from "../../../lib/components/Segmented.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
-import { locale, t } from "../../../lib/i18n/i18n.svelte";
+import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
@@ -24,12 +24,14 @@ import {
   type LimitRisk,
   type MixTrend,
 } from "../../../lib/ipc/bindings";
-import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
 import ExportButton from "../ExportButton.svelte";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import { countOf } from "../overview/view";
 import { hrefFor } from "../router";
+import Stale from "../Stale.svelte";
 import {
   HEAT_METRICS,
   type PatternsQuery,
@@ -58,17 +60,22 @@ interface Props {
 
 let { query, preset = null }: Props = $props();
 
-const MIN_GAP_MS = 10_000;
-const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "calibration_updated"]);
+const RELEVANT = new Set<CoreEvent["type"]>([
+  "usage_appended",
+  "limits_updated",
+  "calibration_updated",
+]);
 
 let current = $state<PatternsQuery>(untrack(() => parsePatternsQuery(query)));
 let heatmap = $state<Heatmap | null>(untrack(() => preset?.heatmap) ?? null);
 let risk = $state<LimitRisk | null>(untrack(() => preset?.risk) ?? null);
 let mix = $state<MixTrend | null>(untrack(() => preset?.mix) ?? null);
-let failed = $state(false);
+// Which cards' last load failed; a card with older data keeps it (the title row warns).
+let failed = $state({ heat: false, risk: false, mix: false });
 let generation = 0;
-let lastLoad = 0;
-let pending: ReturnType<typeof setTimeout> | null = null;
+
+const live = createLive({ relevant: RELEVANT, header: true, load: () => load(current, first) });
+const retry = () => void live.run();
 
 const first = $derived(
   firstWeekday(locale(), typeof navigator === "undefined" ? undefined : navigator.language),
@@ -82,32 +89,27 @@ $effect(() => {
   const q = current;
   const ws = first;
   if (preset || !inTauri()) return;
-  void load(q, ws);
+  void q;
+  void ws;
+  untrack(() => void live.run());
 });
 
-async function load(q: PatternsQuery, weekStart: number) {
+/** Returns the oldest `generated_at` of what it got, `null` if a query failed. */
+async function load(q: PatternsQuery, weekStart: number): Promise<number | null | undefined> {
   const mine = ++generation;
-  lastLoad = Date.now();
   const range = spanRange(q, new Date());
   const [h, r, m] = await Promise.all([
     commands.getHeatmap(range, q.metric),
     commands.limitRisk(range),
     commands.modelMixTrend(range, weekStart),
   ]);
-  if (mine !== generation) return;
+  if (mine !== generation) return undefined;
   if (h.status === "ok") heatmap = h.data;
   if (r.status === "ok") risk = r.data;
   if (m.status === "ok") mix = m.data;
-  failed = h.status === "error" && r.status === "error" && m.status === "error";
-}
-
-function schedule() {
-  if (pending || preset) return;
-  const wait = Math.max(0, lastLoad + MIN_GAP_MS - Date.now());
-  pending = setTimeout(() => {
-    pending = null;
-    void load(current, first);
-  }, wait);
+  failed = { heat: h.status === "error", risk: r.status === "error", mix: m.status === "error" };
+  if (h.status !== "ok" || r.status !== "ok" || m.status !== "ok") return null;
+  return Math.min(h.data.generated_at, r.data.generated_at, m.data.generated_at);
 }
 
 function apply(change: Partial<PatternsQuery>) {
@@ -117,7 +119,7 @@ function apply(change: Partial<PatternsQuery>) {
 function format(metric: HeatMetric): (v: number) => string {
   switch (metric) {
     case "percent":
-      return (v) => t("value-pct", { pct: v, estimate: "yes" });
+      return (v) => percentText(v, true);
     case "cost":
       return (v) => t("sessions-usd", { usd: usd(v) });
     case "tokens":
@@ -138,18 +140,7 @@ const MIX_BODY = "212px";
 
 onMount(() => {
   if (preset) return;
-  const stop = subscribeCoreEvents({
-    onEvent: (e) => {
-      if (RELEVANT.has(e.type)) schedule();
-    },
-    onResume: () => {
-      if (lastLoad > 0) void load(current, first);
-    },
-  });
-  return () => {
-    stop();
-    if (pending) clearTimeout(pending);
-  };
+  return live.start();
 });
 </script>
 
@@ -160,10 +151,6 @@ onMount(() => {
     <ExportButton kind="daily" request={() => ({ kind: "daily", range: spanRange(current, new Date()) })} />
   </search>
 
-  {#if failed}
-    <p class="error" role="alert">{t("main-load-failed")}</p>
-  {/if}
-
   <Card title={t("patterns-heatmap")}>
     {#snippet corner()}
       <Segmented
@@ -173,7 +160,9 @@ onMount(() => {
         onchange={(metric: HeatMetric) => apply({ metric })}
       />
     {/snippet}
-    {#if !heatmap}
+    {#if !heatmap && failed.heat}
+      <LoadError inline text={t("main-section-failed")} onretry={retry} />
+    {:else if !heatmap}
       <!-- The grid's height follows its width, so the placeholder is the grid itself, empty. -->
       <div class="pending" aria-hidden="true">
         <HeatGrid cells={[]} max={0} {first} format={String} />
@@ -183,13 +172,21 @@ onMount(() => {
     {:else if emptyHeat}
       <EmptyState title={t("patterns-empty")} />
     {:else}
-      <HeatGrid cells={heatmap.cells} max={heatmap.max_total ?? 0} {first} format={format(heatmap.metric)} />
+      <!-- Percent cells over a low-confidence calibration are drawn faint (`basis.dim`). -->
+      <div class:faint={heatmap.basis?.dim} title={heatmap.basis?.dim ? t("main-dim-tip") : undefined}>
+        <HeatGrid cells={heatmap.cells} max={heatmap.max_total ?? 0} {first} format={format(heatmap.metric)} />
+      </div>
+      {#if heatmap.basis}
+        <p class="note after">{t("patterns-percent-note")}<Stale on={heatmap.basis.stale} /></p>
+      {/if}
     {/if}
   </Card>
 
   <div class="pair">
     <Card title={t("patterns-hours")}>
-      {#if !heatmap}
+      {#if !heatmap && failed.heat}
+        <LoadError inline text={t("main-section-failed")} onretry={retry} />
+      {:else if !heatmap}
         <Skeleton width="100%" height={PAIR_BODY} />
       {:else if noPercent || emptyHeat}
         <p class="note">{t(noPercent ? "patterns-percent-none" : "patterns-empty")}</p>
@@ -199,7 +196,9 @@ onMount(() => {
     </Card>
 
     <Card title={t("patterns-risk")}>
-      {#if !risk}
+      {#if !risk && failed.risk}
+        <LoadError inline text={t("main-section-failed")} onretry={retry} />
+      {:else if !risk}
         <Skeleton width="100%" height={PAIR_BODY} />
       {:else}
         <RiskCard {risk} />
@@ -208,7 +207,9 @@ onMount(() => {
   </div>
 
   <Card title={t("patterns-mix")}>
-    {#if !mix}
+    {#if !mix && failed.mix}
+      <LoadError inline text={t("main-section-failed")} onretry={retry} />
+    {:else if !mix}
       <Skeleton width="100%" height={MIX_BODY} />
     {:else if mix.weeks.length === 0 || mix.weeks.every((w) => w.total <= 0)}
       <EmptyState title={t("patterns-empty")} />
@@ -242,14 +243,16 @@ onMount(() => {
     opacity: 0.6;
     pointer-events: none;
   }
+  .note.after {
+    margin-top: var(--space-2);
+  }
   .note {
     margin: 0;
     font: var(--type-caption);
     color: var(--text-2);
   }
-  .error {
-    color: var(--text-1);
-    border-left: 2px solid var(--signal-crit);
-    padding-left: var(--space-2);
+  /* Low confidence (`basis.dim`): fainter than the secondary text around it. */
+  .faint {
+    opacity: 0.6;
   }
 </style>

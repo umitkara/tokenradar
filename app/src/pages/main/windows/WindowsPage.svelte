@@ -7,7 +7,8 @@
   - List: every window of every kind.
 
   The range and the tab live in the URL fragment (`filter.ts`). A window opens in a drawer at
-  `#windows/<id>` over the page. Refreshes while visible on new usage, at most every 10 s.
+  `#windows/<id>` over the page. Refreshes while visible on new usage, at most every 10 s;
+  each query fails on its own with a retry (Step 18f).
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
@@ -22,9 +23,10 @@ import {
   type WeekCycles as WeekData,
   type WindowRow,
 } from "../../../lib/ipc/bindings";
-import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import ExportButton from "../ExportButton.svelte";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import { hrefFor } from "../router";
 import {
   parseWindowsQuery,
@@ -54,7 +56,6 @@ interface Props {
 let { query, preset = null }: Props = $props();
 
 const PAGE = 100;
-const MIN_GAP_MS = 10_000;
 const RELEVANT = new Set<CoreEvent["type"]>([
   "usage_appended",
   "calibration_updated",
@@ -67,11 +68,14 @@ let strip = $state<StripData | null>(untrack(() => preset?.strip) ?? null);
 let rows = $state<WindowRow[]>(untrack(() => preset?.rows) ?? []);
 let cursor = $state<string | null>(null);
 let loading = $state(false);
-let failed = $state(false);
+// Each query fails on its own (Step 18f): the strip only decides the tabs; the tab's own query
+// decides what the page shows; a failed next page shows at the end of the list.
+let mainFailed = $state(false);
+let moreFailed = $state(false);
 let fetched = $state(false);
 let generation = 0;
-let lastLoad = 0;
-let pending: ReturnType<typeof setTimeout> | null = null;
+
+const live = createLive({ relevant: RELEVANT, header: true, load: () => load(current) });
 
 $effect(() => {
   current = parseWindowsQuery(query);
@@ -80,13 +84,14 @@ $effect(() => {
 $effect(() => {
   const q = current;
   if (preset || !inTauri()) return;
-  void load(q);
+  void q;
+  untrack(() => void live.run());
 });
 
-async function load(q: WindowsQuery) {
+/** Returns the oldest `generated_at` of what it got, `null` if a query failed. */
+async function load(q: WindowsQuery): Promise<number | null | undefined> {
   const mine = ++generation;
   loading = true;
-  lastLoad = Date.now();
   const range = spanRange(q, new Date());
   // The strip says whether the account has 5-hour windows, which decides the tabs.
   const [s, second] = await Promise.all([
@@ -97,22 +102,28 @@ async function load(q: WindowsQuery) {
         ? commands.listWeeks(range)
         : Promise.resolve(null),
   ]);
-  if (mine !== generation) return;
+  if (mine !== generation) return undefined;
   loading = false;
   fetched = true;
-  let ok = s.status === "ok";
-  if (s.status === "ok") strip = s.data;
+  const stamps: number[] = [];
+  if (s.status === "ok") {
+    strip = s.data;
+    stamps.push(s.data.generated_at);
+  }
+  mainFailed = false;
   if (second && second.status === "ok") {
+    stamps.push(second.data.generated_at);
     if ("items" in second.data && "next" in second.data) {
       rows = second.data.items;
       cursor = second.data.next;
+      moreFailed = false;
     } else {
       weeks = second.data as WeekData;
     }
   } else if (second) {
-    ok = false;
+    mainFailed = true;
   }
-  failed = !ok;
+  return s.status === "ok" && !mainFailed ? Math.min(...stamps) : null;
 }
 
 async function loadMore() {
@@ -126,20 +137,12 @@ async function loadMore() {
   );
   if (mine !== generation) return;
   loading = false;
+  moreFailed = result.status !== "ok";
   if (result.status === "ok") {
     const ids = new Set(rows.map((r) => r.id));
     rows = [...rows, ...result.data.items.filter((r) => !ids.has(r.id))];
     cursor = result.data.next;
   }
-}
-
-function schedule() {
-  if (pending || preset) return;
-  const wait = Math.max(0, lastLoad + MIN_GAP_MS - Date.now());
-  pending = setTimeout(() => {
-    pending = null;
-    void load(current);
-  }, wait);
 }
 
 function apply(change: Partial<WindowsQuery>) {
@@ -158,19 +161,14 @@ const text = $derived(toWindowsQuery(current));
 
 onMount(() => {
   if (preset) return;
-  const stop = subscribeCoreEvents({
-    onEvent: (e) => {
-      if (RELEVANT.has(e.type)) schedule();
-    },
-    onResume: () => {
-      if (lastLoad > 0) void load(current);
-    },
-  });
-  return () => {
-    stop();
-    if (pending) clearTimeout(pending);
-  };
+  return live.start();
 });
+
+/** The tab's content is missing because its query failed (not just still loading). */
+const missing = $derived(
+  mainFailed &&
+    (current.tab === "weeks" ? !weeks : current.tab === "list" ? rows.length === 0 : false),
+);
 </script>
 
 <!-- The strip and the list scroll inside the page; the weekly table grows with its rows. -->
@@ -182,8 +180,8 @@ onMount(() => {
     <ExportButton kind="windows" request={() => ({ kind: "windows", range: spanRange(current, new Date()) })} />
   </search>
 
-  {#if failed}
-    <p class="error" role="alert">{t("main-load-failed")}</p>
+  {#if missing || (current.tab === "strip" && !strip && fetched)}
+    <LoadError onretry={() => void live.run()} />
   {:else if current.tab === "weeks"}
     {#if !weeks}
       <Skeleton width="100%" height="320px" />
@@ -209,7 +207,18 @@ onMount(() => {
   {:else if rows.length === 0 && !loading && (preset || fetched)}
     <EmptyState title={t("windows-empty")} />
   {:else}
-    <WindowList {rows} hasMore={cursor != null} {loading} onmore={loadMore} query={text} />
+    <WindowList
+      {rows}
+      hasMore={cursor != null}
+      {loading}
+      onmore={loadMore}
+      {moreFailed}
+      onretry={() => {
+        moreFailed = false;
+        void loadMore();
+      }}
+      query={text}
+    />
   {/if}
 </div>
 
@@ -231,10 +240,5 @@ onMount(() => {
   }
   .grow {
     flex: 1 1 0;
-  }
-  .error {
-    color: var(--text-1);
-    border-left: 2px solid var(--signal-crit);
-    padding-left: var(--space-2);
   }
 </style>

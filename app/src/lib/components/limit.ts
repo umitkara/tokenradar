@@ -1,7 +1,8 @@
 // Text for one limit, shared by RingGauge and LimitBar. Only presentation: every number comes
 // from the backend's `LimitView`; this picks the message and fills in its arguments.
 
-import { t } from "../i18n/i18n.svelte";
+import { estimateDigits } from "../i18n/format";
+import { percentText, t } from "../i18n/i18n.svelte";
 import type { LimitRef, LimitView } from "../ipc/bindings";
 
 export function isEstimate(limit: LimitView): boolean {
@@ -20,14 +21,18 @@ export function limitName(limit: LimitView | LimitRef): string {
 
 /** "≈72 %" or "–". */
 export function valueText(limit: LimitView | null): string {
-  if (limit?.percent == null) return t("value-none");
-  return t("value-pct", { pct: limit.percent, estimate: isEstimate(limit) ? "yes" : "no" });
+  return percentText(limit?.percent, limit != null && isEstimate(limit));
 }
 
 /** The screen-reader sentence (design-language.md §7). `name` overrides `limitName`. */
 export function ariaSentence(limit: LimitView | null, name: string, now: number): string {
   if (limit?.percent == null) return t("aria-limit-none", { name });
-  const args = { name, pct: limit.percent, estimate: isEstimate(limit) ? "yes" : "no" };
+  const est = isEstimate(limit);
+  const args = {
+    name,
+    pct: est ? estimateDigits(limit.percent) : limit.percent,
+    estimate: est ? "yes" : "no",
+  };
   if (limit.resets_at == null) return t("aria-limit", args);
   return t("aria-limit-resets", { ...args, ms: Math.max(0, limit.resets_at - now) });
 }

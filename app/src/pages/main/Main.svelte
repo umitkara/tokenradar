@@ -18,6 +18,9 @@ import { extendI18n, t } from "../../lib/i18n/i18n.svelte";
 import { commands, events, type SettingsSection } from "../../lib/ipc/bindings";
 import { inTauri } from "../../lib/ipc/runtime";
 import { TABS, tabKey, tabOf } from "../settings/tabs";
+import Freshness from "./Freshness.svelte";
+import LoadError from "./LoadError.svelte";
+import { fresh, refreshPage } from "./live.svelte";
 import NavIcon from "./NavIcon.svelte";
 import { nav, nextOrigin, readOrigin, reportPage } from "./nav.svelte";
 import {
@@ -59,6 +62,8 @@ let shown = $state(parseHash(location.hash));
 // Where "Back" leads from the settings: the page the user came from.
 let back = $state(hrefFor(DEFAULT_ROUTE));
 let failed = $state(false);
+// Bumped by "Retry" after a page module failed to load.
+let attempt = $state(0);
 let heading: HTMLHeadingElement;
 let content: HTMLElement;
 let revealed = false;
@@ -81,6 +86,7 @@ $effect(() => {
 // Load the page module, then paint; the first paint shows the window, later ones move focus.
 $effect(() => {
   const route = where.route;
+  void attempt;
   let current = true;
   failed = false;
   PAGES[route]()
@@ -217,9 +223,12 @@ onMount(() => {
   {/if}
   <!-- The statusline editor has its own heading row and scrolls its own columns. -->
   <main bind:this={content} class:fill>
-    <h1 bind:this={heading} tabindex="-1" class:visually-hidden={fill}>{title}</h1>
+    <div class="title" class:visually-hidden={fill}>
+      <h1 bind:this={heading} tabindex="-1">{title}</h1>
+      {#if !inSettings}<Freshness state={fresh} onrefresh={refreshPage} />{/if}
+    </div>
     {#if failed}
-      <p class="error" role="alert">{t("main-load-failed")}</p>
+      <LoadError onretry={() => attempt++} />
     {:else if page}
       {@const Page = page.component}
       {#key page.route}
@@ -324,9 +333,15 @@ onMount(() => {
   main.fill {
     overflow: hidden;
   }
+  /* The title and, at the far end, when the page was last read (Step 18f). */
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+  }
   h1 {
-    /* As wide as its text, so the focus ring after a navigation hugs the title. */
-    align-self: flex-start;
     margin: 0;
     font: var(--type-heading);
     color: var(--text-1);
@@ -337,12 +352,6 @@ onMount(() => {
   h1:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
-    border-radius: var(--radius-control);
-  }
-  .error {
-    padding: var(--space-2) var(--space-3);
-    border-left: 2px solid var(--signal-crit);
-    background: var(--surface-1);
     border-radius: var(--radius-control);
   }
   @media (forced-colors: active) {

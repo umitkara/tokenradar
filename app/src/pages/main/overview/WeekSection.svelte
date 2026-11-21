@@ -10,6 +10,7 @@ import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
 import type { Overview } from "../../../lib/ipc/bindings";
 import { hrefFor } from "../router";
 import { DEFAULT_QUERY, toQuery } from "../sessions/filter";
+import { modelLabel } from "../sessions/view";
 import BarList, { type BarItem } from "./BarList.svelte";
 import { changeOf, countOf, linkedFamily, modelRows, tokenRows, usd } from "./view";
 
@@ -52,7 +53,7 @@ const models = $derived<BarItem[]>(
     };
     return {
       key: r.key || "__rest",
-      label: r.key || t("overview-model-rest"),
+      label: r.key ? modelLabel(r.key) : t("overview-model-rest"),
       width: r.width,
       value: t("overview-cost-value", { usd: usd(r.value) }),
       title: pct(locale(), r.share),

@@ -3,7 +3,7 @@
 
 import type { FluentBundle } from "@fluent/bundle";
 import { type Args, createBundle, format } from "./fluent";
-import type { Locale } from "./format";
+import { estimateDigits, type Locale } from "./format";
 
 export type Catalog = Record<Locale, readonly string[]>;
 
@@ -63,6 +63,18 @@ function bundle(l: Locale): FluentBundle {
 export function t(key: string, args?: Args): string {
   void state.revision;
   return format(bundle(state.locale), key, args);
+}
+
+/**
+ * A percentage as the UI writes it (`value-pct`): `≈` and whole numbers for an estimate from 10
+ * up, so estimates read like the measured whole-number readings (Step 18f); `–` for none.
+ */
+export function percentText(pct: number | null | undefined, estimate: boolean): string {
+  if (pct == null) return t("value-none");
+  return t("value-pct", {
+    pct: estimate ? estimateDigits(pct) : pct,
+    estimate: estimate ? "yes" : "no",
+  });
 }
 
 /** Locale-aware upper case: Turkish `i` → `İ`. Never use `toUpperCase()` on UI text. */

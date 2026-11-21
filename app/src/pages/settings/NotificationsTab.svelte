@@ -4,6 +4,7 @@
   Every change sends the whole `NotifyPrefs`; the core normalizes and answers with what it kept.
 -->
 <script lang="ts">
+import { onMount } from "svelte";
 import Button from "../../lib/components/Button.svelte";
 import Card from "../../lib/components/Card.svelte";
 import Select from "../../lib/components/Select.svelte";
@@ -17,6 +18,7 @@ import {
   type QuietHours,
   type WeeklyAt,
 } from "../../lib/ipc/bindings";
+import { inTauri } from "../../lib/ipc/runtime";
 import { firstWeekday, toJsDay, weekOrder } from "../main/windows/view";
 import Field from "./Field.svelte";
 import { savePrefs, store } from "./state.svelte";
@@ -26,6 +28,19 @@ import { FINAL_WARNING_PRESETS, MAX_THRESHOLDS, optionsWith, RESET_PRESETS } fro
 let { onerror }: { onerror: (key: string | null) => void } = $props();
 
 let testSent = $state(false);
+// The account has no 5-hour window (ADR-041): its threshold row is hidden, the setting kept so
+// it applies again if the window comes back (Step 18f).
+let fiveAbsent = $state(false);
+
+onMount(() => {
+  if (!inTauri()) return;
+  void commands.getPanelSnapshot().then(
+    (snap) => {
+      fiveAbsent = snap?.absent.some((r) => r.kind === "session" && r.scope == null) ?? false;
+    },
+    () => {},
+  );
+});
 /** "Show now": `shown`, `none` (no week has reset yet) or `failed`. */
 let preview = $state<"shown" | "none" | "failed" | null>(null);
 
@@ -105,13 +120,15 @@ async function test() {
 
   <Card>
     <p class="hint">{t("notify-thresholds-hint", { max: MAX_THRESHOLDS })}</p>
-    <ThresholdChips
-      id="five"
-      label={t("notify-five")}
-      values={prefs.five_hour_thresholds ?? []}
-      disabled={off}
-      onchange={(v) => save({ five_hour_thresholds: v })}
-    />
+    {#if !fiveAbsent}
+      <ThresholdChips
+        id="five"
+        label={t("notify-five")}
+        values={prefs.five_hour_thresholds ?? []}
+        disabled={off}
+        onchange={(v) => save({ five_hour_thresholds: v })}
+      />
+    {/if}
     <ThresholdChips
       id="weekly"
       label={t("notify-weekly")}

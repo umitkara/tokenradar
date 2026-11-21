@@ -101,7 +101,7 @@ export function weeksDemo(now: number): WeekCycles {
       ],
     };
   });
-  return { items, scopes: [{ model: "Fable" }], day_basis: BASIS };
+  return { items, scopes: [{ model: "Fable" }], day_basis: BASIS, generated_at: now };
 }
 
 export function stripDemo(now: number): WindowStrip {
@@ -169,7 +169,7 @@ export function stripDemo(now: number): WindowStrip {
       });
     }
   }
-  return { any: true, windows, days: days.reverse() };
+  return { any: true, windows, days: days.reverse(), generated_at: now };
 }
 
 export function windowRowsDemo(now: number): WindowRow[] {
@@ -202,6 +202,7 @@ export function windowDetailDemo(now: number): WindowDetail {
     values: at.map((_, i) => Math.round(12 * (i / 84) * 10) / 10),
   });
   return {
+    generated_at: now,
     window: w,
     shares: names.map((text, k) => ({
       session_id: 2000 + k,
@@ -260,6 +261,7 @@ export function heatmapDemo(now: number): Heatmap {
     return { hour, weekday: Math.round(wd / 60), weekend: Math.round(we / 24) };
   });
   return {
+    generated_at: now,
     metric: "cost",
     range: { from: now - 84 * DAY, to: now },
     cells,
@@ -281,6 +283,7 @@ export function riskDemo(): LimitRisk {
   const hit = hours.reduce((a, h) => a + h.hit, 0);
   const span = hours.slice(13, 16);
   return {
+    generated_at: Date.now(),
     any: true,
     windows,
     hit,
@@ -300,6 +303,7 @@ export function mixDemo(now: number): MixTrend {
   const r = rng(23);
   const start = now - 11 * WEEK;
   return {
+    generated_at: now,
     families: ["opus", "fable", "sonnet", "haiku", null],
     weeks: Array.from({ length: 12 }, (_, i) => {
       const opus = (60 - i * 2 + r() * 10) * USD;
@@ -310,5 +314,28 @@ export function mixDemo(now: number): MixTrend {
       const parts = [opus, fable, sonnet, haiku, other].map(Math.round);
       return { starts_at: start + i * WEEK, total: parts.reduce((a, b) => a + b, 0), parts };
     }),
+  };
+}
+
+/**
+ * The drawer when the numbers are weak (Step 18f): a low-confidence calibration that has since
+ * changed (dimmed, "being recomputed") and an "Other" too large to trust.
+ */
+export function windowDetailWeakDemo(now: number): WindowDetail {
+  const d = windowDetailDemo(now);
+  return {
+    ...d,
+    window: {
+      ...d.window,
+      id: 897,
+      basis: { method: "calibrated", confidence: 0.28, approx: true, dim: true, stale: true },
+    },
+    other: {
+      percent: 34,
+      share_of_total: 34,
+      breakdown_other: 12,
+      suspect: true,
+      other_excess: true,
+    },
   };
 }

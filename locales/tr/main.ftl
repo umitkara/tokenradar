@@ -25,7 +25,25 @@ back-to-window = Pencereye dön
 # Pencere başlığı: $page sayfanın adıdır.
 main-title = { $page } – TokenRadar
 main-loading = Yükleniyor…
-main-load-failed = Bu sayfa yüklenemedi. Pencereyi kapatıp yeniden açın.
+main-load-failed = Bu sayfa yüklenemedi.
+main-retry = Yeniden dene
+
+## Tazelik ve hatalar (Adım 18f)
+
+# Sayfa başlığının yanında. $at bir saattir ("14:32") ya da gün ve saattir ("Pzt 14:32").
+main-refreshed = Yenilendi { $at }
+main-refreshed-tip = Bu sayfanın verisini en son okuduğu an. Limit okumalarının ne kadar eski olduğu Genel Bakış'taki kaynak rozetindedir.
+main-refresh = Şimdi yenile
+main-refresh-failed = Yenilenemedi; eski veri gösteriliyor
+main-section-failed = Bu bölüm yüklenemedi.
+main-more-failed = Sonraki satırlar yüklenemedi.
+# Eski bir kalibrasyonla hesaplanmış değerin yanında.
+main-stale = yeniden hesaplanıyor
+main-stale-tip = Eski bir kalibrasyonla hesaplandı. Arka plandaki bir tur 15 dakika içinde yeniden hesaplar.
+main-dim-tip = Düşük güven: kalibrasyon henüz yeterince iyi değil ya da ölçüm yok.
+# API fiyatıyla hesaplanmış maliyetin sütun başlığı; ipucu bunun fatura olmadığını söyler.
+main-cost = API karşılığı
+main-cost-tip = API fiyatlarıyla hesaplanır; fatura değildir.
 
 ## Sonraki bir sürümde gelecek sayfalar.
 
@@ -55,6 +73,10 @@ overview-calibration = Kalibrasyon: { $level ->
     } güven
 overview-calibration-tip = Kullanımın bu limite nasıl sayıldığı { $n } aralıktan öğrenildi.
 overview-calibration-none = Kalibrasyon henüz yok
+overview-calibration-drift = { $dir ->
+        [up] Kullanım haftalık limite artık eskisinden fazla sayılıyor ({ $since } itibarıyla); yeniden öğreniliyor.
+       *[down] Kullanım haftalık limite artık eskisinden az sayılıyor ({ $since } itibarıyla); yeniden öğreniliyor.
+    }
 overview-estimates-only = Yalnızca tahmini değerler var. Ölçülen değerler için statusline köprüsünü kurun ya da API erişimine izin verin.
 # Grafiğin altındaki oturum şeridinin açıklaması.
 overview-spans-note = Alttaki çizgiler haftalık limitte en büyük paya sahip 5 oturum. Üzerine gelince adı ve payı görünür, tıklayınca oturum açılır.
@@ -64,7 +86,7 @@ overview-week = Bu hafta
 overview-week-since = Hafta başlangıcı { $at }
 overview-week-rolling = Haftalık pencere bilinmiyor; son 7 gün
 overview-cost = API karşılığı maliyet
-overview-cost-value = API ${ NUM($usd, 2) }
+overview-cost-value = ${ NUM($usd, 2) }
 overview-cost-tip = API fiyatlarıyla hesaplanır; fatura değildir.
 overview-change = { $dir ->
         [up] ▲ { PCT($pct) }
@@ -73,7 +95,7 @@ overview-change = { $dir ->
     }
 overview-change-basis = geçen haftanın aynı anına göre
 overview-change-none = Karşılaştıracak geçen hafta yok
-overview-previous = Geçen haftanın tamamı: API ${ NUM($usd, 2) }
+overview-previous = Geçen haftanın tamamı: ${ NUM($usd, 2) }
 overview-tokens = Token
 overview-token-input = Girdi
 overview-token-output = Çıktı
@@ -134,7 +156,7 @@ overview-plan-ratio-label = Ücretin katı
 overview-plan-note = Bu sayılar bilgi amaçlıdır: API fiyatlarıyla hesaplanır, faturanız değildir.
 overview-plan-no-fee = Bu planın ücreti bilinmiyor. Ayarlardan girebilirsiniz.
 overview-plan-elapsed = Ayın { TR_SUFFIX(PCT($pct), "poss") } geçti
-overview-plan-previous = Geçen ay ×{ NUM($x, 1) } (API ${ NUM($usd, 2) })
+overview-plan-previous = Geçen ay ×{ NUM($x, 1) } (${ NUM($usd, 2) })
 overview-plan-edit = Plan ücretini düzenle
 
 ## Oturumlar (Adım 16a)
@@ -350,6 +372,9 @@ window-contrib-empty = Bu pencerede Claude Code kullanımı yok.
 window-shares = Paylar
 window-share-other = Diğer (claude.ai, Desktop)
 window-shares-empty = Henüz atıf yapılmadı.
+# Payların altında: Anthropic'in bu penceredeki kırılımı. $pct Claude Code dışındaki paydır.
+window-other-breakdown = Anthropic'in kırılımı: Claude Code dışında { PCT($pct) }.
+window-shares-dim = Paylar yaklaşıktır: maliyete göre ya da düşük güvenli bir kalibrasyonla bölündü.
 window-alerts = Bildirimler
 window-alerts-empty = Bu pencere için bildirim yok. Kayıt 30 gün tutulur.
 window-alert = { $rule ->
@@ -378,6 +403,7 @@ patterns-heat-legend-low = Az
 patterns-heat-legend-high = Çok
 patterns-percent-none = Henüz güvenilir bir kalibrasyon yok, bu yüzden ≈ % gösterilemiyor. Maliyet ya da token seçin.
 patterns-empty = Bu aralıkta kullanım yok.
+patterns-percent-note = ≈ %, bu bilgisayardaki kullanımın haftalık kalibrasyonla tahminidir; başka yerdeki kullanım içinde değildir.
 patterns-hours = Gün içi dağılım
 patterns-weekday = Hafta içi
 patterns-weekend = Hafta sonu

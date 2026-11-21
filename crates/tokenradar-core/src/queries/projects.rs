@@ -69,6 +69,8 @@ pub struct ProjectPage {
     /// On the first page of a list that hides temporary folders: how many projects with usage
     /// in the range it hides.
     pub hidden: Option<u32>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// A folder or project of [`ProjectTree`]. A folder with one child and no project of its own
@@ -101,6 +103,8 @@ pub struct ProjectTree {
     pub nodes: Vec<ProjectNode>,
     /// As in [`ProjectPage::hidden`].
     pub hidden: Option<u32>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// One weekly window of a project.
@@ -122,6 +126,8 @@ pub struct ProjectDetail {
     pub weeks: Vec<ProjectWeek>,
     pub models: Vec<super::ModelSlice>,
     pub top_sessions: Vec<SessionRow>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 fn sort_expr(sort: ProjectSort) -> &'static str {
@@ -311,6 +317,7 @@ pub fn list_projects(
         None
     };
     Ok(ProjectPage {
+        generated_at: ctx.now,
         items,
         next,
         hidden,
@@ -339,6 +346,7 @@ pub fn project_tree(
     })?;
     fill_trends(store, ctx, &mut items)?;
     Ok(ProjectTree {
+        generated_at: ctx.now,
         nodes: super::tree::build(items, sort),
         hidden: count_hidden(store, ctx, filter, temp)?,
     })
@@ -485,6 +493,7 @@ pub fn get_project(
         &[],
     )?;
     Ok(Some(ProjectDetail {
+        generated_at: ctx.now,
         project,
         weeks,
         models,

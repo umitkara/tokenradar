@@ -115,6 +115,7 @@ describe("stacks", () => {
 
   it("splits weeks into shares", () => {
     const trend: MixTrend = {
+      generated_at: 0,
       families: ["opus", null],
       weeks: [
         { starts_at: 0, total: 400, parts: [300, 100] },

@@ -26,6 +26,7 @@ gallery-strip = 5 saatlik pencereler (ana pencere, sentetik veri)
 gallery-window-list = Pencere listesi (ana pencere, sentetik veri)
 gallery-window-detail = Pencere çekmecesi (ana pencere, sentetik veri)
 gallery-patterns = Örüntüler (ana pencere, sentetik veri)
+gallery-honest = Zayıf sayılar ve hatalar (ana pencere, sentetik veri)
 gallery-sparklines = Kıvılcım çizgileri (günlük maliyet)
 gallery-spark-rising = Artan
 gallery-spark-flat = Kullanım yok

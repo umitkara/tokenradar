@@ -242,6 +242,8 @@ pub struct Heatmap {
     pub basis: Option<super::Basis>,
     /// The same totals per hour of the day, weekday and weekend averages (Step 17a).
     pub hours: Vec<super::patterns::HourSplit>,
+    /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
 }
 
 /// Usage per local week-day and hour in `range`.
@@ -337,6 +339,7 @@ pub fn get_heatmap(
         None => super::Basis::new(crate::attribution::Method::CostOnly, None, false),
     });
     Ok(Heatmap {
+        generated_at: ctx.now,
         metric,
         range,
         cells,

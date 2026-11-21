@@ -8,6 +8,9 @@
     links to the sessions; "Other" (claude.ai, Desktop) is a separate row because it has no
     time profile.
   - Notifications fired for this window, from the 30-day notification log.
+  - Live while open (Step 18f): reloads on new usage, at most every 10 s, with its own
+    "Refreshed" row and retry. Low-confidence shares are faint, stale ones marked, and "Other"
+    carries the same notes as the overview (suspect, above the breakdown, the breakdown itself).
 -->
 <script lang="ts">
 import { onMount } from "svelte";
@@ -15,12 +18,23 @@ import Chart from "../../../lib/chart/Chart.svelte";
 import type { ChartModel } from "../../../lib/chart/model";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { clock as clockText } from "../../../lib/i18n/format";
-import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
-import { commands, type LimitKind, type Scope, type WindowDetail } from "../../../lib/ipc/bindings";
+import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
+import {
+  type CoreEvent,
+  commands,
+  type LimitKind,
+  type Scope,
+  type WindowDetail,
+} from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
+import { basisStyle, peakStyle } from "../basis";
+import Freshness from "../Freshness.svelte";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import { nav } from "../nav.svelte";
 import { hrefFor } from "../router";
+import Stale from "../Stale.svelte";
 import { contribColor, contribSeries, nearestIndex, stackMax, stackPaths } from "./view";
 
 interface Props {
@@ -42,22 +56,38 @@ let detail = $state<WindowDetail | null>(null);
 let loaded = $state(false);
 let hover = $state<number | null>(null);
 
+const live = createLive({
+  relevant: new Set<CoreEvent["type"]>([
+    "usage_appended",
+    "limits_updated",
+    "calibration_updated",
+    "calibration_suspect",
+  ]),
+  load: async () => {
+    const r = await commands.getWindow(id);
+    loaded = true;
+    if (r.status !== "ok") return null;
+    detail = r.data;
+    return r.data?.generated_at ?? null;
+  },
+});
+
 onMount(() => {
   if (inline) dialog.show();
   else dialog.showModal();
   if (preset) {
     detail = preset;
     loaded = true;
+    live.state.at = preset.generated_at;
     return;
   }
   if (!inTauri()) {
     loaded = true;
     return;
   }
-  void commands.getWindow(id).then((r) => {
-    detail = r.status === "ok" ? r.data : null;
-    loaded = true;
-  });
+  const stop = live.start();
+  void live.run();
+  return stop;
 });
 
 // Closing returns to the page the drawer was opened from (a session, a project, the overview,
@@ -76,9 +106,7 @@ function money(micro: number): string {
   return t("sessions-usd", { usd: usd(micro) });
 }
 
-function value(p: number | null, approx: boolean): string {
-  return p == null ? t("value-none") : t("value-pct", { pct: p, estimate: approx ? "yes" : "no" });
-}
+const value = percentText;
 
 function when(ms: number): string {
   return new Date(ms).toLocaleString(locale(), {
@@ -151,17 +179,25 @@ function time(ms: number): string {
 <dialog bind:this={dialog} class:inline aria-labelledby="window-title" onclose={close}>
   {#if !loaded}
     <Skeleton width="100%" height="320px" />
+  {:else if !detail && live.state.failed}
+    <LoadError onretry={() => void live.run()} />
   {:else if !detail}
     <p>{t("window-not-found")}</p>
   {:else}
     {@const w = detail.window}
+    {@const peak = peakStyle(w)}
+    {@const share = basisStyle(w.basis)}
+    {@const other = detail.other}
     <header>
-      <h2 id="window-title">
-        {limitName(w.kind, w.scope)} · {when(w.starts_at)} – {when(w.resets_at)}
-      </h2>
+      <div class="top">
+        <h2 id="window-title">
+          {limitName(w.kind, w.scope)} · {when(w.starts_at)} – {when(w.resets_at)}
+        </h2>
+        <Freshness state={live.state} onrefresh={() => void live.run()} />
+      </div>
       <div class="facts">
-        <span class="readout" class:dim={w.estimated}>{t("windows-col-peak")}: {value(w.peak_percent, w.estimated)}</span>
-        <span class="readout">{t("windows-col-cost")}: {money(w.cost)}</span>
+        <span class="readout" class:dim={peak.dim}>{t("windows-col-peak")}: {value(w.peak_percent, peak.approx)}<Stale on={peak.stale} /></span>
+        <span class="readout" title={t("main-cost-tip")}>{t("main-cost")}: {money(w.cost)}</span>
         <span class="readout">{t("windows-col-sessions")}: {w.sessions}</span>
         {#if w.estimated}<span class="tag">{t("windows-estimated")}</span>{/if}
       </div>
@@ -241,19 +277,28 @@ function time(ms: number): string {
                   <a href={hrefFor("sessions", String(s.session_id))}>{s.name.text}</a>
                   {#if s.project}<span class="dim"> · {s.project.name}</span>{/if}
                 </td>
-                <td class="num readout">{s.percent != null ? value(s.percent, true) : t("value-none")}</td>
+                <td class="num readout" class:faint={share.dim}>{value(s.percent, true)}<Stale on={share.stale && s.percent != null} /></td>
                 <td class="num readout dim">{money(s.cost)}</td>
               </tr>
             {/each}
-            {#if detail.other?.percent != null}
+            {#if other?.percent != null}
               <tr>
                 <td class="name">{t("window-share-other")}</td>
-                <td class="num readout">{value(detail.other.percent, true)}</td>
+                <td class="num readout" class:faint={share.dim}>{value(other.percent, true)}<Stale on={share.stale} /></td>
                 <td></td>
               </tr>
             {/if}
           </tbody>
         </table>
+        {#if share.dim}<p class="note">{t("window-shares-dim")}</p>{/if}
+      {/if}
+      {#if other?.breakdown_other != null}
+        <p class="note">{t("window-other-breakdown", { pct: other.breakdown_other })}</p>
+      {/if}
+      {#if other?.suspect}
+        <p class="note warn">{t("overview-other-suspect")}</p>
+      {:else if other?.other_excess}
+        <p class="note">{t("overview-other-excess")}</p>
       {/if}
     </section>
 
@@ -305,6 +350,13 @@ function time(ms: number): string {
     border: 1px solid var(--stroke);
     border-radius: var(--radius-card);
   }
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+  }
   h2 {
     margin: 0;
     font: var(--type-title);
@@ -327,6 +379,10 @@ function time(ms: number): string {
   .dim {
     color: var(--text-2);
   }
+  /* Low confidence (`basis.dim`). */
+  .faint {
+    opacity: 0.6;
+  }
   .tag {
     font: var(--type-caption);
     color: var(--text-2);
@@ -338,6 +394,9 @@ function time(ms: number): string {
     margin: var(--space-1) 0 0;
     font: var(--type-caption);
     color: var(--text-2);
+  }
+  .note.warn {
+    color: var(--signal-warn);
   }
   .legend {
     display: flex;

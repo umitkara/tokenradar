@@ -19,7 +19,7 @@ import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Sparkline from "../../../lib/components/Sparkline.svelte";
 import Toggle from "../../../lib/components/Toggle.svelte";
 import VirtualList from "../../../lib/components/VirtualList.svelte";
-import { locale, t } from "../../../lib/i18n/i18n.svelte";
+import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
@@ -27,11 +27,12 @@ import {
   type ProjectRow,
   type ProjectSort,
 } from "../../../lib/ipc/bindings";
-import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import { reportPage } from "../nav.svelte";
 import { hrefFor } from "../router";
 import { formatDay, RANGE_PRESETS, type RangePreset } from "../sessions/filter";
@@ -57,7 +58,6 @@ interface Props {
 let { query, preset = null }: Props = $props();
 
 const PAGE = 100;
-const MIN_GAP_MS = 10_000;
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "live_sessions_changed"]);
 // Compact: the path (a folder's project count) moves under the name.
 const WIDE = "minmax(0, 2fr) minmax(0, 2.2fr) 4.5em 7em 6em 7em 64px";
@@ -76,12 +76,13 @@ let collapsed = $state(new Set<string>());
 let loaded = $state(untrack(() => preset) != null || !inTauri());
 let loading = $state(false);
 let failed = $state(false);
+let moreFailed = $state(false);
 let search: HTMLInputElement;
 let list: ReturnType<typeof VirtualList<ProjectRow>> | undefined = $state();
 let treeList: ReturnType<typeof VirtualList<ProjectNode>> | undefined = $state();
 let generation = 0;
-let lastLoad = 0;
-let pending: ReturnType<typeof setTimeout> | null = null;
+// The next load starts over (new filters) instead of refreshing the rows already loaded.
+let restart = true;
 let debounce: ReturnType<typeof setTimeout> | null = null;
 
 const visible = $derived(visibleNodes(nodes, collapsed));
@@ -115,33 +116,45 @@ $effect(() => {
     list?.reset();
     treeList?.reset();
   });
-  void loadFirst(q);
+  void q;
+  restart = true;
+  untrack(() => void live.run());
 });
 
-async function loadFirst(q: ProjectQuery, keep = 0) {
+const live = createLive({
+  relevant: RELEVANT,
+  header: true,
+  load: () => {
+    const keep = restart ? 0 : rows.length;
+    restart = false;
+    return loadFirst(current, keep);
+  },
+});
+
+/** Returns the `generated_at` of what it got, `null` when it failed. */
+async function loadFirst(q: ProjectQuery, keep = 0): Promise<number | null | undefined> {
   const mine = ++generation;
   loading = true;
-  lastLoad = Date.now();
   const filter = toProjectFilter(q, new Date());
   if (q.view === "tree") {
     const [result] = await Promise.all([commands.projectTree(filter, q.sort), savedCollapsed]);
-    if (mine !== generation) return;
+    if (mine !== generation) return undefined;
     finish(result.status === "ok");
-    if (result.status === "ok") {
-      nodes = result.data.nodes;
-      hidden = result.data.hidden;
-    }
-    return;
+    if (result.status !== "ok") return null;
+    nodes = result.data.nodes;
+    hidden = result.data.hidden;
+    return result.data.generated_at;
   }
   const limit = Math.min(200, Math.max(PAGE, keep));
   const result = await commands.listProjects(filter, q.sort, null, limit);
-  if (mine !== generation) return;
+  if (mine !== generation) return undefined;
   finish(result.status === "ok");
-  if (result.status === "ok") {
-    rows = result.data.items;
-    cursor = result.data.next;
-    hidden = result.data.hidden;
-  }
+  if (result.status !== "ok") return null;
+  rows = result.data.items;
+  cursor = result.data.next;
+  hidden = result.data.hidden;
+  moreFailed = false;
+  return result.data.generated_at;
 }
 
 function finish(ok: boolean) {
@@ -163,20 +176,12 @@ async function loadMore() {
   );
   if (mine !== generation) return;
   loading = false;
+  moreFailed = result.status !== "ok";
   if (result.status === "ok") {
     const ids = new Set(rows.map((r) => r.id));
     rows = [...rows, ...result.data.items.filter((r) => !ids.has(r.id))];
     cursor = result.data.next;
   }
-}
-
-function schedule() {
-  if (pending || preset) return;
-  const wait = Math.max(0, lastLoad + MIN_GAP_MS - Date.now());
-  pending = setTimeout(() => {
-    pending = null;
-    void loadFirst(current, rows.length);
-  }, wait);
 }
 
 function apply(change: Partial<ProjectQuery>) {
@@ -287,7 +292,7 @@ function ago(ms: number | null): string {
 /** The share per weekly window, averaged over the range (`≈%4,5/hafta`). */
 function weekly(pct: number | null): string {
   if (pct == null) return t("value-none");
-  return t("projects-per-week", { value: t("value-pct", { pct, estimate: "yes" }) });
+  return t("projects-per-week", { value: percentText(pct, true) });
 }
 
 function trendLabel(values: readonly number[]): string {
@@ -307,17 +312,9 @@ const sortOptions = $derived(
 
 onMount(() => {
   if (preset) return;
-  const stop = subscribeCoreEvents({
-    onEvent: (e) => {
-      if (RELEVANT.has(e.type)) schedule();
-    },
-    onResume: () => {
-      if (lastLoad > 0) void loadFirst(current, rows.length);
-    },
-  });
+  const stop = live.start();
   return () => {
     stop();
-    if (pending) clearTimeout(pending);
     if (debounce) clearTimeout(debounce);
   };
 });
@@ -330,7 +327,7 @@ onMount(() => {
   {#if !compact}<span role="columnheader">{t("projects-col-path")}</span>{/if}
   <span role="columnheader" class="num">{t("projects-col-sessions")}</span>
   <span role="columnheader">{t("projects-col-last")}</span>
-  <span role="columnheader" class="num">{t("projects-col-cost")}</span>
+  <span role="columnheader" class="num" title={t("main-cost-tip")}>{t("main-cost")}</span>
   <span role="columnheader" class="num" title={t("projects-weekly-tip")}>{t("projects-col-weekly")}</span>
   <span role="columnheader">{t("projects-col-trend")}</span>
 {/snippet}
@@ -409,7 +406,12 @@ onMount(() => {
   {#if !loaded}
     <Skeleton width="100%" height="320px" />
   {:else if failed}
-    <p class="error" role="alert">{t("main-load-failed")}</p>
+    <LoadError
+      onretry={() => {
+        restart = true;
+        void live.run();
+      }}
+    />
   {:else if empty && !loading}
     {#if filtered}
       <EmptyState title={t("projects-empty-filtered")} body={t("projects-empty-filtered-body")}>
@@ -473,11 +475,23 @@ onMount(() => {
       label={t("projects-list")}
       {columns}
       {header}
-      hasMore={cursor != null}
+      hasMore={cursor != null && !moreFailed}
       {loading}
       onmore={loadMore}
       onactivate={(r) => open(r.id)}
     >
+      {#snippet footer()}
+        {#if moreFailed}
+          <LoadError
+            inline
+            text={t("main-more-failed")}
+            onretry={() => {
+              moreFailed = false;
+              void loadMore();
+            }}
+          />
+        {/if}
+      {/snippet}
       {#snippet row(r: ProjectRow)}
         <span role="gridcell" class="name" class:stacked={compact}>
           <span class="title" title={r.name}>{middleEllipsis(r.name, 48)}</span>
@@ -630,11 +644,5 @@ onMount(() => {
   }
   .readout {
     font-size: 12px;
-  }
-  .error {
-    padding: var(--space-2) var(--space-3);
-    border-left: 2px solid var(--signal-crit);
-    background: var(--surface-1);
-    border-radius: var(--radius-control);
   }
 </style>

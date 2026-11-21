@@ -19,7 +19,7 @@ import { onMount } from "svelte";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { pct } from "../i18n/format";
-import { hour12, locale, t } from "../i18n/i18n.svelte";
+import { hour12, locale, percentText, t } from "../i18n/i18n.svelte";
 import ChartTooltip, { type TooltipRow } from "./ChartTooltip.svelte";
 import {
   align,
@@ -117,7 +117,7 @@ function drawThresholds(u: uPlot, colors: ChartColors) {
 }
 
 function valueText(value: number, estimated: boolean): string {
-  return t("value-pct", { pct: value, estimate: estimated ? "yes" : "no" });
+  return percentText(value, estimated);
 }
 
 function updateTip(u: uPlot, colors: ChartColors) {

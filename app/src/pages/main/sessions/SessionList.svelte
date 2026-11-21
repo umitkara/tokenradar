@@ -21,7 +21,7 @@ import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Toggle from "../../../lib/components/Toggle.svelte";
 import VirtualList from "../../../lib/components/VirtualList.svelte";
 import { dur } from "../../../lib/i18n/format";
-import { locale, t } from "../../../lib/i18n/i18n.svelte";
+import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
@@ -31,15 +31,17 @@ import {
   type SessionRow,
   type SessionSort,
 } from "../../../lib/ipc/bindings";
-import { subscribeCoreEvents } from "../../../lib/ipc/core-events";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
 import ExportButton from "../ExportButton.svelte";
+import LoadError from "../LoadError.svelte";
+import { createLive } from "../live.svelte";
 import { reportPage } from "../nav.svelte";
 import { countOf } from "../overview/view";
 import { hrefFor } from "../router";
+import Stale from "../Stale.svelte";
 import Badge from "./Badge.svelte";
 import {
   DEFAULT_QUERY,
@@ -55,7 +57,7 @@ import {
   toQuery,
 } from "./filter";
 import SinceChip from "./SinceChip.svelte";
-import { durationOf, impactOf, middleEllipsis, modelLabel } from "./view";
+import { durationOf, familyLabel, impactOf, middleEllipsis, modelLabel } from "./view";
 
 interface Props {
   query: string;
@@ -75,7 +77,6 @@ let {
 }: Props = $props();
 
 const PAGE = 100;
-const MIN_GAP_MS = 10_000;
 const RELEVANT = new Set<CoreEvent["type"]>(["live_sessions_changed", "usage_appended"]);
 // The name takes what the fixed columns leave. Compact: the start moves under the name.
 const WIDE = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 4.5em 2em";
@@ -91,12 +92,13 @@ let cursor = $state<string | null>(null);
 let loaded = $state(untrack(() => preset) != null || !inTauri());
 let loading = $state(false);
 let failed = $state(false);
+let moreFailed = $state(false);
 let projects = $state<ProjectRef[]>([]);
 let search: HTMLInputElement;
 let list: ReturnType<typeof VirtualList<SessionRow>> | undefined = $state();
 let generation = 0;
-let lastLoad = 0;
-let pending: ReturnType<typeof setTimeout> | null = null;
+// The next load starts over (new filters) instead of refreshing the rows already loaded.
+let restart = true;
 let debounce: ReturnType<typeof setTimeout> | null = null;
 
 // The fragment changed (a filter, back or forward): read it again.
@@ -117,21 +119,34 @@ $effect(() => {
   // Untracked: the list binding itself (a list appearing) is not a new set of filters, and a
   // reset then would drop the position it is restoring.
   untrack(() => list?.reset());
-  void loadFirst(q);
+  void q;
+  restart = true;
+  untrack(() => void live.run());
 });
 
-async function loadFirst(q: SessionQuery, keep = 0) {
+// A list inside a project's page leaves the title row to that page.
+const live = createLive({
+  relevant: RELEVANT,
+  header: untrack(() => locked == null),
+  load: () => {
+    const keep = restart ? 0 : items.length;
+    restart = false;
+    return loadFirst(current, keep);
+  },
+});
+
+/** Returns the `generated_at` of what it got, `null` when it failed. */
+async function loadFirst(q: SessionQuery, keep = 0): Promise<number | null | undefined> {
   const mine = ++generation;
   loading = true;
-  lastLoad = Date.now();
   const limit = Math.min(200, Math.max(PAGE, keep));
   const result = await commands.listSessions(toFilter(q, new Date(), locked), q.sort, null, limit);
-  if (mine !== generation) return;
+  if (mine !== generation) return undefined;
   loading = false;
   loaded = true;
   if (result.status === "error") {
     if (items.length === 0) failed = true;
-    return;
+    return null;
   }
   failed = false;
   const head = result.data.items;
@@ -139,10 +154,12 @@ async function loadFirst(q: SessionQuery, keep = 0) {
     // A refresh beyond one page: keep the older rows that the new head does not repeat.
     const ids = new Set(head.map((r) => r.id));
     items = [...head, ...items.slice(head.length).filter((r) => !ids.has(r.id))];
-    return;
+    return result.data.generated_at;
   }
   items = head;
   cursor = result.data.next;
+  moreFailed = false;
+  return result.data.generated_at;
 }
 
 async function loadMore() {
@@ -157,20 +174,12 @@ async function loadMore() {
   );
   if (mine !== generation) return;
   loading = false;
+  moreFailed = result.status !== "ok";
   if (result.status === "ok") {
     const ids = new Set(items.map((r) => r.id));
     items = [...items, ...result.data.items.filter((r) => !ids.has(r.id))];
     cursor = result.data.next;
   }
-}
-
-function schedule() {
-  if (pending || preset) return;
-  const wait = Math.max(0, lastLoad + MIN_GAP_MS - Date.now());
-  pending = setTimeout(() => {
-    pending = null;
-    void loadFirst(current, items.length);
-  }, wait);
 }
 
 async function loadProjects() {
@@ -274,7 +283,7 @@ const projectOptions = $derived([
 ]);
 const familyOptions = $derived([
   { value: "", label: t("sessions-model-all") },
-  ...FAMILIES.map((f) => ({ value: f, label: f.charAt(0).toUpperCase() + f.slice(1) })),
+  ...FAMILIES.map((f) => ({ value: f, label: familyLabel(f) })),
 ]);
 const sortOptions = $derived(
   SORTS.map((value) => ({ value, label: t(`sessions-sort-${value.replace("_", "-")}`) })),
@@ -283,18 +292,10 @@ const sortOptions = $derived(
 onMount(() => {
   if (preset) return;
   if (locked == null) void loadProjects();
-  const stop = subscribeCoreEvents({
-    onEvent: (e) => {
-      if (RELEVANT.has(e.type)) schedule();
-    },
-    // Back on screen: refresh what is loaded (the first load is the filter effect's).
-    onResume: () => {
-      if (lastLoad > 0) void loadFirst(current, items.length);
-    },
-  });
+  // Back on screen it refreshes what is loaded; the first load is the filter effect's.
+  const stop = live.start();
   return () => {
     stop();
-    if (pending) clearTimeout(pending);
     if (debounce) clearTimeout(debounce);
   };
 });
@@ -363,7 +364,12 @@ onMount(() => {
   {#if !loaded}
     <Skeleton width="100%" height="320px" />
   {:else if failed}
-    <p class="error" role="alert">{t("main-load-failed")}</p>
+    <LoadError
+      onretry={() => {
+        restart = true;
+        void live.run();
+      }}
+    />
   {:else if items.length === 0 && !loading}
     {#if filtered}
       <EmptyState title={t("sessions-empty-filtered")} body={t("sessions-empty-filtered-body")}>
@@ -382,18 +388,30 @@ onMount(() => {
       key={(r) => r.id}
       label={t("sessions-list")}
       columns={compact ? COMPACT : WIDE}
-      hasMore={cursor != null}
+      hasMore={cursor != null && !moreFailed}
       {loading}
       onmore={loadMore}
       onactivate={open}
     >
+      {#snippet footer()}
+        {#if moreFailed}
+          <LoadError
+            inline
+            text={t("main-more-failed")}
+            onretry={() => {
+              moreFailed = false;
+              void loadMore();
+            }}
+          />
+        {/if}
+      {/snippet}
       {#snippet header()}
         <span role="columnheader"><span class="visually-hidden">{t("sessions-running")}</span></span>
         <span role="columnheader">{t("sessions-col-name")}</span>
         {#if !compact}<span role="columnheader">{t("sessions-col-start")}</span>{/if}
         <span role="columnheader" class="num">{t("sessions-col-duration")}</span>
         <span role="columnheader">{t("sessions-col-models")}</span>
-        <span role="columnheader" class="num">{t("sessions-col-cost")}</span>
+        <span role="columnheader" class="num" title={t("main-cost-tip")}>{t("main-cost")}</span>
         <span role="columnheader" class="num">{t("sessions-col-tokens")}</span>
         <span role="columnheader" class="num">{t("sessions-col-impact")}</span>
         <span role="columnheader" class="num" title={t("sessions-col-subagents")}>↳</span>
@@ -448,8 +466,8 @@ onMount(() => {
             : undefined}
         >
           {impact
-            ? t("value-pct", { pct: impact.percent, estimate: impact.kind === "weekly" || r.impact_basis?.approx ? "yes" : "no" })
-            : t("value-none")}
+            ? percentText(impact.percent, impact.kind === "weekly" || (r.impact_basis?.approx ?? true))
+            : t("value-none")}<Stale on={impact != null && (r.impact_basis?.stale ?? false)} />
         </span>
         <span role="gridcell" class="num readout muted">{r.subagents > 0 ? r.subagents : ""}</span>
       {/snippet}
@@ -592,11 +610,5 @@ onMount(() => {
   .clear {
     color: var(--text-1);
     font: var(--type-body);
-  }
-  .error {
-    padding: var(--space-2) var(--space-3);
-    border-left: 2px solid var(--signal-crit);
-    background: var(--surface-1);
-    border-radius: var(--radius-control);
   }
 </style>

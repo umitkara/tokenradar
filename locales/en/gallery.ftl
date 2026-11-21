@@ -26,6 +26,7 @@ gallery-strip = 5-hour windows (main window, synthetic data)
 gallery-window-list = Window list (main window, synthetic data)
 gallery-window-detail = Window drawer (main window, synthetic data)
 gallery-patterns = Patterns (main window, synthetic data)
+gallery-honest = Weak numbers and errors (main window, synthetic data)
 gallery-sparklines = Sparklines (daily cost)
 gallery-spark-rising = Rising
 gallery-spark-flat = No use
