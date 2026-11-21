@@ -95,7 +95,7 @@ pub struct RestoreDone {
     pub removed_fonts: u32,
 }
 
-/// Download progress, sent to the settings window.
+/// Download progress, sent to the settings page.
 #[derive(Debug, Clone, Serialize, Type, Event)]
 pub struct FontInstallProgress {
     pub done: u32,

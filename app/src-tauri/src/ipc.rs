@@ -256,7 +256,7 @@ async fn set_theme(app: AppHandle, theme: ThemePref) -> Result<SettingsView, Str
     prefs::set_theme(&app, theme)
 }
 
-/// Notifications, data, log level and panel timing, for the settings window.
+/// Notifications, data, log level and panel timing, for the settings page.
 #[tauri::command]
 #[specta::specta]
 async fn get_prefs(app: AppHandle) -> PrefsView {
@@ -904,7 +904,7 @@ async fn toggle_mute(app: AppHandle) {
     tray::send(&app, tray::TrayMsg::ToggleMute);
 }
 
-/// Opens the settings window on `section`.
+/// Opens the settings (a page of the main window) on `section`.
 #[tauri::command]
 #[specta::specta]
 async fn open_settings(app: AppHandle, section: SettingsSection) -> Result<(), String> {

@@ -7,6 +7,7 @@ main-nav-sessions = Oturumlar
 main-nav-projects = Projeler
 main-nav-patterns = Örüntüler
 main-nav-settings = Ayarlar
+main-nav-back = Geri
 # Pencere başlığı: $page sayfanın adıdır.
 main-title = { $page } – TokenRadar
 main-loading = Yükleniyor…

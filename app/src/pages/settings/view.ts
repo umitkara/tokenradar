@@ -1,4 +1,4 @@
-// The settings window's pure logic: which tab a panel link opens, how sizes and API states are
+// The settings pages' pure logic: which tab a panel link opens, how sizes and API states are
 // worded, and the rules for threshold chips. Components only render what these return.
 
 import type { GlyphRun } from "../../lib/components/glyphs";
@@ -27,16 +27,9 @@ import type {
   UpdateView,
 } from "../../lib/ipc/bindings";
 
-export type Tab = "general" | "sources" | "statusline" | "notifications" | "privacy" | "about";
+import type { Tab } from "./tabs";
 
-export const TABS: readonly Tab[] = [
-  "general",
-  "sources",
-  "statusline",
-  "notifications",
-  "privacy",
-  "about",
-];
+export { TABS, type Tab } from "./tabs";
 
 /** A localized message: its key and arguments. */
 export interface Message {
@@ -61,7 +54,7 @@ const TARGETS: Record<SettingsSection, Target> = {
   plan: { tab: "sources", anchor: "plan" },
 };
 
-/** The target of a URL fragment (`settings.html#api`) or a `settings-section-requested` event. */
+/** The target of a section request (`#settings?section=api`). */
 export function targetFor(section: string | null | undefined): Target {
   // `hasOwn`: a fragment such as `#toString` must not reach the prototype.
   return section && Object.hasOwn(TARGETS, section)

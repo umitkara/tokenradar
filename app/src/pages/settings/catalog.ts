@@ -1,4 +1,4 @@
-// The settings window's messages (see pages/panel/catalog.ts).
+// The settings page's messages (see pages/panel/catalog.ts).
 
 import commonEn from "../../../../locales/en/common.ftl?raw";
 import settingsEn from "../../../../locales/en/settings.ftl?raw";

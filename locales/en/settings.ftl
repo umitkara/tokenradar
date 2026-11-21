@@ -1,4 +1,4 @@
-# The settings window (Step 11b): five tabs, the statusline dialog and the delete dialog.
+# The settings page (Step 11b; in the main window since Step 18c): five tabs, the statusline dialog and the delete dialog.
 
 settings-title = Settings
 settings-tabs = Settings sections

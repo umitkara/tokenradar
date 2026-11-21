@@ -1,4 +1,4 @@
-//! Counts per account, for the settings window and `doctor`. Numbers only: no paths, names or
+//! Counts per account, for the settings page and `doctor`. Numbers only: no paths, names or
 //! titles leave this module.
 
 use rusqlite::{Connection, OptionalExtension};

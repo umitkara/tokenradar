@@ -7,7 +7,7 @@ import type { Locale } from "./format";
 
 export type Catalog = Record<Locale, readonly string[]>;
 
-const state = $state({ locale: "en" as Locale, hour12: false });
+const state = $state({ locale: "en" as Locale, hour12: false, revision: 0 });
 let catalog: Catalog = { en: [], tr: [] };
 const bundles = new Map<Locale, FluentBundle>();
 
@@ -16,6 +16,22 @@ export function initI18n(messages: Catalog, locale: Locale, hour12 = false): voi
   catalog = messages;
   bundles.clear();
   setLocale(locale, hour12);
+}
+
+/**
+ * Adds messages a lazily loaded page brings (the main window's settings). Adding the same text
+ * again does nothing; every `t()` in a template re-renders.
+ */
+export function extendI18n(messages: Catalog): void {
+  let changed = false;
+  for (const l of Object.keys(messages) as Locale[]) {
+    const added = messages[l].filter((source) => !catalog[l].includes(source));
+    if (added.length === 0) continue;
+    catalog = { ...catalog, [l]: [...catalog[l], ...added] };
+    bundles.delete(l);
+    changed = true;
+  }
+  if (changed) state.revision += 1;
 }
 
 /** Switches the language without a reload; every `t()` in a template re-renders. */
@@ -45,6 +61,7 @@ function bundle(l: Locale): FluentBundle {
 
 /** A localized message. Reactive: reads the current language. */
 export function t(key: string, args?: Args): string {
+  void state.revision;
   return format(bundle(state.locale), key, args);
 }
 

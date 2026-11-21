@@ -1,4 +1,4 @@
-# Ayarlar penceresi (Adım 11b): beş sekme, statusline diyaloğu ve silme diyaloğu.
+# Ayarlar sayfası (Adım 11b; Adım 18c'den beri ana pencerede): beş sekme, statusline diyaloğu ve silme diyaloğu.
 
 settings-title = Ayarlar
 settings-tabs = Ayar bölümleri

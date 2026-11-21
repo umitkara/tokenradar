@@ -1,4 +1,4 @@
-//! `tokenradar mod install|uninstall`, also used by the settings window and onboarding
+//! `tokenradar mod install|uninstall`, also used by the settings page and onboarding
 //! (Step 12g, ADR-047): Claude Code loads TokenRadar's mod from the install directory once
 //! that directory is listed in `env.CLAUDE_CODE_PLUGIN_DIRS` of its `settings.json`.
 //!

@@ -1,9 +1,9 @@
-//! The main window (Step 15): navigation and the history pages.
+//! The main window (Step 15): navigation, the history pages and the settings (Step 18c).
 //!
 //! - **Lifecycle** (architecture.md §2): built hidden, shown once its page reports `main_ready`
 //!   (or after [`READY_TIMEOUT`]). Closing hides it; after [`WARM_TTL`] hidden the webview is
 //!   destroyed, which ends its browser processes (ADR-023). A show inside the TTL is instant.
-//! - **Frame:** the native title bar over Mica (`chrome::dress`), like the settings window. The
+//! - **Frame:** the native title bar over Mica (`chrome::dress`). The
 //!   page sets the title per route.
 //! - **Geometry:** position, size and maximized state are kept in `kv`. A saved position whose
 //!   title bar would not be reachable on any monitor's work area (a monitor was unplugged) is
@@ -23,6 +23,7 @@ use tokenradar_core::deeplink::MainRoute;
 
 use crate::chrome::{self, Surface};
 use crate::core_bridge;
+use crate::settings::{SettingsSection, SettingsSectionRequested};
 
 pub const LABEL: &str = "main";
 
@@ -39,6 +40,33 @@ const KV_GEOMETRY: &str = "main_window_geometry";
 #[derive(Debug, Clone, Serialize, Type, Event)]
 pub struct MainRouteRequested(pub MainRoute);
 
+/// What a caller wants the window to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Route(MainRoute),
+    /// The settings page: on a section, or as it is.
+    Settings(Option<SettingsSection>),
+}
+
+impl Target {
+    /// The URL fragment a new window opens on.
+    fn fragment(self) -> String {
+        match self {
+            Self::Route(route) => route.as_str().to_owned(),
+            Self::Settings(None) => "settings".to_owned(),
+            Self::Settings(Some(section)) => format!("settings?section={}", section.as_str()),
+        }
+    }
+
+    /// Tells an open window's page.
+    fn send(self, app: &AppHandle) {
+        let _ = match self {
+            Self::Route(route) => MainRouteRequested(route).emit_to(app, LABEL),
+            Self::Settings(section) => SettingsSectionRequested(section).emit_to(app, LABEL),
+        };
+    }
+}
+
 /// Managed by Tauri.
 #[derive(Default)]
 pub struct MainState(Mutex<Inner>);
@@ -48,8 +76,8 @@ struct Inner {
     /// Bumped on every show and hide; a pending timer only acts if it is unchanged.
     generation: u64,
     page: Page,
-    /// A route asked for while the page was loading: sent once it is ready.
-    pending: Option<MainRoute>,
+    /// A target asked for while the page was loading: sent once it is ready.
+    pending: Option<Target>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +105,11 @@ pub fn init(app: &AppHandle) {
 
 /// Shows and focuses the main window, creating it if needed; `route` switches the page.
 pub fn show(app: &AppHandle, route: Option<MainRoute>) -> tauri::Result<()> {
+    show_target(app, route.map(Target::Route))
+}
+
+/// Shows and focuses the main window, creating it if needed; `target` switches the page.
+pub fn show_target(app: &AppHandle, target: Option<Target>) -> tauri::Result<()> {
     let page = {
         let mut s = state(app);
         s.generation += 1;
@@ -84,24 +117,24 @@ pub fn show(app: &AppHandle, route: Option<MainRoute>) -> tauri::Result<()> {
     };
     match (page, app.get_webview_window(LABEL)) {
         (Page::Ready, Some(window)) => {
-            if let Some(route) = route {
-                let _ = MainRouteRequested(route).emit_to(app, LABEL);
+            if let Some(target) = target {
+                target.send(app);
             }
             reveal(&window)
         }
         (Page::Loading { .. }, Some(_)) => {
-            if route.is_some() {
-                state(app).pending = route;
+            if target.is_some() {
+                state(app).pending = target;
             }
             Ok(())
         }
-        _ => create(app, route),
+        _ => create(app, target),
     }
 }
 
-fn create(app: &AppHandle, route: Option<MainRoute>) -> tauri::Result<()> {
-    let url = match route {
-        Some(route) => format!("main.html#{}", route.as_str()),
+fn create(app: &AppHandle, target: Option<Target>) -> tauri::Result<()> {
+    let url = match target {
+        Some(target) => format!("main.html#{}", target.fragment()),
         None => "main.html".to_owned(),
     };
     let saved = load_geometry(app);
@@ -174,8 +207,8 @@ pub fn ready(app: &AppHandle) {
         );
         report(reveal(&window));
     }
-    if let Some(route) = pending {
-        let _ = MainRouteRequested(route).emit_to(app, LABEL);
+    if let Some(target) = pending {
+        target.send(app);
     }
 }
 
@@ -350,6 +383,16 @@ mod tests {
         // Only a sliver on screen.
         assert!(!title_bar_reachable(1860, 100, 1200, &[PRIMARY]));
         assert!(!title_bar_reachable(100, 100, 1200, &[]));
+    }
+
+    #[test]
+    fn a_new_window_opens_on_the_target() {
+        assert_eq!(Target::Route(MainRoute::Sessions).fragment(), "sessions");
+        assert_eq!(Target::Settings(None).fragment(), "settings");
+        assert_eq!(
+            Target::Settings(Some(SettingsSection::Api)).fragment(),
+            "settings?section=api"
+        );
     }
 
     #[test]

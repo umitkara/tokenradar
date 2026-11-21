@@ -21,9 +21,24 @@ describe("parseHash", () => {
   });
 
   it("falls back to the overview", () => {
-    for (const hash of ["", "#", "#settings", "#overview-x", "#/sessions"]) {
+    for (const hash of ["", "#", "#setting", "#overview-x", "#/sessions"]) {
       expect(parseHash(hash)).toEqual({ route: DEFAULT_ROUTE, param: null, query: "" });
     }
+  });
+
+  it("reads the settings and their section", () => {
+    expect(parseHash("#settings")).toEqual({ route: "settings", param: null, query: "" });
+    expect(parseHash("#settings/privacy")).toEqual({
+      route: "settings",
+      param: "privacy",
+      query: "",
+    });
+    expect(parseHash("#settings?section=api")).toEqual({
+      route: "settings",
+      param: null,
+      query: "section=api",
+    });
+    expect(hrefFor("settings", "about")).toBe("#settings/about");
   });
 
   it("keeps a parameter after the route", () => {

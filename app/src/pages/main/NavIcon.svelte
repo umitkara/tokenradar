@@ -3,7 +3,7 @@
 <script lang="ts">
 import type { MainRoute } from "../../lib/ipc/bindings";
 
-let { name }: { name: MainRoute | "settings" } = $props();
+let { name }: { name: MainRoute | "settings" | "back" } = $props();
 </script>
 
 <svg
@@ -39,6 +39,8 @@ let { name }: { name: MainRoute | "settings" } = $props();
     <rect x="9" y="2" width="5" height="5" rx="1" />
     <rect x="2" y="9" width="5" height="5" rx="1" />
     <rect x="9" y="9" width="5" height="5" rx="1" />
+  {:else if name === "back"}
+    <path d="M13 8H3M7 4L3 8l4 4" />
   {:else}
     <circle cx="8" cy="8" r="2" />
     <path

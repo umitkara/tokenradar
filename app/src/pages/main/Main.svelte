@@ -5,41 +5,72 @@
 
   - Routing is the URL fragment (`router.ts`): links are plain `#route` anchors, back and forward
     work, and a CLI or panel link arrives as `main-route-requested`.
-  - `Ctrl+1..5` switch pages, `Ctrl+,` opens the settings window.
+  - `Ctrl+1..5` switch pages, `Ctrl+,` opens the settings.
+  - The settings are a page (`#settings/<section>`, Step 18c). On it the navigation lists the
+    settings sections under a "Back" link that returns to the page the user came from.
   - The title bar follows `document.title` (`main_window.rs`). After a page change the focus moves
     to the page heading, so a screen reader announces the new page.
   - The window is shown once the first page has painted (`main_ready`).
 -->
 <script lang="ts">
 import { type Component, onMount, tick } from "svelte";
-import { t } from "../../lib/i18n/i18n.svelte";
-import { commands, events, type MainRoute } from "../../lib/ipc/bindings";
+import { extendI18n, t } from "../../lib/i18n/i18n.svelte";
+import { commands, events, type SettingsSection } from "../../lib/ipc/bindings";
 import { inTauri } from "../../lib/ipc/runtime";
+import { TABS, tabKey, tabOf } from "../settings/tabs";
 import NavIcon from "./NavIcon.svelte";
-import { hrefFor, navKey, parseHash, ROUTES, shortcutFor } from "./router";
+import {
+  DEFAULT_ROUTE,
+  hrefFor,
+  navKey,
+  parseHash,
+  ROUTES,
+  type Route,
+  SETTINGS_ROUTE,
+  shortcutFor,
+} from "./router";
 
 /** `param`: `#sessions/42` → `"42"`; `query`: the text after `?` (a list's filters). */
 type Page = Component<{ param: string | null; query: string }>;
 
-const PAGES: Record<MainRoute, () => Promise<{ default: Page }>> = {
+const PAGES: Record<Route, () => Promise<{ default: Page }>> = {
   overview: () => import("./routes/Overview.svelte"),
   windows: () => import("./routes/Windows.svelte"),
   sessions: () => import("./routes/Sessions.svelte"),
   projects: () => import("./routes/Projects.svelte"),
   patterns: () => import("./routes/Patterns.svelte"),
+  // The settings bring their own messages, so neither is in the window's first paint.
+  settings: async () => {
+    const [module, { settingsCatalog }] = await Promise.all([
+      import("./routes/Settings.svelte"),
+      import("../settings/catalog"),
+    ]);
+    extendI18n(settingsCatalog);
+    return module;
+  },
 };
 
 let where = $state(parseHash(location.hash));
-let page = $state<{ route: MainRoute; component: Page } | null>(null);
+let page = $state<{ route: Route; component: Page } | null>(null);
+// What the shown page was given. While the next page's module loads, the old page keeps its own
+// parameter instead of reading the new address.
+let shown = $state(parseHash(location.hash));
+// Where "Back" leads from the settings: the page the user came from.
+let back = $state(hrefFor(DEFAULT_ROUTE));
 let failed = $state(false);
 let heading: HTMLHeadingElement;
 let content: HTMLElement;
-let shown = false;
+let revealed = false;
 
-const title = $derived(t(navKey(where.route)));
+// The navigation and the heading follow the page on screen, not the one still loading.
+const inSettings = $derived(page?.route === SETTINGS_ROUTE);
+const tab = $derived(tabOf(shown.param));
+const pageName = $derived(t(navKey(where.route)));
+const title = $derived(inSettings ? t(tabKey(tab)) : t(navKey(page?.route ?? where.route)));
+const fill = $derived(inSettings && tab === "statusline");
 
 $effect(() => {
-  document.title = t("main-title", { page: title });
+  document.title = t("main-title", { page: pageName });
 });
 
 // Load the page module, then paint; the first paint shows the window, later ones move focus.
@@ -51,6 +82,7 @@ $effect(() => {
     .then(async (module) => {
       if (!current) return;
       page = { route, component: module.default };
+      shown = where;
       await tick();
       requestAnimationFrame(() => {
         if (!current) return;
@@ -59,11 +91,12 @@ $effect(() => {
           performance.measure(`route:${route}`, "route-start", "route-painted");
           performance.clearMarks("route-start");
         }
-        if (!shown) {
-          shown = true;
+        if (!revealed) {
+          revealed = true;
           if (inTauri()) void commands.mainReady();
-        } else {
-          heading.focus();
+        } else if (!content.contains(document.activeElement)) {
+          // A section request has already scrolled to and focused its target (Settings.svelte).
+          heading.focus({ preventScroll: true });
         }
       });
     })
@@ -75,7 +108,7 @@ $effect(() => {
   };
 });
 
-function go(route: MainRoute) {
+function go(route: Route) {
   const href = hrefFor(route);
   if (location.hash === href) return;
   performance.mark("route-start");
@@ -86,60 +119,96 @@ function onhashchange() {
   const next = parseHash(location.hash);
   // A new page or item starts at the top; a filter change (only `query`) keeps the place.
   if (next.route !== where.route || next.param !== where.param) content.scrollTop = 0;
+  if (next.route === SETTINGS_ROUTE && where.route !== SETTINGS_ROUTE) {
+    back = hrefFor(where.route, where.param, where.query);
+  }
   where = next;
+  if (next.route === page?.route) shown = next;
 }
 
 function onkeydown(e: KeyboardEvent) {
   const shortcut = shortcutFor(e);
   if (!shortcut) return;
   e.preventDefault();
-  if (shortcut.kind === "settings") openSettings();
+  if (shortcut.kind === "settings") openSettings(null);
   else go(shortcut.route);
 }
 
-function openSettings() {
-  if (inTauri()) void commands.openSettings("general");
+/** `section`: a part of the settings to scroll to; without one, the settings as they are. */
+function openSettings(section: SettingsSection | null) {
+  if (section !== null) location.hash = hrefFor(SETTINGS_ROUTE, null, `section=${section}`);
+  else if (where.route !== SETTINGS_ROUTE) go(SETTINGS_ROUTE);
 }
 
 onMount(() => {
   if (!inTauri()) return;
-  const off = events.mainRouteRequested.listen((e) => go(e.payload));
-  return () => void off.then((f) => f());
+  const offRoute = events.mainRouteRequested.listen((e) => go(e.payload));
+  const offSettings = events.settingsSectionRequested.listen((e) => openSettings(e.payload));
+  return () => {
+    void offRoute.then((f) => f());
+    void offSettings.then((f) => f());
+  };
 });
 </script>
 
 <svelte:window {onhashchange} {onkeydown} />
 
 <div class="window">
-  <nav aria-label={t("main-nav")}>
-    <ul>
-      {#each ROUTES as route, i (route)}
-        <li>
-          <a
-            href={hrefFor(route)}
-            aria-current={where.route === route ? "page" : undefined}
-            aria-keyshortcuts="Control+{i + 1}"
-            onclick={() => performance.mark("route-start")}
-          >
-            <NavIcon name={route} />
-            <span>{t(navKey(route))}</span>
-          </a>
-        </li>
-      {/each}
-    </ul>
-    <button type="button" class="settings" aria-keyshortcuts="Control+," onclick={openSettings}>
-      <NavIcon name="settings" />
-      <span>{t("main-nav-settings")}</span>
-    </button>
-  </nav>
-  <main bind:this={content}>
-    <h1 bind:this={heading} tabindex="-1">{title}</h1>
+  {#if inSettings}
+    <nav aria-label={t("settings-tabs")}>
+      <div class="group">
+        <a href={back}>
+          <NavIcon name="back" />
+          <span>{t("main-nav-back")}</span>
+        </a>
+        <p class="caption">{t("main-nav-settings")}</p>
+        <ul>
+          {#each TABS as id (id)}
+            <li>
+              <a
+                class="section"
+                href={hrefFor(SETTINGS_ROUTE, id)}
+                aria-current={tab === id ? "page" : undefined}
+              >
+                {t(tabKey(id))}
+              </a>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </nav>
+  {:else}
+    <nav aria-label={t("main-nav")}>
+      <ul>
+        {#each ROUTES as route, i (route)}
+          <li>
+            <a
+              href={hrefFor(route)}
+              aria-current={where.route === route ? "page" : undefined}
+              aria-keyshortcuts="Control+{i + 1}"
+              onclick={() => performance.mark("route-start")}
+            >
+              <NavIcon name={route} />
+              <span>{t(navKey(route))}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      <a href={hrefFor(SETTINGS_ROUTE)} aria-keyshortcuts="Control+,">
+        <NavIcon name="settings" />
+        <span>{t("main-nav-settings")}</span>
+      </a>
+    </nav>
+  {/if}
+  <!-- The statusline editor has its own heading row and scrolls its own columns. -->
+  <main bind:this={content} class:fill>
+    <h1 bind:this={heading} tabindex="-1" class:visually-hidden={fill}>{title}</h1>
     {#if failed}
       <p class="error" role="alert">{t("main-load-failed")}</p>
     {:else if page}
       {@const Page = page.component}
       {#key page.route}
-        <Page param={where.param} query={where.query} />
+        <Page param={shown.param} query={shown.query} />
       {/key}
     {:else}
       <span class="visually-hidden">{t("main-loading")}</span>
@@ -167,8 +236,18 @@ onMount(() => {
     flex-direction: column;
     gap: 2px;
   }
-  a,
-  .settings {
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .caption {
+    margin: 0;
+    padding: 0 var(--space-3);
+    font: var(--type-caption);
+    color: var(--text-2);
+  }
+  a {
     position: relative;
     display: flex;
     align-items: center;
@@ -183,13 +262,15 @@ onMount(() => {
     text-align: start;
     transition: background-color var(--dur-fast) var(--ease-out);
   }
-  a :global(svg),
-  .settings :global(svg) {
+  a :global(svg) {
     color: var(--text-2);
   }
-  a:hover,
-  .settings:hover {
+  a:hover {
     background: var(--surface-1);
+  }
+  /* Sections have no icon: their names line up with the page names. */
+  a.section {
+    padding-left: calc(var(--space-3) + 16px + var(--space-3));
   }
   a[aria-current="page"] {
     background: var(--surface-2);
@@ -198,7 +279,7 @@ onMount(() => {
   a[aria-current="page"] :global(svg) {
     color: var(--accent);
   }
-  /* The Windows 11 selection pill, as in the settings window. */
+  /* The Windows 11 selection pill. */
   a[aria-current="page"]::before {
     content: "";
     position: absolute;
@@ -215,6 +296,9 @@ onMount(() => {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+  }
+  main.fill {
+    overflow: hidden;
   }
   h1 {
     margin: 0;

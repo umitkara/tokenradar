@@ -1,16 +1,14 @@
-//! The settings window (Step 11b). Its warm TTL is 0 s (architecture.md §2): closing it
-//! destroys the webview.
+//! The settings: a page of the main window since Step 18c (ADR-073). This names the parts of
+//! it that links point at; the window itself is `main_window`.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::AppHandle;
 use tauri_specta::Event;
 
-use crate::chrome::{self, Surface};
+use crate::main_window;
 
-pub const LABEL: &str = "settings";
-
-/// A part of the settings window the panel's calls to action point at.
+/// A part of the settings the panel's, the tray's and the widget's calls to action point at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum SettingsSection {
@@ -31,7 +29,9 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    const fn as_str(self) -> &'static str {
+    /// The name in the page's URL fragment (`main.html#settings?section=api`); the same as the
+    /// serialized form.
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::General => "general",
             Self::Accounts => "accounts",
@@ -45,30 +45,12 @@ impl SettingsSection {
     }
 }
 
-/// Sent to an open settings window that should switch to `0`. A new window reads the section
-/// from its URL fragment (`settings.html#api`).
+/// Sent to an open main window that should show the settings: on `0`, or as they are when it is
+/// `None`. A new window reads the section from its URL fragment.
 #[derive(Debug, Clone, Serialize, Type, Event)]
-pub struct SettingsSectionRequested(pub SettingsSection);
+pub struct SettingsSectionRequested(pub Option<SettingsSection>);
 
-/// Shows and focuses the settings window, creating it if needed.
+/// Shows the main window on the settings, creating it if needed.
 pub fn show(app: &AppHandle, section: Option<SettingsSection>) -> tauri::Result<()> {
-    let window = if let Some(window) = app.get_webview_window(LABEL) {
-        if let Some(section) = section {
-            let _ = SettingsSectionRequested(section).emit_to(app, LABEL);
-        }
-        window
-    } else {
-        let page = match section {
-            Some(section) => format!("settings.html#{}", section.as_str()),
-            None => "settings.html".to_owned(),
-        };
-        let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(page.into()));
-        chrome::dress(app, builder, Surface::Window)
-            .title("TokenRadar")
-            .inner_size(960.0, 680.0)
-            .min_inner_size(640.0, 480.0)
-            .build()?
-    };
-    window.show()?;
-    window.set_focus()
+    main_window::show_target(app, Some(main_window::Target::Settings(section)))
 }

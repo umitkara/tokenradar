@@ -1,4 +1,4 @@
-// The settings window's state. Preferences arrive with `get_prefs` and stay current through
+// The settings page's state. Preferences arrive with `get_prefs` and stay current through
 // `prefs-changed`; data sources and storage are reloaded when the window becomes visible, after
 // each action, and (throttled) when the core reports new limits, so the statusline's "last
 // reading" and the API state do not go stale while the window is open.

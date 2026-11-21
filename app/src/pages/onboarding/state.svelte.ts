@@ -1,5 +1,5 @@
 // Onboarding's own state: the panel snapshot (for the indexing ring) and the tray icon's pin
-// state. Data sources, preferences and autostart come from the settings window's store, which
+// state. Data sources, preferences and autostart come from the settings page's store, which
 // the shared statusline dialog and consent component already use.
 
 import {

@@ -1,4 +1,4 @@
-//! `tokenradar statusline install|uninstall`, also used by the settings window (Step 11).
+//! `tokenradar statusline install|uninstall`, also used by the settings page (Step 11).
 //!
 //! Every change follows the same order (CLAUDE.md, "user config is sacred"): plan → show the
 //! diff → the user confirms → the file is re-read and must be unchanged → backup → atomic

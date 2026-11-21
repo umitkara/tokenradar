@@ -7,6 +7,7 @@ main-nav-sessions = Sessions
 main-nav-projects = Projects
 main-nav-patterns = Patterns
 main-nav-settings = Settings
+main-nav-back = Back
 # The window title: $page is the page's name.
 main-title = { $page } – TokenRadar
 main-loading = Loading…

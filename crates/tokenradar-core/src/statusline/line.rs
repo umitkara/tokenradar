@@ -11,7 +11,7 @@
 //! no segment at all. Every value keeps its source and the time it was observed; an app value
 //! older than [`FRESH_MS`] is drawn dim.
 //!
-//! The CLI renders the line for Claude Code; the settings window renders a sample of it as a
+//! The CLI renders the line for Claude Code; the settings page renders a sample of it as a
 //! preview, through the same code.
 
 use serde::{Deserialize, Serialize};

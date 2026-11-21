@@ -67,7 +67,7 @@ pub enum TrayMsg {
     /// Sets the mute directly (debug scenarios).
     #[cfg(any(debug_assertions, test, feature = "spike"))]
     MutedUntil(Option<Timestamp>),
-    /// The UI language changed: settings window, "Delete all data" and the `cycle` scenario.
+    /// The UI language changed: settings page, "Delete all data" and the `cycle` scenario.
     Locale(Locale),
     /// A newer release was found (its version) or is no longer offered (`None`).
     Update(Option<String>),

@@ -110,7 +110,7 @@ pub struct SettingsView {
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct SettingsChanged(pub SettingsView);
 
-/// The rest of the settings, for the settings window only: sent by `get_prefs` and
+/// The rest of the settings, for the settings page only: sent by `get_prefs` and
 /// [`PrefsChanged`]. Kept apart from [`SettingsView`], which every page gets before its first
 /// paint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -387,7 +387,7 @@ pub fn save_widget_position(position: &WidgetPosition) {
     }
 }
 
-/// The statusline preview in the settings window.
+/// The statusline preview in the settings page.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct StatuslinePreview {
     /// Painted spans per output line.

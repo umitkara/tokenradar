@@ -22,7 +22,7 @@ export const commands = {
 	getSettings: () => __TAURI_INVOKE<SettingsView>("get_settings"),
 	setLocale: (locale: LocalePref) => typedError<SettingsView, string>(__TAURI_INVOKE("set_locale", { locale })),
 	setTheme: (theme: ThemePref) => typedError<SettingsView, string>(__TAURI_INVOKE("set_theme", { theme })),
-	/**  Notifications, data, log level and panel timing, for the settings window. */
+	/**  Notifications, data, log level and panel timing, for the settings page. */
 	getPrefs: () => __TAURI_INVOKE<PrefsView>("get_prefs"),
 	setNotificationPrefs: (prefs: NotifyPrefs) => typedError<PrefsView, string>(__TAURI_INVOKE("set_notification_prefs", { prefs })),
 	setDataPrefs: (data: DataConfig) => typedError<PrefsView, string>(__TAURI_INVOKE("set_data_prefs", { data })),
@@ -188,7 +188,7 @@ export const commands = {
 	getMuted: () => __TAURI_INVOKE<boolean>("get_muted"),
 	/**  Mutes notifications for an hour, or unmutes them; answered with [`MuteChanged`]. */
 	toggleMute: () => __TAURI_INVOKE<void>("toggle_mute"),
-	/**  Opens the settings window on `section`. */
+	/**  Opens the settings (a page of the main window) on `section`. */
 	openSettings: (section: SettingsSection) => typedError<null, string>(__TAURI_INVOKE("open_settings", { section })),
 	/**  Opens the main window, on `route` when given (the panel's button). */
 	openMain: (route: MainRoute | null) => typedError<null, string>(__TAURI_INVOKE("open_main", { route })),
@@ -657,7 +657,7 @@ export type FontError =
 /**  A program still holds a font file open; the font stays installed. */
 { error: "font_in_use" } | { error: "io"; message: string };
 
-/**  Download progress, sent to the settings window. */
+/**  Download progress, sent to the settings page. */
 export type FontInstallProgress = {
 	done: number,
 	total: number,
@@ -1285,7 +1285,7 @@ export type PollDiagnostics = {
 export type PrefsChanged = PrefsView;
 
 /**
- *  The rest of the settings, for the settings window only: sent by `get_prefs` and
+ *  The rest of the settings, for the settings page only: sent by `get_prefs` and
  *  [`PrefsChanged`]. Kept apart from [`SettingsView`], which every page gets before its first
  *  paint.
  */
@@ -1706,7 +1706,7 @@ export type SessionSort = "last_active" | "started" | "cost" | "tokens" |
 /**  Sent to every open window when [`SettingsView`] changed. */
 export type SettingsChanged = SettingsView;
 
-/**  A part of the settings window the panel's calls to action point at. */
+/**  A part of the settings the panel's, the tray's and the widget's calls to action point at. */
 export type SettingsSection = "general" | 
 /**  Claude Code folders (`CLAUDE_CONFIG_DIR`). */
 "accounts" | 
@@ -1722,10 +1722,10 @@ export type SettingsSection = "general" |
 "plan";
 
 /**
- *  Sent to an open settings window that should switch to `0`. A new window reads the section
- *  from its URL fragment (`settings.html#api`).
+ *  Sent to an open main window that should show the settings: on `0`, or as they are when it is
+ *  `None`. A new window reads the section from its URL fragment.
  */
-export type SettingsSectionRequested = SettingsSection;
+export type SettingsSectionRequested = SettingsSection | null;
 
 /**  Everything a page needs to look right: sent by `get_settings` and [`SettingsChanged`]. */
 export type SettingsView = {
@@ -1847,7 +1847,7 @@ export type StatuslinePreset = {
 	prefs: StatuslinePrefs,
 };
 
-/**  The statusline preview in the settings window. */
+/**  The statusline preview in the settings page. */
 export type StatuslinePreview = {
 	/**  Painted spans per output line. */
 	lines: Span[][],

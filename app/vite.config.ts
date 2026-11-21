@@ -1,8 +1,9 @@
 /// <reference types="vitest/config" />
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
+import { stripFtl } from "./src/lib/i18n/strip";
 
 const root = import.meta.dirname;
 const devHost = process.env.TAURI_DEV_HOST;
@@ -29,8 +30,23 @@ function bundledPackages(): Plugin {
   };
 }
 
+/** `*.ftl?raw` without comments (src/lib/i18n/strip.ts): the pages ship messages only. */
+function fluentMessages(): Plugin {
+  const suffix = ".ftl?raw";
+  return {
+    name: "tokenradar-fluent-messages",
+    enforce: "pre",
+    load(id) {
+      if (!id.endsWith(suffix)) return null;
+      const file = id.slice(0, -"?raw".length);
+      this.addWatchFile(file);
+      return `export default ${JSON.stringify(stripFtl(readFileSync(file, "utf8")))};`;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [svelte(), bundledPackages()],
+  plugins: [fluentMessages(), svelte(), bundledPackages()],
   clearScreen: false,
   server: {
     port: 1420,
@@ -45,7 +61,6 @@ export default defineConfig(({ mode }) => ({
     rolldownOptions: {
       input: {
         panel: resolve(root, "panel.html"),
-        settings: resolve(root, "settings.html"),
         onboarding: resolve(root, "onboarding.html"),
         main: resolve(root, "main.html"),
         // The component gallery ships only in development builds (`vite build --mode development`).
