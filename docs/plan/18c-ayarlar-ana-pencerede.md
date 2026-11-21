@@ -2,7 +2,7 @@
 
 | Sürüm | Bağımlılık | Tahmini süre | Durum |
 |---|---|---|---|
-| v0.3 (19'dan önce) | 15, 11 | 1 oturum | 🟨 |
+| v0.3 (19'dan önce) | 15, 11 | 1 oturum | ✅ (2026-11-21) |
 
 ## Amaç
 
@@ -39,14 +39,14 @@ Ayarların ayrı bir pencere olarak açılmasına son vermek. Ayarlar ana pencer
 
 ## Görevler
 
-- [ ] `router.ts`: `settings` rotası, bölüm ayrıştırma, testler.
-- [ ] i18n: sonradan mesaj ekleme (`extendI18n`); ayarlar kataloğu rota modülüyle gelir.
-- [ ] `routes/Settings.svelte`: sekme içeriği, hata bandı, bölüm isteği (`?section=`) → sekme + çapa.
-- [ ] `Main.svelte`: ayarlar gezinmesi, Geri, başlık, statusline için dolduran içerik alanı.
-- [ ] Rust: `main_window` ayarlar hedefini açar; `settings.rs` pencereyi oluşturmaz; tray ve widget çağrıları.
-- [ ] Eski pencerenin dosyaları, Vite girişi ve capability kaydı kaldırılır.
-- [ ] Ölçüm: bundle boyutu, soğuk açılış, ayarlar açıkken bellek → `docs/perf/`.
-- [ ] ADR-073 ve doküman güncellemeleri.
+- [x] `router.ts`: `settings` rotası, bölüm ayrıştırma, testler.
+- [x] i18n: sonradan mesaj ekleme (`extendI18n`); ayarlar kataloğu rota modülüyle gelir.
+- [x] `routes/Settings.svelte`: sekme içeriği, hata bandı, bölüm isteği (`?section=`) → sekme + çapa.
+- [x] `Main.svelte`: ayarlar gezinmesi, Geri, başlık, statusline için dolduran içerik alanı.
+- [x] Rust: `main_window` ayarlar hedefini açar; `settings.rs` pencereyi oluşturmaz; tray ve widget çağrıları.
+- [x] Eski pencerenin dosyaları, Vite girişi ve capability kaydı kaldırılır.
+- [x] Ölçüm: bundle boyutu, soğuk açılış, ayarlar açıkken bellek → `docs/perf/`.
+- [x] ADR-073 ve doküman güncellemeleri.
 
 ## Teknik notlar ve tuzaklar
 
@@ -58,11 +58,11 @@ Ayarların ayrı bir pencere olarak açılmasına son vermek. Ayarlar ana pencer
 
 ## Kabul kriterleri
 
-- [ ] Hiçbir yol ayrı bir ayarlar penceresi açmaz; `settings` etiketi kodda yoktur.
-- [ ] Panel, tray ve widget bağlantıları doğru sekmeye ve çapaya gider (pencere kapalıyken ve açıkken).
-- [ ] Geri önceki sayfaya döner; geri/ileri (Alt+←/→) sekmeler arasında çalışır.
-- [ ] Statusline düzenleyicisi 900 px pencerede iki sütunla sığar; taslak rota değişiminde kaybolmaz.
-- [ ] Ana pencere JS ≤ 180 KB; ilk boyamanın bundle'ı ayarlar yüzünden büyümez.
+- [x] Hiçbir yol ayrı bir ayarlar penceresi açmaz; `settings` etiketi kodda yoktur.
+- [x] Panel, tray ve widget bağlantıları doğru sekmeye ve çapaya gider (pencere kapalıyken ve açıkken). (Komut yolu canlı denendi; tray ve widget menüleri elle denenmedi.)
+- [x] Geri önceki sayfaya döner; geri/ileri (Alt+←/→) sekmeler arasında çalışır.
+- [x] Statusline düzenleyicisi 900 px pencerede iki sütunla sığar; taslak rota değişiminde kaybolmaz.
+- [x] Ana pencere JS ≤ 180 KB; ilk boyamanın bundle'ı ayarlar yüzünden büyümez.
 
 ## Doğrulama
 
@@ -79,4 +79,48 @@ pnpm dev   # tray → Ayarlar; panel → "API'ye izin ver"; Ctrl+, ; Geri
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+**Tarih:** 2026-11-21 · **Karar:** ADR-073 · **Ölçüm:** `docs/perf/2026-11-21-settings-in-main.md`
+
+### Yapılanlar
+- **Yönlendirme:** `router.ts` `settings` rotasını tanır (`#settings/<bölüm>`, `#settings?section=<ad>`). Bölüm adları `pages/settings/tabs.ts`'te; kabuk bunları ayar sayfalarını yüklemeden listeler.
+- **Kabuk (`Main.svelte`):** Ayarlar sayfasındayken sol sütun "Geri" + "Ayarlar" etiketi + altı bölüm. Geri, gelinen sayfaya (parametre ve filtreleriyle) döner. `Ctrl+,` ayarları açar. Alttaki Ayarlar öğesi artık bir bağlantıdır.
+- **`routes/Settings.svelte`:** bölüm içeriği, hata bandı, bölüm isteğini sekme + çapaya çevirme. Eski `Settings.svelte`, `settings.html` ve `pages/settings/main.ts` silindi.
+- **i18n:** `extendI18n` sonradan mesaj ekler; `settings.ftl` ayarlar rotasıyla birlikte yüklenir.
+- **Rust:** `main_window::Target` (`Route` | `Settings`), `show_target`; `settings::show` ana pencereyi açar. `SettingsSectionRequested` artık `Option<SettingsSection>` taşır. `settings` capability kaydı ve Vite girişi kaldırıldı.
+- **Paket:** Vite eklentisi `.ftl?raw` içe aktarmalarını yorumsuz verir (`lib/i18n/strip.ts`, testli).
+- **Dokümanlar:** ADR-073, architecture §2, design-language §5, performance-budget.
+
+### Sapmalar
+- **Bundle bütçesi aşıldı ve plandaki çare işe yaramazdı.** Ayarlarla ana pencere 181,0 KB oldu. Planın önerdiği "mesajları dile göre ayrı yükle" çözümü bütçeye yansımaz, çünkü denetim betiği tüm tembel parçaları sayar. Onun yerine `.ftl` yorumları paketten çıkarıldı: 177,8 KB. Bütçe değişmedi.
+- **Plan dışı iki düzeltme:**
+  - Yüklenen sayfa kendi parametresini görür. Önceden, yeni sayfanın modülü yüklenirken eski sayfa yeni adresin parametresini okuyordu (ör. Oturumlar `#settings/statusline`'ı oturum kimliği sanardı).
+  - Bölüm isteğinde hedef, veri geldikçe yerinde tutulur (2 sn ya da kullanıcı etkileşimine kadar). Eski pencerede de var olan sorun: sayfa veri gelmeden kaydırılıyor, "API'ye izin ver" kartı ekranın altında kalıyordu.
+- **Statusline bölümünde sayfa başlığı görsel olarak gizli** (düzenleyicinin kendi başlık satırı var). Kullanıcıya sorulmadı; öneridir.
+- **Bölüm satırlarında simge yok**, adlar sayfa adlarıyla hizalı. Kullanıcıya sorulmadı; öneridir.
+
+### Doğrulama
+- `cargo fmt`, `clippy -D warnings` temiz; `cargo test --workspace` geçti. `pnpm -C app check`, `lint`, `test` (250 test) temiz. Bundle denetimi geçti.
+- **Canlı (debug, sahte limitler, CDP; kurulu uygulama kullanıcı onayıyla kapatılıp yeniden başlatıldı):**
+  - Pencere yokken panelden `open_settings(api)` → ana pencere `#settings/sources`'ta açıldı, odak API kartında.
+  - Pencere açıkken `updates`, `widget`, `diagnostics`, `plan` istekleri doğru bölüme ve çapaya gitti.
+  - `tokenradar://main/sessions` ayarlardan Oturumlar'a geçirdi; Geri önceki sayfaya döndü; geçmişte geri bölümler arasında çalıştı.
+  - Statusline taslağı, otomatik kayıt beklenmeden sayfadan çıkılınca kaydedildi.
+  - 900×595'te altı bölümde yatay taşma yok; düzenleyici iki sütun (318 + 318 px).
+  - Yalnızca `main.html` ve `panel.html` WebView'ları vardı.
+
+### Açık konular
+- **Elle denenmedi:** tray menüsündeki Ayarlar, Hakkında ve güncelleme öğeleri ile widget menüsü. Aynı `settings::show` yolunu kullanırlar; tıklama sürülemedi.
+- **Türkçe arayüz canlıda görülmedi** (portable kopya İngilizce açıldı); Türkçe gezinme yalnızca tarayıcıda görüldü.
+- **Ölçülmeyenler:** süreçteki ilk WebView olarak ayarların açılışı; gerçek veriyle ayarlar açıkken bellek.
+- **Bundle payı 2,2 KB.** Ana pencereye yeni sayfa ekleyen ilk adım (19 ya da 20) bütçeyi aşar. Seçenekler: bütçeyi yükseltmek ya da ayarları ayrı saymak; ikisi de kullanıcı kararıdır.
+- `tokenradar open settings` ve `tokenradar://main/settings` yok (kapsam dışı).
+- Yeni sürüm gerekli: kurulu v0.2.0 hâlâ ayrı pencereyi açar.
+
+### Sonraki adıma (18d) notlar
+- Bu adımda görülen, dokunulmayan düzen sorunları:
+  - Statusline düzenleyicisinde sağ üstteki içe/dışa aktar düğmelerinin ipuçları pencerenin sağ kenarından taşıyor (ana alanın `scrollWidth`'i 37 px fazla).
+  - 900 px'te öğe listesinde "not on this account" rozeti kelime ortasında kesiliyor, üç nokta yok.
+  - Gizlilik bölümünde 1 px yatay taşma.
+- Denetim için hazır araçlar `target/` altında kaldı (git dışı): CDP sürücüsü ve taşma taraması. 18d bunları `scripts/` altına kalıcı bir betik olarak alabilir.
+- Sahte modda analiz sayfaları boştur; gerçekçi denetim için Adım 14b'nin sentetik veritabanı ya da gerçek verinin portable kopyası gerekir.
+- Kabuk artık sayfaya `shown` konumunu verir; sayfalar `where`'i doğrudan okumamalı.
