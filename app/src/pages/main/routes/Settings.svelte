@@ -24,6 +24,42 @@ let { param, query }: { param: string | null; query: string } = $props();
 
 const tab = $derived(tabOf(param));
 let error = $state<string | null>(null);
+let root: HTMLElement;
+/** Ends the current `reveal`. */
+let release: (() => void) | null = null;
+
+/** How long a revealed element is kept in place while its section's data arrives. */
+const HOLD_MS = 2000;
+
+/**
+ * Scrolls to the element with id `anchor` and focuses it. A section fills in as its data
+ * arrives, which moves the element (or creates it), so it is brought back on every change of
+ * the page's size until the user scrolls, clicks or types, or `HOLD_MS` pass.
+ */
+function reveal(anchor: string) {
+  release?.();
+  let focused = false;
+  const apply = () => {
+    const target = document.getElementById(anchor);
+    if (!target) return;
+    target.scrollIntoView({ block: "start" });
+    if (!focused) target.focus({ preventScroll: true });
+    focused = true;
+  };
+  const observer = new ResizeObserver(apply);
+  const events = ["wheel", "pointerdown", "keydown"] as const;
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    for (const type of events) removeEventListener(type, stop);
+    release = null;
+  };
+  const timer = setTimeout(stop, HOLD_MS);
+  for (const type of events) addEventListener(type, stop, { passive: true });
+  release = stop;
+  apply();
+  observer.observe(root);
+}
 
 function onerror(key: string | null) {
   error = key;
@@ -43,9 +79,7 @@ async function show(next: Tab, anchor: string | null = null, replace = false) {
   }
   if (!anchor) return;
   await tick();
-  const target = document.getElementById(anchor);
-  target?.scrollIntoView({ block: "start" });
-  target?.focus({ preventScroll: true });
+  reveal(anchor);
 }
 
 $effect(() => {
@@ -61,11 +95,17 @@ $effect(() => {
   error = null;
 });
 
-onMount(() => startSettings());
+onMount(() => {
+  const stop = startSettings();
+  return () => {
+    stop();
+    release?.();
+  };
+});
 </script>
 
 <!-- The statusline editor scrolls its own columns and keeps the preview in view. -->
-<div class="settings" class:fill={tab === "statusline"}>
+<div class="settings" class:fill={tab === "statusline"} bind:this={root}>
   {#if error}<p class="error" role="alert">{t(error)}</p>{/if}
   {#if tab === "general"}
     <GeneralTab {onerror} />
