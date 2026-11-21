@@ -82,7 +82,7 @@ Adımın başında (2026-11-22) ölçülen değerler (gzip JS): toplam 179,2 KB;
 
 ## Kabul kriterleri
 
-- [ ] Paket denetimi iki sınırı da uygular ve geçer; ADR kabul edilmiştir. (Denetim uygulanıyor ve geçiyor; ADR-075 "Önerildi", uygulama tercihleri kullanıcı onayı bekliyor.)
+- [x] Paket denetimi iki sınırı da uygular ve geçer; ADR kabul edilmiştir.
 - [x] Pencere kimliği taşıyan her öğe ilgili çekmeceyi açar; klavyeyle de ulaşılır.
 - [x] Tıklanabilir görünen hiçbir öğe çıkmaz değildir.
 - [x] Pencere TTL'den sonra son sayfada açılır; deep link bunu ezer.
@@ -158,7 +158,7 @@ cargo test --workspace
 - **Segmented:** hiçbir seçenek seçili değilken (since aralığı) ilk düğme `tabindex=0` alır. Planda yoktu; aksi halde grup klavyeyle ulaşılamazdı.
 - **Son sayfanın çıkışta yazılması:** planda yalnızca saklama vardı. Gizlenirken yazmak, pencere açıkken tepsiden çıkışta sayfayı kaybediyordu; çıkışta da yazılıyor. Bu yol canlı olarak denenmedi (tepsi menüsü otomasyonla tıklanmadı); kod yolu `RunEvent::Exit` içinde, çekirdek kapanmadan önce.
 - Kurulu uygulama canlı deneme ve ölçüm için kullanıcı onayıyla kapatıldı ve sonra yeniden başlatıldı. Okumalar spool'dan alınır.
-- ADR-075'teki uygulama tercihleri (kaynak `history.state`'te, bantların yalnızca en kısa pencerede bağlanması, konum belleği sınırı, `kv` sınırları, çıkışta yazma) kullanıcı onayı bekliyor; ADR "Önerildi".
+- ADR-075'teki uygulama tercihleri (kaynak `history.state`'te, bantların yalnızca en kısa pencerede bağlanması, konum belleği sınırı, `kv` sınırları, çıkışta yazma) adım sonunda kullanıcı tarafından onaylandı; ADR "Kabul edildi".
 
 **Açık konular**
 

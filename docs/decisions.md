@@ -1833,7 +1833,7 @@
 
 ### ADR-075 — İki katmanlı paket bütçesi; sayfalar arası bağlantılar ve hatırlanan durum
 
-**Durum:** Önerildi (2026-11-22, Adım 18e). "(kullanıcı kararı)" işaretli maddeler kullanıcıyla kararlaştırıldı; diğerleri uygulama tercihidir ve kullanıcı onayı bekler. ADR-073'ün "ana pencere JS ≤ 180 KB" sınırının yerini alır.
+**Durum:** Kabul edildi (2026-11-22, Adım 18e). "(kullanıcı kararı)" işaretli maddeler adım sırasında kullanıcıyla kararlaştırıldı; diğerlerini kullanıcı adım sonunda onayladı. ADR-073'ün "ana pencere JS ≤ 180 KB" sınırının yerini alır.
 
 - **Bağlam:**
   - Ana pencere JS bütçesinde (≤ 180 KB, tüm tembel sayfalar dahil) 0,8 KB kalmıştı; 18e–18j dizisi her sayfaya bir şey ekleyecek. Tek sayı, kullanıcının gerçekten beklediği yükü (giriş + açılan sayfa) ölçmüyordu.
