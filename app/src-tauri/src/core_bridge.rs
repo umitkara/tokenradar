@@ -26,6 +26,10 @@ use crate::tray::system::SystemClock;
 use crate::tray::{self, TrayMsg};
 use crate::{ipc, notify, onboarding};
 
+/// Debug builds only: set to run the core without the statusline pipe
+/// (`scripts/audit-layout.mjs`).
+const NO_PIPE_ENV: &str = "TOKENRADAR_NO_PIPE";
+
 /// The running core, once it has started.
 #[derive(Default)]
 struct CoreState(Arc<Mutex<Option<CoreHandle>>>);
@@ -136,6 +140,12 @@ fn open() -> Result<CoreHandle, Box<dyn std::error::Error>> {
     });
     // The statusline bridge (Step 07): serve the CLI and import what it spooled meanwhile.
     match tokenradar_core::ipc::pipe_name() {
+        // A portable copy on a copy of the data must not answer the user's CLI: the pipe's
+        // name comes from the user, not from the data directory. Without a server the CLI
+        // spools its readings and the installed app imports them later.
+        Ok(_) if cfg!(debug_assertions) && std::env::var_os(NO_PIPE_ENV).is_some() => {
+            tracing::info!("{NO_PIPE_ENV} is set: no IPC pipe");
+        }
         Ok(pipe_name) => {
             config.ipc = Some(IpcConfig {
                 pipe_name,
