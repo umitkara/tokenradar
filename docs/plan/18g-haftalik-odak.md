@@ -2,7 +2,7 @@
 
 | Sürüm | Bağımlılık | Tahmini süre | Durum |
 |---|---|---|---|
-| v0.3 (19'dan önce) | 18f | 2 oturum (18g-a çekirdek, 18g-b arayüz) | ⬜ |
+| v0.3 (19'dan önce) | 18f | 2 oturum (18g-a çekirdek, 18g-b arayüz) | 🟨 18g-a ✅ |
 
 ## Amaç
 
@@ -10,27 +10,42 @@ Yalnızca haftalık limiti olan hesaplar için sayfaları anlamlı kılmak. Bu h
 
 ## Kullanıcıyla kararlaştırılanlar (2026-11-22)
 
+Adım planlanırken:
+
 - **Tempo karşılaştırması Genel Bakış grafiğinde yaşar.** Grafik bir aralık seçici kazanır: Bu hafta / 7 gün / 30 gün. "Bu hafta" görünümü sıfırlanmaya hizalıdır ve önceki haftaları soluk çizer.
-- **Haftalık özetler saklanır (şema v6).** Gönderilen her özet yeni bir tabloya yazılır ve gönderildiği hâliyle gösterilir. Arşivden anlık hesaplama seçilmedi.
+- **Haftalık özetler saklanır (şema v6).** Arşivden anlık hesaplama seçilmedi.
 - **Limit riski kartı, 5 saatlik penceresi olmayan hesaplarda "haftalık eşik günleri"ni gösterir:** kapanmış haftalarda %75, %90 ve %100'ün haftanın kaçıncı gününde geçildiği (ölçüm, tahmin değil). 5 saatlik penceresi olan hesaplarda bugünkü kart kalır.
+
+18g-a oturumunun başında (önerilen kararlar soruldu):
+
+- **Özet saklama bildirimden bağımsızdır.** Kapanan her haftanın özeti, bildirim kapalı olsa da saklanır. Seçilmeyen: yalnızca gönderilen özeti saklamak.
+- **Eski haftalar arşivden hesaplanır ve "sonradan hesaplandı" diye işaretlenir.** Seçilmeyen: eski haftalarda özet olmaması.
+- **Tahmini haftalar tempoya girmez.** Okuması olmayan haftalar çizilmez; kaç haftanın dışarıda kaldığı notta yazılır. Seçilmeyen: birikimli maliyetten kesikli `≈` eğri.
+- **Boşlukta son okuma kullanılır, en çok 6 saat.** Ötesinde çizgi kesilir. Seçilmeyen: sınırsız tutmak ya da her boşlukta kesmek.
+- **Eşik günleri kartında hafta kapısı yoktur.** Kart ilk kapanmış haftadan itibaren her haftayı bir satır olarak gösterir (7 günlük eksende eşik işaretleri). Özet cümlesi ("%90'ı çoğunlukla 5. günde geçiyorsunuz") ancak 4 haftadan sonra eklenir. Eşik hiç geçilmemişse satır "bu hafta %75'e ulaşılmadı (tepe %53)" der; boş satır çizilmez.
+- **Önerilerin geri kalanı yazıldığı gibi kabul edildi:**
+  1. Tempo, önceki hafta sayısına göre:
+     - 0 hafta: yalnızca bu haftanın eğrisi ve "karşılaştırma ilk hafta kapanınca başlar" notu.
+     - 1–4 hafta: her biri ayrı soluk çizgi; ipucunda haftanın tarihi.
+     - 5 ve üzeri: son 4 hafta ayrı çizgi, daha eskiler tek bir en düşük–en yüksek bandı.
+  2. Tempo cümlesi: grafiğin üstünde tek satır, "Geçen haftanın bu anında %41'deydiniz; şimdi %28." Karşılaştırma yalnızca ölçülmüş haftalarla yapılır.
+  3. Özetin yeri: pencere çekmecesinin başında o haftanın özeti; Pencereler sayfasının başında son haftanın özet kartı (kapatılabilir). Bildirim tıklaması o çekmeceyi açar (18e).
+  4. Saklama süresi: özetler silinmez (yılda ≈ 52 satır). Günlük özet saklanmaz.
+  5. Hafta hizalı aralıklar: Pencereler ve Örüntüler'de "4 hafta" ve "12 hafta" kapanmış limit haftalarına hizalanır; "Bu hafta" eklenir. Kayan gün aralığı kalkar.
+  6. Haftalık döngüler tablosunda fark sütunu: bir önceki haftaya göre tepe (puan) ve maliyet (%); özet bildirimindeki hesabın aynısı.
 
 ## Önerilen kararlar (kullanıcı onayı bekliyor)
 
-Bu adımın özellikleri geçmiş haftalara dayanır. Limit okumaları yalnızca uygulama çalışırken kaydedilir ve sonradan üretilemez; yeni bir kurulumda ya da kısa geçmişte az hafta olur. Aşağıdaki kararların çoğu "az veriyle ne gösterilir" sorusunu yanıtlar.
+18g-a uygulanırken benim seçtiklerim; ayrıntılar ADR-077'de "(onay bekliyor)" işaretli:
 
-1. **Tempo, önceki hafta sayısına göre:**
-   - 0 hafta: yalnızca bu haftanın eğrisi ve "karşılaştırma ilk hafta kapanınca başlar" notu.
-   - 1–4 hafta: her biri ayrı soluk çizgi; ipucunda haftanın tarihi.
-   - 5 ve üzeri: son 4 hafta ayrı çizgi, daha eskiler tek bir en düşük–en yüksek bandı.
-2. **Tahmini haftalar tempoya girmez.** Okuması olmayan (transcript'ten tahmin edilmiş) haftalar çizilmez; kaç haftanın dışarıda kaldığı notta yazılır. Alternatif: birikimli maliyetten kesikli `≈` eğri. Sorulacak.
-3. **Tempo cümlesi:** grafiğin üstünde tek satır, "Geçen haftanın bu anında %41'deydiniz; şimdi %28." Karşılaştırma yalnızca ölçülmüş haftalarla yapılır.
-4. **Eşik günleri kartında en az hafta kapısı yoktur.** Kullanıcının seçtiği seçenek "en az 4 kapanmış hafta olana dek veri birikiyor" diyordu; öneri şudur: kart ilk kapanmış haftadan itibaren her haftayı bir satır olarak gösterir (7 günlük eksende eşik işaretleri), özet cümlesi ("%90'ı çoğunlukla 5. günde geçiyorsunuz") ancak 4 haftadan sonra eklenir. Gerekçe: kapı, kartı haftalarca boş bırakır; satırlar gözlemdir, kural değildir.
-5. **Eşik hiç geçilmemişse** satır "bu hafta %75'e ulaşılmadı (tepe %53)" der; boş satır çizilmez.
-6. **Özet geçmişi:** saklama bu adımla başlar. Daha eski kapanmış haftalar için özet arşivden hesaplanır ve "sonradan hesaplandı" diye işaretlenir. Alternatif: eski haftalarda özet yok.
-7. **Özetin yeri:** pencere çekmecesinin başında o haftanın özeti; Pencereler sayfasının başında son haftanın özet kartı (kapatılabilir). Bildirim tıklaması o çekmeceyi açar (18e).
-8. **Saklama süresi:** özetler silinmez (yılda ≈ 52 satır). Günlük özet saklanmaz.
-9. **Hafta hizalı aralıklar:** Pencereler ve Örüntüler'de "4 hafta" ve "12 hafta" kapanmış limit haftalarına hizalanır; "Bu hafta" eklenir. Kayan gün aralığı kalkar.
-10. **Haftalık döngüler tablosunda fark sütunu:** bir önceki haftaya göre tepe (puan) ve maliyet (%); özet bildirimindeki hesabın aynısı.
+- Boşluğun sonundaki okuma aynı değerdeyse değer 6 saatten uzun boşlukta da tutulur (okumalar tekdüze artar).
+- Tempo ekseni tüm haftaların basamak anlarının birleşimidir (dakikaya yuvarlanmış, "şimdi" dahil); seriler inceltilmez. En çok 12 önceki haftaya bakılır.
+- "N hafta" bu haftayı da içerir (bu hafta ve önceki N−1).
+- Açık haftanın fark sütunu boştur.
+- Özet sıfırlanmadan 1 saat sonra saklanır, atıf için en çok 2 saat beklenir. Haftanın kapanışından 2 gün sonra ilk kez bakılan hafta saklanmaz, sonradan hesaplanır.
+- Tipik gün alt medyandır; en az 4 ölçülmüş hafta ve eşiğe en az 2 haftada ulaşılmış olması gerekir. Önceki okuma 6 saatten eskiyse eşik anı "boşlukta" işaretlenir.
+- `hit_at` inceltilmemiş okumalardan bulunur.
+- Tauri komutları 18g-a'da eklendi.
 
 ## Önce oku
 
@@ -69,16 +84,16 @@ Bu adımın özellikleri geçmiş haftalara dayanır. Limit okumaları yalnızca
 
 ## Görevler
 
-- [ ] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
-- [ ] 18g-a: göç `0006_digests.sql`, yazma ve sorgular, testler.
-- [ ] 18g-a: `week_pace`, `threshold_days`, `list_weeks` farkları, hafta hizalı aralık; testler ve benchmark.
-- [ ] 18g-a: sentetik senaryolar.
+- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz (ADR-077, önerildi).
+- [x] 18g-a: göç `0006_digests.sql`, yazma ve sorgular, testler.
+- [x] 18g-a: `week_pace`, `threshold_days`, `list_weeks` farkları, hafta hizalı aralık; testler ve benchmark.
+- [x] 18g-a: sentetik senaryolar.
 - [ ] 18g-b: grafik aralık seçici ve tempo görünümü (uPlot: çoklu seri, bant).
 - [ ] 18g-b: Pencereler (fark, özet kartı, çekmece özeti).
 - [ ] 18g-b: Örüntüler (eşik günleri, tek haftalı karışım).
 - [ ] 18g-b: `SpanFilter` hafta hizalı seçenekler; URL biçimi geriye uyumlu.
-- [ ] Ölçüm: sorgular p95 ≤ 50 ms, Genel Bakış veriyle ≤ 100 ms (`docs/perf/`).
-- [ ] Belgeler: `architecture.md` §6, `design-language.md` (tempo grafiği, eşik günleri), README ekran görüntüsü (sentetik).
+- [ ] Ölçüm: sorgular p95 ≤ 50 ms (18g-a ✅, `docs/perf/2026-11-22-weekly-focus.md`), Genel Bakış veriyle ≤ 100 ms (18g-b, tempo grafiğiyle).
+- [ ] Belgeler: `architecture.md` §5–§6 (18g-a ✅), `design-language.md` (tempo grafiği, eşik günleri), README ekran görüntüsü (sentetik).
 
 ## Teknik notlar ve tuzaklar
 
@@ -110,4 +125,65 @@ pnpm -C app build; node scripts/check-bundle-size.mjs
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+### 18g-a (2026-11-22, çekirdek)
+
+**Yapılanlar**
+
+- **Şema v6.** `0006_digests.sql` göçü ve `store/digests.rs`. `Writer::insert_digest` yalnızca ilk satırı yazar. `Store::digest`, `digests_ending_between` ve `unscoped_snapshots_between` eklendi.
+- **`queries/weekly.rs`:**
+  - `week_pace` (`WeekPace`, `PaceWeek`, `PaceBand`).
+  - `threshold_days` (`ThresholdDays`, `ThresholdWeek`, `Crossing`, `TypicalDay`).
+  - `week_span` (IPC adı `week_range`).
+  - Paylaşılan `first_full`: `list_weeks`'in `hit_at`'i de bunu kullanıyor.
+- **`queries/cycles.rs`:** `CycleRow.delta: Option<WeekDelta>` ve `WeekDelta::between`. Özet bildirimi de aynı hesabı kullanıyor.
+- **`queries/digest.rs`:**
+  - `WeeklySummary`: saklanan alanlar, `recomputed`, `previous`, `delta()`.
+  - Sorgular: `store_weekly_summary`, `stored_weekly_summary`, `list_digests`, `get_digest`, `latest_digest`.
+  - `weekly_digest` artık ortak `digest_of`'u kullanıyor.
+- **Bildirimci:**
+  - `weekly_notice`, `weekly_preview` ve `weekly_text` `WeeklySummary` alıyor.
+  - Bildirimin hedefi pencere (`NoticeTarget::Window`).
+  - Saklama kararı saf `notifier::weekly_plan`'da duruyor; `runtime::weekly_digest` onu çağırıyor.
+  - `check_digests` iki özet de kapalıyken de uyanıyor: saklama bildirimden bağımsız.
+- **IPC:**
+  - Yeni komutlar: `week_pace(weeks)`, `threshold_days(range)`, `week_range(weeks)`, `list_digests(range)`, `get_digest(window_id)`, `latest_digest()`.
+  - `preview_weekly_digest` artık `latest_digest`'i kullanıyor.
+  - `bindings.ts` yeniden üretildi.
+- **Sentetik üretici:**
+  - `--measured-weeks N`, `--no-five-hour` ve `--stored-summaries N` (varsayılan 3) eklendi.
+  - Galeri verisi `delta` taşıyor; arayüz henüz göstermiyor.
+- **Testler (+15):**
+  - `queries/tests/weekly.rs`: tempo için 0, 2 ve 6 önceki hafta, bant, tahmini hafta ve sıfırlanma sonrası; eşik günleri ve tipik gün; fark sütunu; saklanmış ve sonradan hesaplanmış özet; sürüm uyuşmazlığı; `week_span`.
+  - `weekly.rs` iç birim testleri: tutma, köprü, `after_gap`.
+  - `digest_tests.rs`: `weekly_plan` için 3 test.
+- **Ölçüm:** `docs/perf/2026-11-22-weekly-focus.md`. Yeni sorgular p95 ≤ 32,6 ms; paket 93,6 / 185,6 KB.
+
+**Sapmalar**
+
+- Plan "`notifier/digest.rs` gönderdiği özeti yazar" diyordu. Kullanıcı kararıyla saklama bildirimden bağımsız; yazma `runtime`'da, karar `weekly_plan`'da.
+- Tauri komutları ve bağlamalar 18g-b yerine burada eklendi; 18g-b yalnızca arayüzü yazar.
+- `list_weeks/year` hızlandı (46,6 → 36,1 ms); fark sütunu tek bir ek pencere okuyor.
+
+**Açık konular**
+
+- ADR-077 "Önerildi" durumunda. "(onay bekliyor)" maddeleri kullanıcı onaylamalı.
+- Kabul kriteri "tempo cümlesindeki değerler çekmecedeki okumalarla eşleşir (3 elle doğrulanmış örnek)" 18g-b'de arayüzle yapılacak. 18g-a'da gerçek veri kopyasında yalnızca şekil denetlendi (çizgi ve tahmini hafta sayıları, farkların `approx` bayrağı); değerler buraya yazılmadı.
+- Kurulu uygulama bu oturumda kapatıldı (kullanıcı onayıyla). Kullanıcı yeniden başlatmalı. Kurulu 0.2.0'a v6 derlemesi verilmemeli; yükseltme sürümle gelir.
+
+**18g-b'ye notlar**
+
+- **Tempo:**
+  - `WeekPace.offsets` ortak x eksenidir (başlangıçtan ms). `values[i]` ve `band.low/high[i]` bu eksene göredir; `None` boşluktur ve çizgi orada kesilmelidir.
+  - Seriler basamaklıdır (uPlot `stepped`). `now_offset` dikey çizgidir; `current.at_now` ile `lines[0].at_now` tempo cümlesinin iki değeridir.
+  - `unmeasured > 0` ise "N tahmini hafta çizilmedi" notu gösterilir.
+- **Eşik günleri:**
+  - `five_hour == true` ise bugünkü limit riski kartı kalır.
+  - `Crossing.day` 0–6'dır; arayüz "N. gün" için +1 yazar. `after_gap` olan işaret kesin an gibi gösterilmemeli (örneğin "boşlukta").
+  - `typical` boşsa özet cümlesi yoktur.
+- **Fark sütunu:** `delta.approx` olduğunda `≈`. `peak_points` puan, `cost_percent` yüzdedir. Açık haftada `delta` yoktur.
+- **Özetler:**
+  - `WeeklySummary.recomputed` olan özet "sonradan hesaplandı" diye işaretlenir.
+  - Bildirim metniyle aynı alanlar kullanılır; metin `notifier::weekly_text` ile aynı kurallara uymalı.
+  - Çekmecede `get_digest(window_id)`, Pencereler başında `latest_digest()`.
+- **Aralıklar:** `week_range(n)` "N hafta"nın aralığını verir (bu hafta dahil). `SpanFilter`'ın URL biçimi geriye uyumlu kalmalı.
+- **Paket:** ilk yüklemede 6,4 KB pay kaldı (93,6 / 100 KB). Pencereler sayfasına eklenenler tembel yüklenmeli.

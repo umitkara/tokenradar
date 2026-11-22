@@ -135,7 +135,7 @@ Sürümler uygulama anında güncel stable olarak seçilir ve lock dosyalarıyla
 | `StatuslineIngest` | IPC'den ve spool dosyalarından gelen S1 verisini işler. `core-ipc` thread'i push'ları `core-limits`'e iletir; `core-limits` spool'u açılışta ve 5 dakikada bir içe aktarır (ADR-029). |
 | `Calibrator` (v0.2) | %/maliyet katsayısı k'yı tahmin eder, güven skorunu ve sapmayı (drift) izler. |
 | `Attributor` (v0.2) | Δ%'yi oturumlara dağıtır, "Diğer" kovasını yönetir. |
-| `Notifier` | Eşik, projeksiyon ve reset kurallarını uygular. Histerezis ve tekilleştirme yapar, sessiz saatlere uyar. Dönemsel özetleri (haftalık: son yenilenen limit haftası, reset+1 sa ya da seçilen gün ve saat; günlük: dün) zamanlar ve bir kez gönderir; kaçan özet 48 saat içinde geç gelir (ADR-071). |
+| `Notifier` | Eşik, projeksiyon ve reset kurallarını uygular. Histerezis ve tekilleştirme yapar, sessiz saatlere uyar. Dönemsel özetleri (haftalık: son yenilenen limit haftası, reset+1 sa ya da seçilen gün ve saat; günlük: dün) zamanlar ve bir kez gönderir; kaçan özet 48 saat içinde geç gelir (ADR-071). Haftalık özet, bildirim kapalı olsa da sıfırlanmadan 1 saat sonra saklanır (`weekly_plan`, ADR-077). |
 | `IpcServer` | CLI ve statusline protokolünü sunar (§11). |
 | `EventBus` | `tokio::sync::broadcast<CoreEvent>` (kapasite 256, runtime gerektirmez). Geride kalan alıcı `Resync` alır ve tam durumu `CoreHandle::status()` ile yeniden yükler. Tauri katmanı olayları yalnızca açık pencerelere iletir. |
 | `CoreRuntime` | Bileşenleri adlandırılmış `std::thread`'lerde başlatır (`core-watch`, `core-index-<hesap>`, `retention`, `store-writer`) ve `shutdown(timeout)` ile durdurur (ADR-027). |
@@ -143,9 +143,9 @@ Sürümler uygulama anında güncel stable olarak seçilir ve lock dosyalarıyla
 | `Pricing` | Uygulamaya gömülü, sürümlü fiyat tablosu: model → $/MTok, modele özgü cache okuma çarpanı, uzun istem kademesi, fast mode çarpanı, web search ücreti. Bilinmeyen model aile yedeğiyle fiyatlanır (ADR-025). Aylık plan ücretleri `pricing/plans.toml`'dadır (`subscriptionType` + `rateLimitTier`); config'teki `plan_fee_usd` önce gelir (ADR-065). |
 | `Queries` (v0.2) | Geçmiş sayfalarının görünüm modelleri (ADR-065): pencere, oturum ve proje listeleri (keyset sayfalama, imleç `"{anahtar}:{id}"`), detaylar, LTTB'li zaman serisi ve oturum işaretleri, haftanın günü × saat ısı haritası, Genel Bakış (hafta geçen haftanın aynı anıyla, plan değeri ay ilerlemesi ve geçen ayın tam oranıyla; ADR-067). Saklanan atıfı okur, eski sürüm satırı `stale` taşır. Gün ve saat sınırları `LocalZone` ile yerel saattedir. Her değer `Basis` (yöntem, güven, `≈`, silik, eski) taşır. |
 
-**UI'da hesaplama yapılmaz.** Tauri komutları önceden agregasyonu yapılmış görünüm modelleri döner (`get_panel_snapshot`, `get_panel_detail`, `get_overview(range)`, `list_sessions(filter, page)`, `list_projects`, `project_tree`, `get_project`, `list_weeks`, `window_strip`, `limit_risk`, `model_mix_trend` …). Frontend yalnızca çizer.
+**UI'da hesaplama yapılmaz.** Tauri komutları önceden agregasyonu yapılmış görünüm modelleri döner (`get_panel_snapshot`, `get_panel_detail`, `get_overview(range)`, `list_sessions(filter, page)`, `list_projects`, `project_tree`, `get_project`, `list_weeks`, `window_strip`, `limit_risk`, `model_mix_trend`, `week_pace`, `threshold_days`, `week_range`, `list_digests`, `get_digest`, `latest_digest` …). Frontend yalnızca çizer.
 
-## 6. Veri modeli (SQLite şeması v5)
+## 6. Veri modeli (SQLite şeması v6)
 
 Tüm zamanlar **UTC epoch milisaniye** (`INTEGER`) olarak saklanır. Para birimi **mikro-USD** (`INTEGER`) olarak tutulur.
 
@@ -270,11 +270,23 @@ CREATE TABLE session_attrs (                                -- v4 (0004_session_
   first_ts INTEGER NOT NULL, last_ts INTEGER NOT NULL,      -- değerin görüldüğü ilk ve son an
   PRIMARY KEY (session_id, kind, value)) WITHOUT ROWID;     -- saklama işi silmez
 CREATE INDEX ix_source_session ON source_files (session_id); -- "transcript silindi" rozeti
+
+CREATE TABLE digests (                                      -- v6 (0006_digests.sql, ADR-077)
+  id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts (id),
+  period TEXT NOT NULL,                                     -- 'weekly' (günlük saklanmaz)
+  window_id INTEGER NOT NULL REFERENCES limit_windows (id) ON DELETE CASCADE,
+  starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, generated_at INTEGER NOT NULL,
+  version INTEGER NOT NULL,                                 -- alan biçimi (SUMMARY_VERSION)
+  fields TEXT NOT NULL,                                     -- JSON alanlar; metin değil
+  UNIQUE (window_id, period));                              -- ilk yazılan kalır
+CREATE INDEX ix_digests_acct_end ON digests (account_id, period, ends_at);
 ```
 
 > **Şema v4 (Adım 16a, ADR-068):** `session_attrs`, oturum başına farklı `cwd` değerlerini, `/effort` düzeylerini ve hızlı modu, ilk ve son görüldükleri anla tutar. İndeksleyici bunları yalnızca kullanım kayıtlarından okur (`cwd`, `effort`, `usage.speed`). Göç, canlı dosyaların okuma konumunu sıfırlar (v2'deki gibi): ilk açılış bir tam indeksleme kadar sürer, yeniden okunan olaylar tekilleşmede düşer. Claude Code'un önceden sildiği transcript'lerin öznitelikleri geri gelmez; bu oturumlarda liste boştur.
 
 > **Şema v5 (Adım 16b, ADR-069):** `projects.display_path`, klasör yolunu Claude Code'un yazdığı haliyle tutar: harfler korunur, Windows'ta ayırıcı `\` olur, sürücü harfi büyük, sondaki ayırıcı atılır. `path_norm` eşleştirme anahtarı olarak kalır (küçük harf). Yol çözülemeyen projelerde değer `NULL` kalır ve arayüz `path_norm`'u gösterir. Bir güncelleme değeri boş gönderirse eski değer korunur (`COALESCE`). Göç, v4 gibi canlı dosyaların okuma konumunu sıfırlar. v2 veya v3'ten gelen bir veritabanında bu, göç 4'ün başlattığı tam indekslemeyle aynı geçiştir; ikinci kez okunmaz. Claude Code'un önceden sildiği transcript'lerin projeleri küçük harfli yolla kalır.
+
+> **Şema v6 (Adım 18g, ADR-077):** `digests`, kapanmış haftanın özetini o anki alanlarıyla saklar. Metin gösterim anında dile göre üretilir. Okuma konumları sıfırlanmaz. Bu derlemenin okuyamadığı `version`'daki satır sonradan hesaplanmış gibi davranır. Özetler silinmez.
 
 **Geçici dizinler ve klasör ağacı (Adım 16b):**
 - `[data] temp_dirs`, yol parçası desenlerinin listesidir. Varsayılan `%TEMP%` ve `\Temp\`, en fazla 32 desen, her biri en fazla 260 karakter.
@@ -294,7 +306,8 @@ CREATE INDEX ix_source_session ON source_files (session_id); -- "transcript sili
 **Pencereler ve örüntüler (Adım 17a, ADR-070):**
 - `list_weeks(range)`: aralığa dokunan haftalık pencereler, en yenisi önce. Her satırda:
   - Yedi gün: sıfırlanmadan başlayan 24 saatlik dilimler. Değer, dilimin `usage_5m` maliyetinin `k · α` ile çarpımıdır (`≈`, "Diğer" dahil değil). Tek bir SQL okuması tüm pencerelerin dilimlerini toplar. Güvenilir kalibrasyon yoksa yalnızca maliyet gelir.
-  - `hit_at`: `window_readings` içinde pencerenin %100 olan ilk okuması; `hit_day` onun dilimi.
+  - `hit_at`: pencerenin inceltilmemiş birleşik okumalarında %100'ün ilk görüldüğü an (`first_full`, Adım 18g); `hit_day` onun dilimi.
+  - `delta` (Adım 18g): önceki haftaya göre tepe farkı (puan, yuvarlanmış tepelerden) ve maliyet farkı (%). Özet bildirimindeki hesabın aynısıdır. Açık haftada yoktur; taraflardan biri tahminiyse `approx` olur. En eski satır için tek bir eski pencere daha okunur.
   - Saklanan atıflardan en çok etkileyen üç proje, aynı sıfırlamadaki kapsamlı pencerelerin tepeleri ve `seven_day_breakdown`.
 - `window_strip(range)`: 5 saatlik pencereler yerel gece yarılarında kesilir; her gün bir satır, en yenisi önce. Gün uzunluğu saat değişiminde 1380 ya da 1500 dakikadır. Hesapta hiç 5 saatlik pencere yoksa `any = false` döner ve sorgu orada biter.
 - `get_window` iki alan kazandı:
@@ -303,6 +316,15 @@ CREATE INDEX ix_source_session ON source_files (session_id); -- "transcript sili
 - `limit_risk(range)`: ölçülmüş 5 saatlik pencerelerin başlangıç saatine göre sayısı, takılanlar ve %90'a ulaşanlar. En az 10 pencere gerekir. Riskli aralık 3 saattir; en az 5 pencere ve 2 takılma içermeli, oranı genelin en az 1,5 katı olmalıdır.
 - `get_heatmap` ayrıca saat başına hafta içi ve hafta sonu ortalamalarını döner: toplam, aralıktaki o türden takvim günü sayısına bölünür.
 - `model_mix_trend(range, week_start)`: yerel haftalara göre aile başına maliyet, boş haftalar dahil. Yığın sırası Opus, Fable, Sonnet, Haiku, sonra diğerleri. Haftanın ilk günü ön yüzden gelir (`Intl.Locale#getWeekInfo`, yoksa tr → Pazartesi, en → Pazar).
+
+**Haftalık odak (Adım 18g, ADR-077):**
+- `week_pace(weeks)`: açık haftalık pencere ve en çok 12 önceki ölçülmüş pencere, her biri kendi başlangıcına hizalı.
+  - Yatay eksen tüm haftaların basamak anlarının birleşimidir (başlangıca göre ofset, dakikaya yuvarlanmış) ve "şimdi"yi içerir. Seriler basamaklıdır, inceltilmez.
+  - Okumasız boşlukta son değer en çok 6 saat (`HOLD_MS`) tutulur, ötesi `None`'dur. Boşluğun sonundaki okuma aynı değerdeyse değer boşluk boyunca tutulur.
+  - Son 4 hafta ayrı çizgidir (`lines`); daha eskiler tek bir en düşük–en yüksek bandıdır (`band`). Tahmini haftalar çizilmez, `unmeasured`'da sayılır. `at_now`, haftanın aynı anındaki değerdir.
+- `threshold_days(range)`: kapanmış ölçülmüş haftalarda %75, %90 ve %100'ün ilk geçildiği an ve gün dilimi (0–6). Önceki okuma 6 saatten eskiyse `after_gap` olur. `typical`, en az 4 hafta ve eşiğe en az 2 haftada ulaşılmışsa alt medyan gündür. 5 saatlik okuması olan hesapta `five_hour` olur ve arayüz limit riskini gösterir.
+- `week_range(weeks)` (`week_span`): bu hafta ve önceki N−1 haftalık pencereye hizalı aralık. Eksik pencere için hafta başına 7 gün geriye gidilir; haftalık pencere yoksa tam günlere düşer.
+- `list_digests(range)`, `get_digest(window_id)`, `latest_digest()`: kapanmış haftaların özetleri. Saklanmış özet olduğu gibi döner; saklanmamış olan arşivden hesaplanır ve `recomputed` taşır.
 
 **Dışa aktarma (Adım 17a, ADR-070):** `tokenradar_core::export` oturumları, pencereleri ve günlük toplamları bayta çevirir; `export_data` komutu kaydetme penceresini açıp dosyayı yazar.
 - CSV: UTF-8 BOM, CRLF, yerelleştirilmiş başlıklar (`locales/*/export.ftl`). TR `;` ve ondalık virgül, EN `,` ve nokta.

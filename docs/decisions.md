@@ -1902,3 +1902,70 @@
   - Her sayfaya "son limit okuması" eklemek: kullanıcı seçmedi.
   - Uzun başlık "API karşılığı maliyet" dar sütunlarda kırılıyordu; kısa form ve ipucu seçildi.
 
+
+### ADR-077 — Haftalık odak: tempo, eşik günleri, saklanan özetler, hafta hizalı aralıklar
+
+**Durum:** Önerildi (2026-11-22, Adım 18g-a). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı; "(onay bekliyor)" işaretliler uygulama sırasında benim seçimlerim.
+
+- **Bağlam:**
+  - Doğrulanmış Ultra hesabında 5 saatlik pencere yok (ADR-041). Bu hesabın sorusu "bu hafta, önceki haftalara göre neredeyim?" ve hiçbir yüzey yanıtlamıyordu.
+  - Limit okumaları yalnızca uygulama çalışırken kaydedilir. Haftada ≈ 50 ayrı değer olur, boşluklar ise 10 saati bulabilir. Kurulumdan önceki haftalar transcript'ten tahmin edilir ve okuması yoktur.
+  - Haftalık özet (ADR-070) yalnızca bildirim anında hesaplanıyor ve hiçbir yerde saklanmıyordu.
+- **Karar:**
+  - **Şema v6 (kullanıcı kararı: saklama bildirimden bağımsız):**
+    - `digests` tablosu her pencere ve dönem için bir satır tutar (`UNIQUE (window_id, period)`). İlk yazılan kalır.
+    - Alanlar JSON olarak saklanır, metin saklanmaz; metin gösterim anında dile göre üretilir. `version` sütunu şunu sağlar: bu derlemenin okuyamadığı bir satır sonradan hesaplanmış gibi davranır.
+    - Okuma konumları sıfırlanmaz.
+    - Günlük özet saklanmaz. Özetler silinmez (yılda ≈ 52 satır).
+  - **Saklama anı (onay bekliyor):**
+    - Özet sıfırlanmadan 1 saat sonra (`AFTER_RESET_MS`) saklanır; bildirim kapalı olsa da. Bildirim daha erken düşüyorsa o anda saklanır.
+    - Saklamadan önce atfın gelmesi en çok 2 saat beklenir (`ATTRIBUTION_WAIT_MS`).
+    - Haftalık gecikme sınırı (2 gün) geçtikten sonra ilk kez bakılan hafta saklanmaz, sonradan hesaplanır: o an söyleyeceği şey haftanın kapandığı anki hâli değildir.
+    - Karar saf bir fonksiyondadır (`notifier::weekly_plan`) ve birim testlidir.
+  - **Eski haftalar (kullanıcı kararı):** saklanmamış kapanmış haftanın özeti arşivden hesaplanır ve `recomputed` ile işaretlenir. Açık haftanın özeti yoktur.
+  - **Tempo (`week_pace`):**
+    - (Kullanıcı kararı) 0 önceki hafta: yalnızca bu hafta. 1–4 hafta: her biri ayrı çizgi. Daha fazlası: son 4 ayrı çizgi, eskiler tek bir en düşük–en yüksek bandı.
+    - (Kullanıcı kararı) Tahmini haftalar çizilmez; sayıları `unmeasured`'da durur.
+    - (Kullanıcı kararı) Boşlukta son okuma en çok 6 saat (`HOLD_MS`) tutulur; ötesi bilinmez (`None`) ve çizgi orada kesilir.
+    - (Onay bekliyor) Boşluğun sonundaki okuma aynı değerdeyse değer boşluk boyunca tutulur. Okumalar tekdüze artar, değer o arada değişemez.
+    - (Onay bekliyor) Yatay eksen, tüm haftaların basamak anlarının birleşimidir: başlangıca göre ofset, dakikaya yuvarlanmış, artı "şimdi". Seriler basamaklıdır ve inceltilmez; ayrı değer sayısı az olduğu için gerek yoktur.
+    - (Onay bekliyor) En çok 12 önceki haftaya bakılır.
+    - Hizalama her haftanın kendi başlangıcınadır. `at_now`, haftanın aynı anındaki değerdir (tempo cümlesi için).
+  - **Eşik günleri (`threshold_days`):**
+    - (Kullanıcı kararı) Satırlar ilk kapanmış ölçülmüş haftadan itibaren gelir; özet cümlesi 4 hafta sonra gelir.
+    - (Kullanıcı kararı) Geçilmemiş eşik için satır tepe değeri taşır ("tepe %53").
+    - %75, %90 ve %100'ün ilk geçildiği an ve gün dilimi hesaplanır (0–6, başlangıçtan 24 saatlik dilimler; haftalık döngülerle aynı sayım).
+    - (Onay bekliyor) `after_gap`: önceki okuma 6 saatten eskiyse eşik boşlukta bir yerde geçilmiştir; arayüz bunu kesin an olarak göstermez.
+    - (Onay bekliyor) Tipik gün alt medyandır. En az 4 ölçülmüş hafta ve eşiğe en az 2 haftada ulaşılmış olması gerekir.
+    - `five_hour` bayrağı 5 saatlik okuması olan hesapta kartın bugünkü limit riskine bırakılacağını söyler.
+  - **Fark sütunu (kullanıcı kararı, öneri 10):**
+    - `list_weeks` satırları önceki haftaya göre tepe farkını (puan, yuvarlanmış tepelerin farkı) ve maliyet farkını (%) taşır.
+    - Özet bildirimiyle aynı hesaptır (`WeekDelta::between`).
+    - En eski satırın karşılaştırması için tek bir eski pencere daha okunur.
+    - (Onay bekliyor) Açık haftanın farkı yoktur; tepesi kesin değildir.
+    - Taraflardan biri tahminiyse `approx` olur.
+  - **Hafta hizalı aralık (`week_span`, kullanıcı kararı, öneri 9):**
+    - (Onay bekliyor) "N hafta" bu haftayı da içerir: bu hafta ve önceki N−1 kapanmış hafta.
+    - Pencere eksikse hafta başına 7 gün geriye gidilir. Sıfırlanmadan sonra ilk okuma gelmeden bu hafta sıfırlanma anında başlar.
+    - Haftalık pencere yoksa tam günlere düşer.
+  - **`hit_at` daha kesin (onay bekliyor):** ilk %100 anı inceltilmemiş birleşik okumalardan bulunur (tempo ile ortak `first_full`).
+  - **IPC (onay bekliyor):** Tauri komutları (`week_pace`, `threshold_days`, `week_range`, `list_digests`, `get_digest`, `latest_digest`) 18g-a'da eklendi. 18g-b yalnızca arayüzü yazar.
+- **Sonuç (ölçüm, sentetik yıl, p95):**
+
+  | Sorgu | p95 |
+  |---|---|
+  | `week_pace/12w` | 6,3 ms |
+  | `threshold_days/year` | 32,6 ms |
+  | `list_digests/12w` | 15,4 ms |
+  | `get_digest` | 2,4 ms |
+  | `week_range/4w` | < 0,1 ms |
+  | `list_weeks/year` | 36,1 ms (17a kaydı 46,6 ms) |
+
+  Gerçek verinin kopyasında hepsi 2–17 ms (`docs/perf/2026-11-22-weekly-focus.md`).
+- **Bedel:**
+  - Şema v6 geri dönüşsüzdür (ADR-054). Kurulu 0.2.0 yükseltilmiş veritabanını açamaz.
+  - Saklanan özet o anın atfını dondurur; sonraki yeniden atıf onu değiştirmez. Bu, "gönderildiği hâliyle" kararının bilinçli sonucudur.
+  - Uygulama haftanın kapanışından sonra 2 gün açılmazsa o haftanın özeti hep sonradan hesaplanmış kalır.
+- **Alternatifler:**
+  - Yalnızca gönderilen özeti saklamak; eski haftalarda özet olmaması; tahmini haftaları kesikli `≈` eğriyle çizmek; sınırsız boşluk tutmak ya da her boşlukta kesmek; 4 haftalık kapı: kullanıcı seçmedi.
+  - Önceki haftaları sabit adımla inceltmek: basamak anlarını kaydırır; seçilmedi.
