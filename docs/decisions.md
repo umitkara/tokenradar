@@ -1905,7 +1905,7 @@
 
 ### ADR-077 — Haftalık odak: tempo, eşik günleri, saklanan özetler, hafta hizalı aralıklar
 
-**Durum:** Önerildi (2026-11-22, Adım 18g-a). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı; "(onay bekliyor)" işaretliler uygulama sırasında benim seçimlerim.
+**Durum:** Kabul edildi (2026-11-22, Adım 18g-a). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı. "(onay bekliyor)" işaretliler uygulama sırasında seçildi ve kullanıcı 18g-a'nın sonunda onayladı.
 
 - **Bağlam:**
   - Doğrulanmış Ultra hesabında 5 saatlik pencere yok (ADR-041). Bu hesabın sorusu "bu hafta, önceki haftalara göre neredeyim?" ve hiçbir yüzey yanıtlamıyordu.

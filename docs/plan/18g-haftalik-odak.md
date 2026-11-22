@@ -34,9 +34,9 @@ Adım planlanırken:
   5. Hafta hizalı aralıklar: Pencereler ve Örüntüler'de "4 hafta" ve "12 hafta" kapanmış limit haftalarına hizalanır; "Bu hafta" eklenir. Kayan gün aralığı kalkar.
   6. Haftalık döngüler tablosunda fark sütunu: bir önceki haftaya göre tepe (puan) ve maliyet (%); özet bildirimindeki hesabın aynısı.
 
-## Önerilen kararlar (kullanıcı onayı bekliyor)
+## Uygulamada seçilip onaylananlar
 
-18g-a uygulanırken benim seçtiklerim; ayrıntılar ADR-077'de "(onay bekliyor)" işaretli:
+18g-a uygulanırken seçildi, kullanıcı oturum sonunda onayladı (2026-11-22). Ayrıntılar ADR-077'de "(onay bekliyor)" işaretli maddelerde:
 
 - Boşluğun sonundaki okuma aynı değerdeyse değer 6 saatten uzun boşlukta da tutulur (okumalar tekdüze artar).
 - Tempo ekseni tüm haftaların basamak anlarının birleşimidir (dakikaya yuvarlanmış, "şimdi" dahil); seriler inceltilmez. En çok 12 önceki haftaya bakılır.
@@ -84,7 +84,7 @@ Adım planlanırken:
 
 ## Görevler
 
-- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz (ADR-077, önerildi).
+- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz (ADR-077, kabul edildi).
 - [x] 18g-a: göç `0006_digests.sql`, yazma ve sorgular, testler.
 - [x] 18g-a: `week_pace`, `threshold_days`, `list_weeks` farkları, hafta hizalı aralık; testler ve benchmark.
 - [x] 18g-a: sentetik senaryolar.
@@ -166,7 +166,7 @@ pnpm -C app build; node scripts/check-bundle-size.mjs
 
 **Açık konular**
 
-- ADR-077 "Önerildi" durumunda. "(onay bekliyor)" maddeleri kullanıcı onaylamalı.
+- ADR-077 kabul edildi (2026-11-22); "(onay bekliyor)" maddeleri kullanıcı onayladı.
 - Kabul kriteri "tempo cümlesindeki değerler çekmecedeki okumalarla eşleşir (3 elle doğrulanmış örnek)" 18g-b'de arayüzle yapılacak. 18g-a'da gerçek veri kopyasında yalnızca şekil denetlendi (çizgi ve tahmini hafta sayıları, farkların `approx` bayrağı); değerler buraya yazılmadı.
 - Kurulu uygulama bu oturumda kapatıldı (kullanıcı onayıyla). Kullanıcı yeniden başlatmalı. Kurulu 0.2.0'a v6 derlemesi verilmemeli; yükseltme sürümle gelir.
 
