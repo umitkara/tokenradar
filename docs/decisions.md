@@ -1872,7 +1872,7 @@
 
 ### ADR-076 — Dürüst sayılar: basamak kuralı, güven, tazelik ve bölüm düzeyinde hata
 
-**Durum:** Önerildi (2026-11-22, Adım 18f). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı; diğerleri uygulama sırasında yapılan seçimlerdir ve kullanıcının onayını bekler.
+**Durum:** Kabul edildi (2026-11-22, Adım 18f). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı; diğerlerini kullanıcı 18g oturumunun başında onayladı.
 
 - **Bağlam:**
   - v0.2 sayfaları `basis`'i (ADR-065) yalnızca kısmen okuyordu: Pencereler yalnızca `estimated` bayrağına bakıyor, düşük güven ve eski kalibrasyon görünmüyordu.

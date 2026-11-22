@@ -2,7 +2,7 @@
 
 | Sürüm | Bağımlılık | Tahmini süre | Durum |
 |---|---|---|---|
-| v0.3 (19'dan önce) | 18e | 1 oturum | ⬜ |
+| v0.3 (19'dan önce) | 18e | 1 oturum | ✅ |
 
 ## Amaç
 
@@ -106,7 +106,7 @@ node scripts/audit-layout.mjs main   # yeni satırlar taşma üretmemeli
 - **Yazım:** maliyet sütunlarının başlığı "API karşılığı" ve ipucu; Genel Bakış'ta `API $` kalktı. Genel Bakış'ın model satırları ve proje ayrıntısındaki model ipucu `modelLabel`'a geçti. Aile adlarının dört kopya yazımı `familyLabel`'da toplandı. Artık kullanılmayan `shareStyle` kaldırıldı.
 - **Galeri:** "Zayıf sayılar ve hatalar" bölümü: iki tazelik durumu, iki hata biçimi, düşük güvenli, eski kalibrasyonlu ve şüpheli "Diğer"li bir çekmece.
 - **Testler:** `estimate.test.ts` (TR/EN, 9,95 sınırı, negatifler), `basis.test.ts`.
-- **Belgeler:** ADR-076 (Önerildi), `design-language.md` (yeni bölüm ve sözlük), `docs/perf/2026-11-22-honest-numbers.md`.
+- **Belgeler:** ADR-076 (adım sonunda kabul edildi), `design-language.md` (yeni bölüm ve sözlük), `docs/perf/2026-11-22-honest-numbers.md`.
 
 **Sapmalar**
 
@@ -115,9 +115,10 @@ node scripts/audit-layout.mjs main   # yeni satırlar taşma üretmemeli
 
 **Açık konular**
 
-- `node scripts/audit-layout.mjs main` çalıştırılamadı: kurulu TokenRadar açıktı. _(Kullanıcı kapatınca çalıştırılıp sonucu buraya yazılacak.)_
+- `node scripts/audit-layout.mjs main` 18g oturumunun başında, kurulu uygulama kullanıcı onayıyla kapatılarak çalıştırıldı (12 bileşim). Yeni satırlar taşma üretmedi; `ellipsis` bulguları ipuçlu bilinçli kısaltmalar ve 18d'nin iki istisnası (statusline öğe listesi). `hscroll` statusline terminal önizlemesinin kendi kaydırması.
+  - Örüntüler'de yüzde ölçüsüne geçişte bir yükleme kayması var: yüzde verisi boş gelince ızgaranın yerini boş durum alıyor. `main`'deki `PatternsPage.svelte` ile aynı durum tekrar tarandı, kayma orada da var; 18f'ten gelmiyor. 18j'ye not.
 - Tepsi ipucu ve widget 10'un altındaki tahminleri de tam sayı yazıyor (`≈%3`); ana pencere `≈%3,1` yazıyor. Birleştirilecekse Rust tarafı (`tray/tooltip.rs`, `widget/model.rs`) ve ortak vektörler değişir.
-- ADR-076'daki uygulama seçimleri kullanıcı onayını bekliyor.
+- ADR-076'daki uygulama seçimleri 18g oturumunun başında kullanıcı tarafından onaylandı; ADR "Kabul edildi".
 
 **Sonraki adıma notlar**
 
