@@ -109,6 +109,12 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
     .items
     .first()
     .map(|w| w.id);
+    // A closed week well before the stored summaries: its summary is recomputed.
+    let old_week = queries::list_weeks(store, ctx, twelve)
+        .expect("weeks")
+        .items
+        .last()
+        .map(|w| w.window.id);
     let plan = PlanInput {
         subscription: Some("max"),
         tier: Some("default_claude_max_20x"),
@@ -349,6 +355,45 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
                     .0
                     .expect("a closed week");
                 black_box(queries::weekly_digest(store, ctx, week).expect("q"));
+            }),
+        ),
+        (
+            "week_pace/12w",
+            Box::new(move || {
+                black_box(queries::week_pace(store, ctx, 12).expect("q"));
+            }),
+        ),
+        (
+            "threshold_days/year",
+            Box::new(move || {
+                black_box(queries::threshold_days(store, ctx, year).expect("q"));
+            }),
+        ),
+        (
+            "week_range/4w",
+            Box::new(move || {
+                black_box(queries::week_span(store, ctx, 4).expect("q"));
+            }),
+        ),
+        (
+            "list_digests/12w",
+            Box::new(move || {
+                // The newest stored, the rest recomputed (`gen_synthetic --stored-summaries`).
+                black_box(queries::list_digests(store, ctx, twelve).expect("q"));
+            }),
+        ),
+        (
+            "get_digest/stored",
+            Box::new(move || {
+                black_box(queries::latest_digest(store, ctx).expect("q"));
+            }),
+        ),
+        (
+            "get_digest/recomputed",
+            Box::new(move || {
+                if let Some(id) = old_week {
+                    black_box(queries::get_digest(store, ctx, id).expect("q"));
+                }
             }),
         ),
         (

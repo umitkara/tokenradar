@@ -181,6 +181,21 @@ export const commands = {
 	limitRisk: (range: TimeRange) => typedError<LimitRisk, string>(__TAURI_INVOKE("limit_risk", { range })),
 	/**  Cost per model family and local week; weeks begin on `week_start` (Monday = 0). */
 	modelMixTrend: (range: TimeRange, weekStart: number) => typedError<MixTrend, string>(__TAURI_INVOKE("model_mix_trend", { range, weekStart })),
+	/**  This week's weekly readings against the `weeks` weekly windows before it (Step 18g). */
+	weekPace: (weeks: number) => typedError<WeekPace, string>(__TAURI_INVOKE("week_pace", { weeks })),
+	/**  When the closed weekly windows in `range` first reached 75, 90 and 100 % (Step 18g). */
+	thresholdDays: (range: TimeRange) => typedError<ThresholdDays, string>(__TAURI_INVOKE("threshold_days", { range })),
+	/**  The last `weeks` weekly windows up to now as a range ending now; 1 is this week (Step 18g). */
+	weekRange: (weeks: number) => typedError<TimeRange, string>(__TAURI_INVOKE("week_range", { weeks })),
+	/**
+	 *  Weekly summaries of the closed weekly windows in `range`, newest first: stored, or computed
+	 *  now and marked `recomputed` (Step 18g).
+	 */
+	listDigests: (range: TimeRange) => typedError<WeeklySummary[], string>(__TAURI_INVOKE("list_digests", { range })),
+	/**  The weekly summary of one closed weekly window; `None` for an open one (Step 18g). */
+	getDigest: (windowId: number) => typedError<WeeklySummary | null, string>(__TAURI_INVOKE("get_digest", { windowId })),
+	/**  The summary of the newest weekly window that has reset (Step 18g). */
+	latestDigest: () => typedError<WeeklySummary | null, string>(__TAURI_INVOKE("latest_digest")),
 	/**  Asks where to save, then writes the export there (Step 17a). `Ok(None)`: cancelled. */
 	exportData: (request: ExportRequest, format: ExportFormat, hidePaths: boolean) => typedError<string | null, string>(__TAURI_INVOKE("export_data", { request, format, hidePaths })),
 	/**  The overview page: this week against the last, top sessions and projects, plan value. */
@@ -507,6 +522,17 @@ export type CoreEvent =
 /**  A core event, forwarded to the windows that are visible. */
 export type CoreEventEmitted = CoreEvent;
 
+/**  The first reading at or above a threshold in a closed week. */
+export type Crossing = {
+	/**  75, 90 or 100. */
+	threshold: number,
+	at: Timestamp,
+	/**  24-hour slice of the week from its start, 0–6 (as the weekly cycles count days). */
+	day: number,
+	/**  No reading in the [`HOLD_MS`] before it: the threshold was crossed somewhere in the gap. */
+	after_gap: boolean,
+};
+
 /**  One working directory of a session tree. */
 export type CwdRow = {
 	/**  As Claude Code wrote it. */
@@ -545,6 +571,11 @@ export type CycleRow = {
 	projects: CycleProject[],
 	breakdown: SurfaceShare[],
 	scoped: ScopedPeak[],
+	/**
+	 *  Against the weekly window before it (Step 18g); `None` for the open week, whose peak
+	 *  is not final, and without an earlier window.
+	 */
+	delta: WeekDelta | null,
 };
 
 /**  `[data]`: what is kept and whether updates are looked for. */
@@ -631,6 +662,13 @@ export type FailedStage = "check" | "install";
 export type FamilyWeight = {
 	family: ModelFamily,
 	alpha: number | null,
+};
+
+/**  5-hour windows that reset inside the week. */
+export type FiveHourHits = {
+	windows: number,
+	/**  Measured windows that reached 100 %; estimated ones are never counted. */
+	hit: number,
 };
 
 export type FocusView = {
@@ -1184,6 +1222,16 @@ export type OverviewOther = {
 	breakdown: ([string, number | null])[],
 };
 
+/**  The lowest and highest value of the older weeks, one per offset. */
+export type PaceBand = {
+	low: (number | null)[],
+	high: (number | null)[],
+	/**  How many weeks it spans. */
+	weeks: number,
+	from: Timestamp,
+	to: Timestamp,
+};
+
 /**  One limit's use against the time gone (ADR-044). */
 export type PaceView = {
 	kind: LimitKind,
@@ -1195,6 +1243,18 @@ export type PaceView = {
 	ahead: number | null,
 	/**  At least [`pace::PACE_AHEAD`] points ahead, past the window's first seventh (ADR-045). */
 	warn: boolean,
+};
+
+/**  One week of the pace chart. */
+export type PaceWeek = {
+	window_id: number,
+	starts_at: Timestamp,
+	resets_at: Timestamp,
+	peak_percent: number | null,
+	/**  One per [`WeekPace::offsets`]; `None` where the value is not known (a gap). */
+	values: (number | null)[],
+	/**  The value at [`WeekPace::now_offset`] into this week; `None` when not known. */
+	at_now: number | null,
 };
 
 /**  How a span is drawn. The CLI maps it to ANSI codes; the settings preview to colors. */
@@ -1331,6 +1391,14 @@ export type Preset =
 "two_line" | "powerline" | 
 /**  The limits at the left, the model, folder and branch at the right (ADR-051). */
 "split";
+
+/**  The weekly window before a summary's, for the comparison line. */
+export type PreviousWeek = {
+	window_id: number,
+	peak_percent: number | null,
+	estimated: boolean,
+	cost: MicroUsd,
+};
 
 export type ProjectDetail = {
 	/**  All-time totals. */
@@ -2020,6 +2088,31 @@ export type Theme = "plain" |
 /**  The user's theme choice; `System` follows the operating system's app theme. */
 export type ThemePref = "system" | "light" | "dark";
 
+export type ThresholdDays = {
+	/**  The account has 5-hour windows; the page then shows the limit risk card instead. */
+	five_hour: boolean,
+	/**  Closed measured weekly windows in range, newest first. */
+	weeks: ThresholdWeek[],
+	/**  Closed weeks in range without readings (estimated), left out. */
+	unmeasured: number,
+	/**
+	 *  Empty until [`MIN_TYPICAL_WEEKS`] measured weeks; a threshold reached in fewer than two
+	 *  weeks has no typical day.
+	 */
+	typical: TypicalDay[],
+	/**  When the query ran (the core's clock). */
+	generated_at: Timestamp,
+};
+
+export type ThresholdWeek = {
+	window_id: number,
+	starts_at: Timestamp,
+	resets_at: Timestamp,
+	peak_percent: number | null,
+	/**  Only the thresholds that were reached, lowest first. */
+	crossings: Crossing[],
+};
+
 /**  `from <= t < to`, UTC. */
 export type TimeRange = {
 	from: Timestamp,
@@ -2093,6 +2186,15 @@ export type TrayPinState =
 /**  Not Windows 11: only the settings page and the instructions are offered. */
 "unsupported";
 
+/**  The day a threshold is usually crossed, over at least [`MIN_TYPICAL_WEEKS`] weeks. */
+export type TypicalDay = {
+	threshold: number,
+	/**  The median day (the lower one of an even count), 0–6. */
+	day: number,
+	/**  Weeks that reached the threshold, of [`ThresholdDays::weeks`]. */
+	reached: number,
+};
+
 /**  The resolved UI language: `system` already applied. */
 export type UiLocale = "en" | "tr";
 
@@ -2136,6 +2238,47 @@ export type WeekCycles = {
 	generated_at: Timestamp,
 };
 
+/**
+ *  A weekly window against the one before: the change of the peak in points and of the cost
+ *  in percent, computed as the weekly summary computes it (Step 17b).
+ */
+export type WeekDelta = {
+	/**  Rounded peak minus rounded peak; `None` unless both have a peak. */
+	peak_points: number | null,
+	/**  `None` when the earlier week cost nothing. */
+	cost_percent: number | null,
+	/**  Either week is estimated: show with `≈`. */
+	approx: boolean,
+};
+
+/**  "This week" against the weeks before, aligned to the window's start. */
+export type WeekPace = {
+	/**
+	 *  This week's start: the open window's, else the last reset (no reading yet this week);
+	 *  `None` without any weekly window.
+	 */
+	starts_at: Timestamp | null,
+	/**  `None` until this week has a reading. */
+	resets_at: Timestamp | null,
+	/**  How far into this week now is, in milliseconds. */
+	now_offset: number | null,
+	/**
+	 *  Milliseconds from each week's start, ascending: the shared x of every series. Each
+	 *  series is a step function: a value holds until the next offset.
+	 */
+	offsets: number[],
+	/**  This week; `None` without readings. */
+	current: PaceWeek | null,
+	/**  The newest previous measured weeks, newest first, at most [`PACE_LINES`]. */
+	lines: PaceWeek[],
+	/**  Older measured weeks; `None` with [`PACE_LINES`] or fewer. */
+	band: PaceBand | null,
+	/**  Previous weeks in the span without readings (estimated), left out. */
+	unmeasured: number,
+	/**  When the query ran (the core's clock). */
+	generated_at: Timestamp,
+};
+
 /**  The week the overview is about. */
 export type WeekSpan = {
 	starts_at: Timestamp,
@@ -2151,6 +2294,39 @@ export type WeeklyAt =
 "after_reset" | 
 /**  On `weekly_day` at `weekly_time`, local time. */
 "custom";
+
+/**
+ *  A weekly summary as it is shown and stored: the notification's content and the drawer's.
+ *  Stored as JSON; a field added later needs `#[serde(default)]` so older rows still read.
+ */
+export type WeeklySummary = {
+	window_id: number,
+	starts_at: Timestamp,
+	resets_at: Timestamp,
+	/**  When it was made. */
+	generated_at: Timestamp,
+	/**
+	 *  Computed from the archive when asked for, not stored when the week closed. Never
+	 *  stored itself.
+	 */
+	recomputed?: boolean,
+	/**  Measured peak, or the `≈` estimate of an estimated week. */
+	peak_percent: number | null,
+	estimated: boolean,
+	/**  `None` for an estimated week. */
+	hit_limit: boolean | null,
+	/**  First measured reading at 100 %. */
+	hit_at: Timestamp | null,
+	cost: MicroUsd,
+	scoped?: ScopedPeak[],
+	/**  `None` when the account had no 5-hour window that week (ADR-041). */
+	five_hour?: FiveHourHits | null,
+	/**  The project with the largest share; sessions without a project are skipped. */
+	top_project?: CycleProject | null,
+	previous?: PreviousWeek | null,
+	/**  The attribution behind the project line; `None` before the window was attributed. */
+	basis?: Basis | null,
+};
 
 /**  Where the widget lives. */
 export type WidgetMode = 

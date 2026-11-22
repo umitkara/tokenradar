@@ -21,7 +21,7 @@ use super::{DigestPrefs, Fired, Notice, NoticeTarget, Notifier, Rule, WeeklyAt, 
 use crate::clock::LocalClock;
 use crate::domain::{MicroUsd, Timestamp};
 use crate::queries::{
-    DailyDigest, LocalZone, WeekBounds, WeeklyDigest, at_local_minute, local_day_start,
+    DailyDigest, LocalZone, WeekBounds, WeeklySummary, at_local_minute, local_day_start,
     local_weekday, next_local_day_start,
 };
 
@@ -83,6 +83,41 @@ pub enum DigestState {
     /// Not yet: due later, or held back until a mute or quiet hours end.
     Wait(Timestamp),
     Due,
+}
+
+/// What to do about a week's summary now (Step 18g, ADR-077).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WeeklyPlan {
+    /// Make the summary and store it.
+    pub store: bool,
+    /// Show it as a notification (and record it as sent).
+    pub send: bool,
+    /// When to look again; `None`: nothing left for this week.
+    pub wake: Option<Timestamp>,
+}
+
+/// The weekly summary is stored [`AFTER_RESET_MS`] after the reset whether or not it is shown,
+/// or earlier when its notification is due earlier. A week first looked at past the weekly
+/// late limit (the app was closed) is not stored: what it would say is no longer what it said
+/// when the week closed. `state` is the notification's.
+pub fn weekly_plan(
+    state: DigestState,
+    stored: bool,
+    resets_at: Timestamp,
+    now: Timestamp,
+) -> WeeklyPlan {
+    let store_at = resets_at.saturating_add_millis(AFTER_RESET_MS);
+    let can_store = !stored && now.as_millis() < store_at.as_millis() + Period::Weekly.late_ms();
+    let send = state == DigestState::Due;
+    let store = can_store && (send || now >= store_at);
+    let mut wake = match state {
+        DigestState::Wait(t) => Some(t),
+        _ => None,
+    };
+    if can_store && !store {
+        wake = Some(wake.map_or(store_at, |t| t.min(store_at)));
+    }
+    WeeklyPlan { store, send, wake }
 }
 
 /// The weekly summary of `week`.
@@ -211,7 +246,7 @@ impl Notifier {
         }
     }
 
-    pub fn weekly_notice(&self, d: &WeeklyDigest) -> Notice {
+    pub fn weekly_notice(&self, d: &WeeklySummary) -> Notice {
         weekly_text(&self.l10n, self.clock.as_ref(), d)
     }
 
@@ -221,7 +256,7 @@ impl Notifier {
 }
 
 /// The weekly summary as the settings' "Show now" shows it (not recorded).
-pub fn weekly_preview(locale: Locale, clock: &dyn LocalClock, d: &WeeklyDigest) -> Notice {
+pub fn weekly_preview(locale: Locale, clock: &dyn LocalClock, d: &WeeklySummary) -> Notice {
     weekly_text(&Localizer::new(locale, &[Domain::Notify]), clock, d)
 }
 
@@ -249,11 +284,10 @@ fn signed(locale: Locale, n: f64, percent: bool) -> String {
     }
 }
 
-fn weekly_text(l10n: &Localizer, clock: &dyn LocalClock, d: &WeeklyDigest) -> Notice {
+fn weekly_text(l10n: &Localizer, clock: &dyn LocalClock, d: &WeeklySummary) -> Notice {
     let locale = l10n.locale();
-    let w = &d.window;
-    let approx = if w.estimated { "yes" } else { "no" };
-    let title = match w.peak_percent {
+    let approx = if d.estimated { "yes" } else { "no" };
+    let title = match d.peak_percent {
         Some(p) => l10n.fmt(
             "digest-weekly-title",
             &[("pct", Arg::from(p.round())), ("approx", Arg::Str(approx))],
@@ -277,7 +311,7 @@ fn weekly_text(l10n: &Localizer, clock: &dyn LocalClock, d: &WeeklyDigest) -> No
         .hit_at
         .and_then(|t| clock.local(t))
         .map(|t| weekday_clock(locale, t.weekday, t.hour, t.minute, clock.hour_cycle()));
-    hits.push(match (w.hit_limit, hit_at) {
+    hits.push(match (d.hit_limit, hit_at) {
         (Some(true), Some(at)) => l10n.fmt("digest-weekly-hit-at", &[("at", Arg::Str(&at))]),
         (Some(true), None) => l10n.msg("digest-weekly-hit"),
         (Some(false), _) => l10n.msg("digest-weekly-not-hit"),
@@ -304,7 +338,7 @@ fn weekly_text(l10n: &Localizer, clock: &dyn LocalClock, d: &WeeklyDigest) -> No
     lines.push(hits.join(" · "));
 
     // Line 2: cost and the top project.
-    let mut spend = vec![l10n.fmt("digest-cost", &[("usd", Arg::from(usd(w.cost)))])];
+    let mut spend = vec![l10n.fmt("digest-cost", &[("usd", Arg::from(usd(d.cost)))])];
     if let Some(name) = d
         .top_project
         .as_ref()
@@ -315,18 +349,16 @@ fn weekly_text(l10n: &Localizer, clock: &dyn LocalClock, d: &WeeklyDigest) -> No
     }
     lines.push(spend.join(" · "));
 
-    // Line 3: against the week before.
-    if let Some(prev) = &d.previous {
+    // Line 3: against the week before (the weekly cycles' change column computes the same).
+    if let Some(delta) = d.delta() {
         let mut parts = Vec::new();
-        if let (Some(now), Some(before)) = (w.peak_percent, prev.peak_percent) {
-            let delta = now.round() - before.round();
+        if let Some(points) = delta.peak_points {
             parts.push(l10n.fmt(
                 "digest-delta-peak",
-                &[("delta", Arg::Str(&signed(locale, delta, false)))],
+                &[("delta", Arg::Str(&signed(locale, points, false)))],
             ));
         }
-        if prev.cost.0 > 0 {
-            let change = (usd(w.cost) / usd(prev.cost) - 1.0) * 100.0;
+        if let Some(change) = delta.cost_percent {
             parts.push(l10n.fmt(
                 "digest-delta-cost",
                 &[("delta", Arg::Str(&signed(locale, change, true)))],
@@ -341,7 +373,7 @@ fn weekly_text(l10n: &Localizer, clock: &dyn LocalClock, d: &WeeklyDigest) -> No
         rule: Rule::Digest,
         title,
         body: lines.join("\n"),
-        target: NoticeTarget::Window(w.id),
+        target: NoticeTarget::Window(d.window_id),
     }
 }
 

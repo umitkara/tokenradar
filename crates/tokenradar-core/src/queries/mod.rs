@@ -22,6 +22,7 @@ mod series;
 mod sessions;
 mod temp;
 mod tree;
+mod weekly;
 mod windows;
 mod zone;
 
@@ -39,10 +40,12 @@ use crate::store::StoreError;
 
 pub use cycles::{
     CycleDay, CycleProject, CycleRow, ScopedPeak, StripDay, StripSegment, StripSession,
-    StripWindow, SurfaceShare, WeekCycles, WindowStrip, list_weeks, window_strip,
+    StripWindow, SurfaceShare, WeekCycles, WeekDelta, WindowStrip, list_weeks, window_strip,
 };
 pub use digest::{
-    DailyDigest, FiveHourHits, WeekBounds, WeeklyDigest, daily_digest, week_bounds, weekly_digest,
+    DailyDigest, FiveHourHits, PreviousWeek, SUMMARY_VERSION, WeekBounds, WeeklyDigest,
+    WeeklySummary, daily_digest, get_digest, latest_digest, list_digests, store_weekly_summary,
+    stored_weekly_summary, week_bounds, weekly_digest,
 };
 pub use lttb::lttb;
 pub use overview::{
@@ -68,6 +71,11 @@ pub use sessions::{
     session_dirs,
 };
 pub use temp::temp_like_patterns;
+pub use weekly::{
+    Crossing, HOLD_MS, MAX_PACE_WEEKS, MIN_TYPICAL_WEEKS, PACE_LINES, PaceBand, PaceWeek,
+    THRESHOLDS, ThresholdDays, ThresholdWeek, TypicalDay, WeekPace, threshold_days, week_pace,
+    week_span,
+};
 pub use windows::{
     AlertRow, CONTRIB_SESSIONS, Contrib, ContribSeries, ContribUnit, OtherView, ShareRow,
     WindowDetail, WindowFilter, WindowPage, WindowRow, get_window, list_windows,
@@ -131,7 +139,7 @@ impl TimeRange {
 }
 
 /// How a percentage was obtained and how to show it.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
 pub struct Basis {
     pub method: Method,
     /// Calibration confidence for this window's usage; `None` without a calibration.
@@ -230,7 +238,7 @@ pub(crate) fn session_name(title: Option<&str>, project: Option<&str>, uuid: &st
 }
 
 /// A project as rows refer to it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct ProjectRef {
     pub id: crate::domain::ProjectId,
     pub name: String,

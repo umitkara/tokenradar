@@ -108,7 +108,8 @@ fn migrations_run_once_and_reopen_is_idempotent() {
         })
         .expect("read");
     assert_eq!(version, migrate::LATEST);
-    assert_eq!(tables, 17);
+    // v6 (Step 18g) added `digests`.
+    assert_eq!(tables, 18);
     // Data survives and the account keeps its id.
     assert_eq!(
         store

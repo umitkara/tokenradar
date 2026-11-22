@@ -42,8 +42,8 @@ use tokenradar_i18n::format::weekday_clock;
 use tokenradar_i18n::{Arg, Domain, Locale, Localizer};
 
 pub use digest::{
-    AFTER_RESET_MS, ATTRIBUTION_WAIT_MS, DigestState, Period, Slot, daily_slot, weekly_preview,
-    weekly_slot,
+    AFTER_RESET_MS, ATTRIBUTION_WAIT_MS, DigestState, Period, Slot, WeeklyPlan, daily_slot,
+    weekly_plan, weekly_preview, weekly_slot,
 };
 pub use prefs::{
     DigestPrefs, MAX_THRESHOLDS, NotifyPrefs, PROJECTION_HORIZON_MIN, QuietHours,

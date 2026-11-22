@@ -81,6 +81,7 @@ export function weeksDemo(now: number): WeekCycles {
       days,
       hit_at: hit,
       hit_day: hit == null ? null : 5,
+      delta: null,
       projects: PROJECTS.slice(0, 3).map((name, k) => ({
         project: k === 2 && i % 3 === 1 ? null : { id: 100 + k, name },
         percent: Math.round((18 - k * 5 + r() * 4) * 10) / 10,
@@ -99,6 +100,18 @@ export function weeksDemo(now: number): WeekCycles {
           estimated: false,
         },
       ],
+    };
+  });
+  // The change against the week before, as the core computes it; the open week has none.
+  items.forEach((row, i) => {
+    const before = items[i + 1];
+    if (row.window.open || !before) return;
+    const peak = row.window.peak_percent;
+    const prev = before.window.peak_percent;
+    row.delta = {
+      peak_points: peak == null || prev == null ? null : Math.round(peak) - Math.round(prev),
+      cost_percent: (row.window.cost / before.window.cost - 1) * 100,
+      approx: row.window.estimated || before.window.estimated,
     };
   });
   return { items, scopes: [{ model: "Fable" }], day_basis: BASIS, generated_at: now };

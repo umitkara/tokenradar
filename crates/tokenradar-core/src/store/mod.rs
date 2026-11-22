@@ -11,6 +11,7 @@
 mod attribution;
 mod calibrations;
 mod catalog;
+mod digests;
 mod events;
 mod index;
 mod kv;
@@ -31,6 +32,7 @@ use std::thread;
 use rusqlite::{Connection, OpenFlags};
 
 pub use attribution::{AttributionRun, StoredAttribution};
+pub use digests::StoredDigest;
 pub use events::UpsertStats;
 pub use index::{CompactCounts, IndexBatch, SourceFileState};
 pub use reprice::RepriceStats;
@@ -202,6 +204,18 @@ impl Store {
         self.read(|c| windows::windows(c, account))
     }
 
+    /// Readings of one unscoped limit (`kind` as stored) with `from <= observed_at < to`,
+    /// oldest first.
+    pub fn unscoped_snapshots_between(
+        &self,
+        account: AccountId,
+        kind: &str,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<Vec<LimitObservation>> {
+        self.read(|c| snapshots::unscoped_between(c, account, kind, from, to))
+    }
+
     /// Cost and tokens per session tree with `from <= ts < to`, largest cost first.
     pub fn root_usage_between(
         &self,
@@ -271,6 +285,22 @@ impl Store {
     /// Titles and project names of the given sessions; unknown ids are left out.
     pub fn session_labels(&self, ids: &[SessionId]) -> Result<Vec<SessionLabel>> {
         self.read(|c| windows::session_labels(c, ids))
+    }
+
+    /// A window's stored summary of `period` (schema v6, ADR-077).
+    pub fn digest(&self, window_id: i64, period: &str) -> Result<Option<StoredDigest>> {
+        self.read(|c| digests::by_window(c, window_id, period))
+    }
+
+    /// Stored summaries of `period` whose window ends in `(from, to]`, newest first.
+    pub fn digests_ending_between(
+        &self,
+        account: AccountId,
+        period: &str,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<Vec<StoredDigest>> {
+        self.read(|c| digests::ending_between(c, account, period, from, to))
     }
 
     pub fn kv_get(&self, key: &str) -> Result<Option<String>> {
@@ -463,6 +493,16 @@ impl Writer {
         shares: Vec<crate::attribution::Share>,
     ) -> Result<()> {
         self.call(move |conn| attribution::write(conn, &run, &shares))
+    }
+
+    /// Stores a summary unless its window already has one of `period`; returns whether it did.
+    pub fn insert_digest(
+        &self,
+        account: AccountId,
+        period: &'static str,
+        digest: StoredDigest,
+    ) -> Result<bool> {
+        self.call(move |conn| digests::insert(conn, account, period, &digest))
     }
 
     pub fn kv_set(&self, key: String, value: String) -> Result<()> {

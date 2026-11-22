@@ -22,6 +22,7 @@ function row(days: { percent: number | null; cost: number }[]): CycleRow {
     days: days.map((d, i) => ({ starts_at: i, percent: d.percent, cost: d.cost, future: false })),
     hit_at: null,
     hit_day: null,
+    delta: null,
     projects: [],
     breakdown: [],
     scoped: [],

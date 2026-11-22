@@ -29,6 +29,7 @@ use tokenradar_core::domain::{
     TitleSource, TokenCounts, Usage, UsageEvent,
 };
 use tokenradar_core::pricing::Pricing;
+use tokenradar_core::queries;
 use tokenradar_core::store::Store;
 
 pub const MIN: i64 = 60_000;
@@ -54,6 +55,9 @@ pub struct Params {
     /// Also write 5-hour window readings (a Pro/Max account; verified Ultra has none,
     /// ADR-041).
     pub session_windows: bool,
+    /// The newest closed weekly windows that get a stored summary, made an hour after their
+    /// reset as the app makes them (Step 18g); older ones are recomputed when asked for.
+    pub stored_summaries: usize,
     pub seed: u64,
     /// The account's Claude folder.
     pub config_dir: String,
@@ -71,6 +75,7 @@ impl Default for Params {
             readings_after_days: 28,
             raw_retention_days: 90,
             session_windows: true,
+            stored_summaries: 3,
             seed: 0x7e57_da7a,
             config_dir: "C:/synthetic/.claude".into(),
         }
@@ -522,6 +527,7 @@ pub fn generate(path: &Path, p: &Params) -> Summary {
             break;
         }
     }
+    store_summaries(&store, account, &cals, p);
     summary.windows = store.limit_windows(account).expect("windows").len();
     summary.raw_kept = store
         .table_counts()
@@ -531,6 +537,37 @@ pub fn generate(path: &Path, p: &Params) -> Summary {
         .map_or(0, |(_, n)| n);
     w.shutdown();
     summary
+}
+
+/// Stores the summaries of the `p.stored_summaries` newest closed weekly windows, each as if
+/// made an hour after its reset.
+fn store_summaries(store: &Store, account: AccountId, cals: &[Calibration], p: &Params) {
+    let zone = queries::FixedZone::utc();
+    let ctx = queries::QueryContext {
+        account,
+        now: p.end,
+        calibrations: cals,
+        zone: &zone,
+    };
+    let mut closed: Vec<_> = store
+        .limit_windows(account)
+        .expect("windows")
+        .into_iter()
+        .filter(|w| w.kind == LimitKind::WeeklyAll && w.scope.is_none() && w.resets_at <= p.end)
+        .collect();
+    closed.sort_by_key(|w| std::cmp::Reverse(w.resets_at));
+    for w in closed.into_iter().take(p.stored_summaries) {
+        let week = queries::WeekBounds {
+            starts_at: w.starts_at,
+            resets_at: w.resets_at,
+        };
+        let Some(d) = queries::weekly_digest(store, &ctx, week).expect("digest") else {
+            continue;
+        };
+        let made = w.resets_at.saturating_add_millis(3_600_000).min(p.end);
+        let s = queries::WeeklySummary::from_digest(&d, made);
+        queries::store_weekly_summary(store, &ctx, &s).expect("store summary");
+    }
 }
 
 /// The account and calibrations of a generated database, for queries.

@@ -9,7 +9,7 @@ use crate::clock::{LocalTime, UtcClock};
 use crate::domain::{MicroUsd, ProjectId};
 use crate::queries::{
     Basis, CycleProject, DailyDigest, FiveHourHits, FixedZone, ProjectRef, ScopedPeak, WeekBounds,
-    WeeklyDigest, WindowRow,
+    WeeklyDigest, WeeklySummary, WindowRow,
 };
 use tokenradar_i18n::HourCycle;
 
@@ -259,6 +259,11 @@ fn window(peak: Option<f64>, hit: Option<bool>, cost_usd: i64) -> WindowRow {
     }
 }
 
+/// The stored form the notification is written from (Step 18g).
+fn summary(d: &WeeklyDigest) -> WeeklySummary {
+    WeeklySummary::from_digest(d, t(0))
+}
+
 fn digest() -> WeeklyDigest {
     WeeklyDigest {
         window: window(Some(64.0), Some(false), 123),
@@ -286,7 +291,7 @@ fn digest() -> WeeklyDigest {
 #[test]
 fn the_weekly_text_says_peak_hits_cost_project_and_change() {
     let n = plain();
-    let notice = n.weekly_notice(&digest());
+    let notice = n.weekly_notice(&summary(&digest()));
     assert_eq!(notice.rule, Rule::Digest);
     // A click opens the week's own window (Step 18e).
     assert_eq!(notice.target, NoticeTarget::Window(1));
@@ -319,7 +324,7 @@ fn the_weekly_text_names_the_hit_and_counts_five_hour_windows() {
         Vec::new(),
         None,
     );
-    let notice = tr.weekly_notice(&d);
+    let notice = tr.weekly_notice(&summary(&d));
     assert_eq!(notice.title, "Geçen hafta: tepe %100");
     assert_eq!(
         notice.body,
@@ -336,7 +341,7 @@ fn an_estimated_week_is_marked_and_its_hit_unknown() {
     d.scoped.clear();
     d.top_project = None;
     d.previous = None;
-    let notice = plain().weekly_notice(&d);
+    let notice = plain().weekly_notice(&summary(&d));
     assert_eq!(notice.title, "Last week: peak ≈71%");
     assert_eq!(
         notice.body,
@@ -382,4 +387,70 @@ fn the_daily_text_uses_points_when_calibrated() {
     let notice = plain().daily_notice(&uncalibrated);
     assert_eq!(notice.title, "Yesterday: $12.40 API-equivalent");
     assert_eq!(notice.body, "1 session");
+}
+
+#[test]
+fn the_weekly_summary_is_stored_an_hour_after_the_reset_with_notifications_off() {
+    let reset = t(0);
+    let store_at = t(1);
+    // Before: wait for the hour.
+    let p = weekly_plan(DigestState::Off, false, reset, t(0));
+    assert_eq!(
+        p,
+        WeeklyPlan {
+            store: false,
+            send: false,
+            wake: Some(store_at)
+        }
+    );
+    // At the hour: stored, nothing shown.
+    let p = weekly_plan(DigestState::Off, false, reset, store_at);
+    assert!(p.store && !p.send);
+    assert_eq!(p.wake, None);
+    // Once stored there is nothing left.
+    assert_eq!(
+        weekly_plan(DigestState::Off, true, reset, t(5)),
+        WeeklyPlan {
+            store: false,
+            send: false,
+            wake: None
+        }
+    );
+}
+
+#[test]
+fn a_due_notice_stores_the_summary_it_shows() {
+    // A custom time ten minutes after the reset comes before the hour: both happen then.
+    let p = weekly_plan(
+        DigestState::Due,
+        false,
+        t(0),
+        t(0).saturating_add_millis(10 * MINUTE_MS),
+    );
+    assert!(p.store && p.send);
+    // Shown later (Monday 09:00) than stored: stored at the hour, woken again for the notice.
+    let p = weekly_plan(DigestState::Wait(t(70)), false, t(0), t(0));
+    assert_eq!(p.wake, Some(t(1)));
+    let p = weekly_plan(DigestState::Wait(t(70)), true, t(0), t(2));
+    assert_eq!(p.wake, Some(t(70)));
+    assert!(!p.store);
+    // Already stored: the notice reads that row, nothing is stored again.
+    let p = weekly_plan(DigestState::Due, true, t(0), t(70));
+    assert!(p.send && !p.store);
+}
+
+#[test]
+fn a_week_first_seen_past_the_late_limit_is_not_stored() {
+    let late = t(1 + 48);
+    let p = weekly_plan(DigestState::Missed, false, t(0), late);
+    assert_eq!(
+        p,
+        WeeklyPlan {
+            store: false,
+            send: false,
+            wake: None
+        }
+    );
+    let p = weekly_plan(DigestState::Off, false, t(0), late.saturating_sub_millis(1));
+    assert!(p.store);
 }

@@ -114,6 +114,28 @@ pub(crate) fn latest_by_source(
     Ok(rows)
 }
 
+/// Readings of one unscoped limit with `from <= observed_at < to`, oldest first (the
+/// weekly pace and threshold days, Step 18g). Uses `ix_snap`.
+pub(crate) fn unscoped_between(
+    conn: &Connection,
+    account: AccountId,
+    kind: &str,
+    from: Timestamp,
+    to: Timestamp,
+) -> Result<Vec<LimitObservation>> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM limit_snapshots
+         WHERE account_id = ?1 AND limit_kind = ?2 AND scope IS NULL
+           AND observed_at >= ?3 AND observed_at < ?4
+         ORDER BY observed_at, id"
+    );
+    let rows = conn
+        .prepare_cached(&sql)?
+        .query_map(params![account, kind, from, to], from_row)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
 /// Snapshots of an account with `from <= observed_at < to`, oldest first.
 pub(crate) fn between(
     conn: &Connection,

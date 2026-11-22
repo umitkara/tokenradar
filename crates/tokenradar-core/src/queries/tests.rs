@@ -11,6 +11,8 @@ use crate::domain::{
 };
 use crate::store::Store;
 
+mod weekly;
+
 const MIN: i64 = 60_000;
 const HOUR: i64 = 60 * MIN;
 const DAY: i64 = 24 * HOUR;

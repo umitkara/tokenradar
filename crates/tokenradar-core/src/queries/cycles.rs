@@ -11,7 +11,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::zone::local_day_start;
@@ -20,8 +20,7 @@ use super::{
     windows::{WindowRow, window_row},
 };
 use crate::attribution::Method;
-use crate::domain::{LimitKind, LimitRef, MicroUsd, ProjectId, Scope, Timestamp};
-use crate::limits::history::window_readings;
+use crate::domain::{LimitKind, MicroUsd, ProjectId, Scope, Timestamp};
 use crate::store::{Store, WINDOW_MATCH_TOLERANCE_MS};
 
 const DAY_MS: i64 = 86_400_000;
@@ -39,7 +38,7 @@ pub struct CycleDay {
 }
 
 /// A project's part of a weekly window (stored attribution).
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct CycleProject {
     /// `None` for sessions without a project.
     pub project: Option<ProjectRef>,
@@ -48,7 +47,7 @@ pub struct CycleProject {
 }
 
 /// A scoped weekly limit (e.g. Fable) that reset with the row's window.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct ScopedPeak {
     pub window_id: i64,
     pub scope: Scope,
@@ -77,6 +76,58 @@ pub struct CycleRow {
     pub projects: Vec<CycleProject>,
     pub breakdown: Vec<SurfaceShare>,
     pub scoped: Vec<ScopedPeak>,
+    /// Against the weekly window before it (Step 18g); `None` for the open week, whose peak
+    /// is not final, and without an earlier window.
+    pub delta: Option<WeekDelta>,
+}
+
+/// A weekly window against the one before: the change of the peak in points and of the cost
+/// in percent, computed as the weekly summary computes it (Step 17b).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+pub struct WeekDelta {
+    /// Rounded peak minus rounded peak; `None` unless both have a peak.
+    pub peak_points: Option<f64>,
+    /// `None` when the earlier week cost nothing.
+    pub cost_percent: Option<f64>,
+    /// Either week is estimated: show with `≈`.
+    pub approx: bool,
+}
+
+impl WeekDelta {
+    /// `None` when neither part can be computed.
+    pub fn between(
+        peak: Option<f64>,
+        cost: MicroUsd,
+        estimated: bool,
+        before_peak: Option<f64>,
+        before_cost: MicroUsd,
+        before_estimated: bool,
+    ) -> Option<Self> {
+        let peak_points = peak.zip(before_peak).map(|(a, b)| a.round() - b.round());
+        // Amounts far below 2^52 micro-dollars: no precision is lost in practice.
+        #[allow(clippy::cast_precision_loss)]
+        let cost_percent =
+            (before_cost.0 > 0).then(|| (cost.0 as f64 / before_cost.0 as f64 - 1.0) * 100.0);
+        (peak_points.is_some() || cost_percent.is_some()).then_some(Self {
+            peak_points,
+            cost_percent,
+            approx: estimated || before_estimated,
+        })
+    }
+
+    fn of(row: &WindowRow, before: &WindowRow) -> Option<Self> {
+        if row.open {
+            return None;
+        }
+        Self::between(
+            row.peak_percent,
+            row.cost,
+            row.estimated,
+            before.peak_percent,
+            before.cost,
+            before.estimated,
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
@@ -93,6 +144,7 @@ pub struct WeekCycles {
 }
 
 /// Weekly windows overlapping `range`, newest first, with their days.
+#[allow(clippy::too_many_lines)] // one pass over the windows; the steps share its maps
 pub fn list_weeks(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Result<WeekCycles> {
     let ids: Vec<i64> = store.read(|c| {
         Ok(c.prepare_cached(
@@ -107,15 +159,45 @@ pub fn list_weeks(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Re
         )?
         .collect::<rusqlite::Result<_>>()?)
     })?;
-    let rows: Vec<WindowRow> = store.read(|c| {
+    let (rows, older): (Vec<WindowRow>, Option<WindowRow>) = store.read(|c| {
         let mut out = Vec::with_capacity(ids.len());
         for id in &ids {
             if let Some(r) = window_row(c, ctx, *id)? {
                 out.push(r);
             }
         }
-        Ok(out)
+        // The window before the oldest one, for its change (one more row, not one per row).
+        let older = match out.last() {
+            Some(last) => c
+                .prepare_cached(
+                    "SELECT id FROM limit_windows
+                     WHERE account_id = ?1 AND limit_kind = 'weekly_all' AND scope IS NULL
+                       AND resets_at <= ?2
+                     ORDER BY resets_at DESC, id DESC LIMIT 1",
+                )?
+                .query_row(
+                    params![
+                        ctx.account.0,
+                        last.starts_at.as_millis() + WINDOW_MATCH_TOLERANCE_MS
+                    ],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()?
+                .filter(|id| *id != last.id)
+                .map(|id| window_row(c, ctx, id))
+                .transpose()?
+                .flatten(),
+            None => None,
+        };
+        Ok((out, older))
     })?;
+    let deltas: Vec<Option<WeekDelta>> = (0..rows.len())
+        .map(|i| {
+            rows.get(i + 1)
+                .or(older.as_ref())
+                .and_then(|before| WeekDelta::of(&rows[i], before))
+        })
+        .collect();
     let cal = ctx
         .calibrations
         .iter()
@@ -131,7 +213,7 @@ pub fn list_weeks(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Re
     let costs = slice_costs(store, ctx, &rows, weight.as_deref())?;
     let mut scope_keys = BTreeSet::new();
     let mut items = Vec::with_capacity(rows.len());
-    for (window, slices) in rows.into_iter().zip(costs) {
+    for ((window, slices), delta) in rows.into_iter().zip(costs).zip(deltas) {
         let days: Vec<CycleDay> = slices
             .iter()
             .enumerate()
@@ -148,7 +230,7 @@ pub fn list_weeks(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Re
             })
             .collect();
         let hit_at = if window.hit_limit == Some(true) {
-            first_full(store, ctx, &window)?
+            super::weekly::first_full(store, ctx, window.id, window.starts_at, window.resets_at)?
         } else {
             None
         };
@@ -175,6 +257,7 @@ pub fn list_weeks(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Re
             projects,
             breakdown,
             scoped,
+            delta,
         });
     }
     Ok(WeekCycles {
@@ -249,23 +332,6 @@ fn slice_costs(
         Ok(())
     })?;
     Ok(out)
-}
-
-/// When the window's fused readings first reached 100 %.
-fn first_full(store: &Store, ctx: &QueryContext<'_>, w: &WindowRow) -> Result<Option<Timestamp>> {
-    let snaps = store.snapshots_between(
-        ctx.account,
-        w.starts_at,
-        w.resets_at.saturating_add_millis(WINDOW_MATCH_TOLERANCE_MS),
-    )?;
-    let limit = LimitRef::new(w.kind.clone(), w.scope.clone());
-    let len = w.resets_at.as_millis() - w.starts_at.as_millis();
-    Ok(
-        window_readings(&limit, w.resets_at, len, &snaps, ctx.now.min(w.resets_at))
-            .into_iter()
-            .find(|r| r.percent >= 100.0)
-            .map(|r| r.at),
-    )
 }
 
 fn top_projects(c: &rusqlite::Connection, window: i64) -> Result<Vec<CycleProject>> {

@@ -1481,7 +1481,8 @@ impl LimitsCtx {
         Some(true)
     }
 
-    /// Sends the summaries that are due (Step 17b) and returns when to look again.
+    /// Stores the weekly summary and sends the summaries that are due (Step 17b, 18g); returns
+    /// when to look again. The weekly summary is stored even with its notification off.
     fn check_digests(&mut self, now: Timestamp) -> Option<Timestamp> {
         let notifier = self.notifier.as_ref()?;
         let zone = Arc::clone(self.digest_zone.as_ref()?);
@@ -1489,9 +1490,6 @@ impl LimitsCtx {
         let &(account, _) = self.account_dirs.first()?;
         let weekly_on = notifier.digest_enabled(Period::Weekly);
         let daily_on = notifier.digest_enabled(Period::Daily);
-        if !weekly_on && !daily_on {
-            return None;
-        }
         let prefs = notifier.digest_prefs().clone();
         let cals = self
             .calibration
@@ -1508,29 +1506,33 @@ impl LimitsCtx {
         let retry = now.saturating_add_millis(DIGEST_RETRY_MS);
         let mut wake: Vec<Timestamp> = Vec::new();
 
-        if weekly_on {
-            match queries::week_bounds(&self.store, &ctx) {
-                Ok((closed, open)) => {
-                    if let Some(week) = closed {
-                        let slot = notifier::weekly_slot(&prefs, week, zone.as_ref());
-                        wake.extend(self.weekly_digest(&ctx, &slot, now, retry));
-                    }
-                    // The next summary is due after the open window resets; without one
-                    // (no reading yet) a reset event or this fallback looks again.
-                    wake.push(
-                        open.map_or(now.saturating_add_millis(DIGEST_FALLBACK_MS), |r| {
-                            let next = queries::WeekBounds {
-                                starts_at: r,
-                                resets_at: r,
-                            };
-                            notifier::weekly_slot(&prefs, next, zone.as_ref()).due_at
-                        }),
-                    );
+        match queries::week_bounds(&self.store, &ctx) {
+            Ok((closed, open)) => {
+                if let Some(week) = closed {
+                    let slot = notifier::weekly_slot(&prefs, week, zone.as_ref());
+                    wake.extend(self.weekly_digest(&ctx, &slot, now, retry));
                 }
-                Err(error) => {
-                    tracing::warn!(%error, "summary: weekly windows not readable");
-                    wake.push(retry);
-                }
+                // The next summary is stored an hour after the open window resets (and sent
+                // then or at the chosen time); without one (no reading yet) a reset event or
+                // this fallback looks again.
+                wake.push(
+                    open.map_or(now.saturating_add_millis(DIGEST_FALLBACK_MS), |r| {
+                        let next = queries::WeekBounds {
+                            starts_at: r,
+                            resets_at: r,
+                        };
+                        let store_at = r.saturating_add_millis(notifier::AFTER_RESET_MS);
+                        if weekly_on {
+                            store_at.min(notifier::weekly_slot(&prefs, next, zone.as_ref()).due_at)
+                        } else {
+                            store_at
+                        }
+                    }),
+                );
+            }
+            Err(error) => {
+                tracing::warn!(%error, "summary: weekly windows not readable");
+                wake.push(retry);
             }
         }
         if daily_on {
@@ -1567,8 +1569,12 @@ impl LimitsCtx {
         wake.into_iter().filter(|&t| t > now).min()
     }
 
-    /// The weekly part of [`Self::check_digests`]: sends `slot` when due, or says when to
-    /// look again.
+    /// The weekly part of [`Self::check_digests`]: stores the summary of `slot`'s week (an
+    /// hour after the reset, ADR-077) and sends it when due; says when to look again.
+    ///
+    /// The notification shows the stored summary, so the drawer later reads the same. A week
+    /// first looked at past the late limit (the app was closed) is not stored; asked for, it
+    /// is computed from the archive and marked `recomputed`.
     fn weekly_digest(
         &mut self,
         ctx: &QueryContext<'_>,
@@ -1577,39 +1583,66 @@ impl LimitsCtx {
         retry: Timestamp,
     ) -> Option<Timestamp> {
         let state = self.notifier.as_ref()?.digest_state(slot, now);
-        match state {
-            DigestState::Wait(t) => return Some(t),
-            DigestState::Due => {}
-            DigestState::Off | DigestState::Done | DigestState::Missed => return None,
-        }
         let week = queries::WeekBounds {
             starts_at: slot.from,
             resets_at: slot.to,
         };
-        let digest = match queries::weekly_digest(&self.store, ctx, week) {
+        let window = match queries::weekly_digest(&self.store, ctx, week) {
             Ok(d) => d,
             Err(error) => {
                 tracing::warn!(%error, "summary: weekly window not readable");
                 return Some(retry);
             }
         };
-        // Attribution runs every few minutes; wait a little for the project line.
-        let waiting = now.as_millis() < slot.due_at.as_millis() + notifier::ATTRIBUTION_WAIT_MS;
-        if waiting
-            && digest
-                .as_ref()
-                .is_some_and(|d| !d.attributed() && !d.is_empty())
-        {
-            return Some(retry);
+        let stored = match &window {
+            Some(d) => match queries::stored_weekly_summary(&self.store, d.window.id) {
+                Ok(s) => s,
+                Err(error) => {
+                    tracing::warn!(%error, "summary: stored summary not readable");
+                    return Some(retry);
+                }
+            },
+            None => None,
+        };
+        // Without a window there is nothing to store; a due notice is still recorded.
+        let plan = notifier::weekly_plan(state, stored.is_some() || window.is_none(), slot.to, now);
+        if !plan.send && !plan.store {
+            return plan.wake;
         }
-        let n = self.notifier.as_mut()?;
-        let notice = digest
-            .as_ref()
-            .filter(|d| !d.is_empty())
-            .map(|d| n.weekly_notice(d));
-        let outcome = n.send_digest(slot, notice, now);
-        self.deliver(outcome, now);
-        None
+        let summary = match (stored, window) {
+            (Some(s), _) => Some(s),
+            (None, Some(d)) => {
+                // Attribution runs every few minutes; wait a little for the project line.
+                let store_at = slot.to.saturating_add_millis(notifier::AFTER_RESET_MS);
+                let first = if plan.send {
+                    slot.due_at.min(store_at)
+                } else {
+                    store_at
+                };
+                let waiting = now.as_millis() < first.as_millis() + notifier::ATTRIBUTION_WAIT_MS;
+                if waiting && !d.attributed() && !d.is_empty() {
+                    return Some(retry);
+                }
+                let s = queries::WeeklySummary::from_digest(&d, now);
+                if plan.store
+                    && let Err(error) = queries::store_weekly_summary(&self.store, ctx, &s)
+                {
+                    tracing::warn!(%error, "summary: weekly summary not stored");
+                }
+                Some(s)
+            }
+            (None, None) => None,
+        };
+        if plan.send {
+            let n = self.notifier.as_mut()?;
+            let notice = summary
+                .as_ref()
+                .filter(|s| !s.is_empty())
+                .map(|s| n.weekly_notice(s));
+            let outcome = n.send_digest(slot, notice, now);
+            self.deliver(outcome, now);
+        }
+        plan.wake
     }
 
     /// Rebuilds the snapshot, keeps it in [`CoreStatus`] and publishes it if it looks different.

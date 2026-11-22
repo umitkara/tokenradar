@@ -11,6 +11,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, include_str!("migrations/0003_attribution.sql")),
     (4, include_str!("migrations/0004_session_attrs.sql")),
     (5, include_str!("migrations/0005_project_display_path.sql")),
+    (6, include_str!("migrations/0006_digests.sql")),
 ];
 
 pub(crate) const LATEST: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;

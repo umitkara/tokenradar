@@ -43,8 +43,8 @@ use tokenradar_core::export::{ExportFormat, ExportRequest};
 use tokenradar_core::queries::{
     self, HeatMetric, Heatmap, ImpactRow, LimitRisk, MixTrend, Overview, ProjectDetail,
     ProjectFilter, ProjectPage, ProjectSort, ProjectTree, SessionDetail, SessionFilter,
-    SessionPage, SessionSort, TimeRange, TimeSeries, WeekCycles, WindowDetail, WindowFilter,
-    WindowPage, WindowStrip,
+    SessionPage, SessionSort, ThresholdDays, TimeRange, TimeSeries, WeekCycles, WeekPace,
+    WeeklySummary, WindowDetail, WindowFilter, WindowPage, WindowStrip,
 };
 
 /// Relative to the `app/src-tauri` crate. Release builds never write the bindings.
@@ -62,6 +62,7 @@ pub struct MuteChanged {
 }
 
 /// The commands and events the frontend can use.
+#[allow(clippy::too_many_lines)] // one entry per command
 pub fn builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
@@ -135,6 +136,12 @@ pub fn builder() -> Builder<tauri::Wry> {
             window_strip,
             limit_risk,
             model_mix_trend,
+            week_pace,
+            threshold_days,
+            week_range,
+            list_digests,
+            get_digest,
+            latest_digest,
             export_data,
             get_overview,
             get_muted,
@@ -385,15 +392,10 @@ async fn send_test_notification(app: AppHandle) {
 async fn preview_weekly_digest(app: AppHandle) -> Result<bool, String> {
     let locale = app.state::<Prefs>().locale();
     let handle = app.clone();
-    let digest = blocking(move || {
-        history::run(&handle, |q, ctx| {
-            let Some(week) = queries::week_bounds(&q.store, ctx)?.0 else {
-                return Ok(None);
-            };
-            queries::weekly_digest(&q.store, ctx, week)
-        })
-    })
-    .await?;
+    // The stored summary when there is one: the scheduled notification shows that (Step 18g).
+    let digest =
+        blocking(move || history::run(&handle, |q, ctx| queries::latest_digest(&q.store, ctx)))
+            .await?;
     let Some(digest) = digest else {
         return Ok(false);
     };
@@ -622,6 +624,51 @@ async fn model_mix_trend(
         })
     })
     .await
+}
+
+/// This week's weekly readings against the `weeks` weekly windows before it (Step 18g).
+#[tauri::command]
+#[specta::specta]
+async fn week_pace(app: AppHandle, weeks: u32) -> Result<WeekPace, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::week_pace(&q.store, ctx, weeks))).await
+}
+
+/// When the closed weekly windows in `range` first reached 75, 90 and 100 % (Step 18g).
+#[tauri::command]
+#[specta::specta]
+async fn threshold_days(app: AppHandle, range: TimeRange) -> Result<ThresholdDays, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::threshold_days(&q.store, ctx, range)))
+        .await
+}
+
+/// The last `weeks` weekly windows up to now as a range ending now; 1 is this week (Step 18g).
+#[tauri::command]
+#[specta::specta]
+async fn week_range(app: AppHandle, weeks: u32) -> Result<TimeRange, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::week_span(&q.store, ctx, weeks))).await
+}
+
+/// Weekly summaries of the closed weekly windows in `range`, newest first: stored, or computed
+/// now and marked `recomputed` (Step 18g).
+#[tauri::command]
+#[specta::specta]
+async fn list_digests(app: AppHandle, range: TimeRange) -> Result<Vec<WeeklySummary>, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::list_digests(&q.store, ctx, range))).await
+}
+
+/// The weekly summary of one closed weekly window; `None` for an open one (Step 18g).
+#[tauri::command]
+#[specta::specta]
+async fn get_digest(app: AppHandle, window_id: i64) -> Result<Option<WeeklySummary>, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::get_digest(&q.store, ctx, window_id)))
+        .await
+}
+
+/// The summary of the newest weekly window that has reset (Step 18g).
+#[tauri::command]
+#[specta::specta]
+async fn latest_digest(app: AppHandle) -> Result<Option<WeeklySummary>, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::latest_digest(&q.store, ctx))).await
 }
 
 /// Asks where to save, then writes the export there (Step 17a). `Ok(None)`: cancelled.
