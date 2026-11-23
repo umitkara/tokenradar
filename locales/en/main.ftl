@@ -50,7 +50,6 @@ main-cost-tip = Computed at API prices; not a bill.
 
 ## Charts
 
-main-chart-7d = Last 7 days
 # Screen reader summary of a percentage chart. $name is the limit, $pct its latest value.
 chart-alt = { $name }, last 7 days, latest { PCT($pct) }
 chart-empty = No readings in this range yet.
@@ -445,3 +444,80 @@ export-privacy = Usage and metadata only. No prompts or responses.
 export-save = Save…
 export-saved = Saved to { $path }
 export-failed = The file could not be written: { $error }
+
+## Weekly focus (Step 18g-b, ADR-077)
+
+overview-chart = Limit use
+overview-chart-range = Chart range
+overview-chart-week = This week
+overview-chart-7d = 7 days
+overview-chart-30d = 30 days
+pace-this-week = This week
+# $date: the week's first day, e.g. "Nov 18".
+pace-week-of = Week of { $date }
+pace-day = Day { $n }
+# $n: how many older weeks the band spans.
+pace-band = { $n } older weeks (lowest–highest)
+pace-band-value = { $low }–{ $high }
+pace-now = Now
+pace-empty = No weekly reading this week yet.
+pace-first = Now { $now }. The comparison starts once the first week closes.
+# $when: last (the week right before) | dated (an older week, $date). $before and $now are percentages.
+pace-compare = { $when ->
+    [last] At this point last week you were at { $before }; now { $now }.
+   *[dated] At this point in the week of { $date } you were at { $before }; now { $now }.
+}
+pace-gap = { $when ->
+    [last] No reading from this point last week; now { $now }.
+   *[dated] No reading from this point in the week of { $date }; now { $now }.
+}
+pace-unmeasured = { $n ->
+    [one] 1 estimated week without readings is not drawn.
+   *[other] { $n } estimated weeks without readings are not drawn.
+}
+span-week = This week
+windows-col-delta = Change
+windows-col-delta-tip = Against the week before: peak in points, cost in percent. The open week has none.
+# $delta: a signed number, e.g. "+12" or "−8". $approx: yes | no.
+windows-delta-peak = { $approx ->
+    [yes] ≈
+   *[no] {""}
+}{ $delta } pts
+windows-delta-cost = cost { $approx ->
+    [yes] ≈
+   *[no] {""}
+}{ $delta }
+window-digest = Weekly summary
+window-digest-peak = Peak { $approx ->
+    [yes] ≈
+   *[no] {""}
+}{ PCT($pct) }
+window-digest-stored = Stored { $date }
+window-digest-stored-tip = The summary as it was when the week closed.
+window-digest-recomputed = Computed later
+window-digest-recomputed-tip = No summary was stored when this week closed, so it was computed from the archive now.
+window-digest-dismiss = Close the summary
+window-digest-open = Open the week
+patterns-thresholds = Weekly threshold days
+patterns-thresholds-empty = No closed week with readings yet. The first one shows here once it closes.
+patterns-threshold-days = Days of the week from the reset, 1 to 7
+patterns-threshold-words = Thresholds crossed
+# $pct: 75 %, 90 % or 100 %; $day: 1–7 from the reset; $gap: yes when it was crossed during a gap in the readings.
+patterns-threshold-crossed = { $pct }: { $gap ->
+    [yes] by day { $day }
+   *[no] day { $day }
+}
+patterns-threshold-tip = { $pct } crossed { $at }
+patterns-threshold-gap-tip = { $pct } crossed during a gap in the readings, before { $at }
+patterns-threshold-none = 75% not reached (peak { $peak })
+patterns-threshold-none-nopeak = 75% not reached
+patterns-threshold-peak = peak { $peak }
+# $reached of $n weeks crossed $pct; $day is the typical day.
+patterns-threshold-typical = You usually cross { $pct } on day { $day } ({ $reached } of { $n } weeks).
+patterns-threshold-legend = Threshold crossed
+patterns-threshold-legend-gap = Crossed during a gap
+patterns-threshold-unmeasured = { $n ->
+    [one] 1 estimated week without readings is left out.
+   *[other] { $n } estimated weeks without readings are left out.
+}
+patterns-mix-single = One week in this range: its shares in a single column.

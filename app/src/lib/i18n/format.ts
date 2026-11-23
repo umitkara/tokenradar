@@ -168,3 +168,16 @@ export function shortestDecimals(n: number): number {
   }
   return 6;
 }
+
+/**
+ * A whole number with its sign, `+12` / `−8` (a real minus sign), `0` unsigned; with `percent`
+ * in the locale's percent form (`+%12`, `+12%`). The `signed` of notifier/digest.rs: the
+ * weekly summary and the change column write a change the same way.
+ */
+export function signed(locale: Locale, n: number, percent: boolean): string {
+  const r = roundHalfAway(n);
+  const abs = percent ? pct(locale, Math.abs(r)) : num(locale, Math.abs(r), 0);
+  if (r > 0) return `+${abs}`;
+  if (r < 0) return `−${abs}`;
+  return abs;
+}

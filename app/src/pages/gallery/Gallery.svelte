@@ -24,6 +24,8 @@ import { inTauri } from "../../lib/ipc/runtime";
 import { applyTheme, settings } from "../../lib/settings.svelte";
 import Freshness from "../main/Freshness.svelte";
 import LoadError from "../main/LoadError.svelte";
+import ChartSection from "../main/overview/ChartSection.svelte";
+import type { ChartRange } from "../main/overview/chart";
 import OverviewBody from "../main/overview/OverviewBody.svelte";
 import PatternsPage from "../main/patterns/PatternsPage.svelte";
 import ProjectDetail from "../main/projects/ProjectDetail.svelte";
@@ -40,6 +42,7 @@ import { bars as initialBars, limit, nudge, ringCases, sessions, weekly } from "
 import { overviewDemo } from "./overview";
 import { projectDetailDemo, projectSessionsDemo, projectsDemo, projectTreeDemo } from "./projects";
 import { sessionDetailDemo, sessionsDemo } from "./sessions";
+import { digestDemo, mixSingleDemo, paceDemo, thresholdsDemo } from "./weekly";
 import {
   heatmapDemo,
   mixDemo,
@@ -55,6 +58,12 @@ let rings = $state(ringCases);
 let bars = $state(initialBars);
 let theme = $state<ThemePref>("system");
 let estimates = $state(true);
+/** The overview demo's chart range, switched in place (the page keeps it in the URL). */
+let chartRange = $state<ChartRange>("week");
+const overview = overviewDemo();
+const drawerDemo = windowDetailDemo(Date.now());
+const weakDrawerDemo = windowDetailWeakDemo(Date.now());
+const paceScenes = [0, 2, 8].map((n) => ({ n, pace: paceDemo(Date.now(), n) }));
 
 const DAY = 24 * 3_600_000;
 /** Rows of the sessions list demo; `?rows=10000` for the frame-time measurement. */
@@ -169,7 +178,23 @@ function change() {
   <section id="overview">
     <h2>{t("gallery-overview")}</h2>
     <div class="overview">
-      <OverviewBody overview={overviewDemo()} />
+      <OverviewBody
+        {overview}
+        chart={{
+          range: chartRange,
+          extra: { pace: paceScenes[2]?.pace ?? null, month: overview.series },
+          onrange: (r) => (chartRange = r),
+        }}
+      />
+    </div>
+  </section>
+  <section id="weekly">
+    <h2>{t("gallery-weekly")}</h2>
+    <div class="overview">
+      {#each paceScenes as scene (scene.n)}
+        <h3>{t(`gallery-pace-${scene.n}`)}</h3>
+        <ChartSection {overview} range="week" extra={{ pace: scene.pace, month: null }} onrange={() => {}} />
+      {/each}
     </div>
   </section>
 
@@ -220,7 +245,12 @@ function change() {
     <div class="overview">
       <WindowsPage
         query=""
-        preset={{ weeks: weeksDemo(Date.now()), strip: stripDemo(Date.now()), rows: windowRowsDemo(Date.now()) }}
+        preset={{
+          weeks: weeksDemo(Date.now()),
+          strip: stripDemo(Date.now()),
+          rows: windowRowsDemo(Date.now()),
+          digest: digestDemo(Date.now(), false),
+        }}
       />
     </div>
   </section>
@@ -248,7 +278,7 @@ function change() {
   <section id="window-detail">
     <h2>{t("gallery-window-detail")}</h2>
     <div class="overview">
-      <WindowDrawer id={898} query="" inline preset={windowDetailDemo(Date.now())} />
+      <WindowDrawer id={898} query="" inline preset={drawerDemo} presetDigest={digestDemo(Date.now(), false, drawerDemo.window)} />
     </div>
   </section>
 
@@ -261,7 +291,7 @@ function change() {
       </div>
       <LoadError onretry={() => {}} />
       <LoadError inline text={t("main-more-failed")} onretry={() => {}} />
-      <WindowDrawer id={897} query="" inline preset={windowDetailWeakDemo(Date.now())} />
+      <WindowDrawer id={897} query="" inline preset={weakDrawerDemo} presetDigest={digestDemo(Date.now(), true, weakDrawerDemo.window)} />
     </div>
   </section>
 
@@ -270,7 +300,26 @@ function change() {
     <div class="overview">
       <PatternsPage
         query=""
-        preset={{ heatmap: heatmapDemo(Date.now()), risk: riskDemo(), mix: mixDemo(Date.now()) }}
+        preset={{
+          heatmap: heatmapDemo(Date.now()),
+          risk: riskDemo(),
+          mix: mixDemo(Date.now()),
+          thresholds: { ...thresholdsDemo(Date.now()), five_hour: true },
+        }}
+      />
+    </div>
+  </section>
+  <section id="patterns-weekly">
+    <h2>{t("gallery-patterns-weekly")}</h2>
+    <div class="overview">
+      <PatternsPage
+        query="range=week"
+        preset={{
+          heatmap: heatmapDemo(Date.now()),
+          risk: { ...riskDemo(), any: false },
+          mix: mixSingleDemo(Date.now()),
+          thresholds: thresholdsDemo(Date.now()),
+        }}
       />
     </div>
   </section>

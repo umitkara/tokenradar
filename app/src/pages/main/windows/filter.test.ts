@@ -4,6 +4,7 @@ import {
   DEFAULT_WINDOWS_QUERY,
   parsePatternsQuery,
   parseWindowsQuery,
+  resolveSpan,
   spanRange,
   toPatternsQuery,
   toWindowsQuery,
@@ -49,6 +50,12 @@ describe("patterns query", () => {
     expect(parsePatternsQuery("range=4w&metric=percent")).toEqual(q);
     expect(parsePatternsQuery("metric=joules").metric).toBe("cost");
   });
+
+  it("keeps old week links and reads the new one (Step 18g-b)", () => {
+    expect(parsePatternsQuery("range=12w")).toEqual(DEFAULT_PATTERNS_QUERY);
+    expect(parseWindowsQuery("range=week").range).toBe("week");
+    expect(toWindowsQuery({ ...DEFAULT_WINDOWS_QUERY, range: "week" })).toBe("range=week");
+  });
 });
 
 describe("spanRange", () => {
@@ -60,6 +67,12 @@ describe("spanRange", () => {
       to: now.getTime(),
     });
     expect(spanRange({ range: "all", from: null, to: null }, now).from).toBe(0);
+  });
+
+  it("falls back to whole weeks back from now without the backend", async () => {
+    const week = { range: "week" as const, from: null, to: null };
+    expect(spanRange(week, now)).toEqual({ from: now.getTime() - 7 * DAY, to: now.getTime() });
+    expect(await resolveSpan(week, now)).toEqual(spanRange(week, now));
   });
 
   it("includes the whole last custom day", () => {

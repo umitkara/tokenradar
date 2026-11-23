@@ -2,7 +2,8 @@
   Model mix by week (Step 17a): each local week's API-equivalent cost split by model family, as
   stacked shares (0–100 %). Colour follows the family (design-language.md), the stack order is
   the backend's (Opus at the bottom). A legend names every family; hovering a week lists its
-  shares.
+  shares. A single week has no trend to draw: it is one stacked column with its shares written
+  in the legend (Step 18g-b).
 -->
 <script lang="ts">
 import { pct } from "../../../lib/i18n/format";
@@ -19,6 +20,7 @@ let hover = $state<number | null>(null);
 
 const shares = $derived(mixShares(trend));
 const paths = $derived(stackPaths(shares, W, H, 100));
+const single = $derived(trend.weeks.length === 1);
 
 function name(f: ModelFamily | null): string {
   return f == null ? t("session-chart-other") : familyLabel(f);
@@ -47,9 +49,27 @@ function onmove(e: PointerEvent) {
 
 <ul class="legend">
   {#each trend.families as f, i (f ?? `other-${i}`)}
-    <li><span class="swatch" style:background={familyColor(f)}></span>{name(f)}</li>
+    <li>
+      <span class="swatch" style:background={familyColor(f)}></span>{name(f)}
+      {#if single}<span class="share">{pct(locale(), shares[i]?.[0] ?? 0)}</span>{/if}
+    </li>
   {/each}
 </ul>
+{#if single}
+  <!-- One week: a column of its shares, bottom to top in the stack's order. -->
+  <div class="single" role="img" aria-label={tip(0)}>
+    <div class="column">
+      {#each trend.families as f, i (f ?? `other-${i}`)}
+        {@const v = shares[i]?.[0] ?? 0}
+        {#if v > 0}<span style:flex-grow={v} style:background={familyColor(f)}></span>{/if}
+      {/each}
+    </div>
+  </div>
+  <div class="axis" aria-hidden="true">
+    <span>{trend.weeks[0] ? week(trend.weeks[0].starts_at) : ""}</span>
+  </div>
+  <p class="readout">{t("patterns-mix-single")}</p>
+{:else}
 <svg
   viewBox="0 0 {W} {H}"
   preserveAspectRatio="none"
@@ -77,6 +97,7 @@ function onmove(e: PointerEvent) {
   <span>{trend.weeks.at(-1) ? week(trend.weeks.at(-1)?.starts_at ?? 0) : ""}</span>
 </div>
 <p class="readout" role="status">{hover != null ? tip(hover) : ""}</p>
+{/if}
 <p class="note">{t("patterns-mix-note")}</p>
 
 <style>
@@ -103,6 +124,25 @@ function onmove(e: PointerEvent) {
     display: block;
     width: 100%;
     height: 140px;
+  }
+  .share {
+    color: var(--text-2);
+    font-family: var(--font-mono);
+  }
+  .single {
+    height: 140px;
+  }
+  .column {
+    display: flex;
+    flex-direction: column-reverse;
+    width: 56px;
+    height: 100%;
+    gap: 2px;
+  }
+  .column span {
+    flex: 0 1 0;
+    min-height: 2px;
+    border-radius: 2px;
   }
   .cross {
     stroke: var(--text-1);

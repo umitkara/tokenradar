@@ -6,6 +6,9 @@
     (verified Ultra has none, ADR-041). Opened by URL without them it explains why it is empty.
   - List: every window of every kind.
 
+  The latest week's summary sits on top of every tab (Step 18g-b), until the user closes it; a
+  newer week's summary shows again. Loaded lazily with its messages (`lazyDigest.ts`).
+
   The range and the tab live in the URL fragment (`filter.ts`). A window opens in a drawer at
   `#windows/<id>` over the page. Refreshes while visible on new usage, at most every 10 s;
   each query fails on its own with a retry (Step 18f).
@@ -20,7 +23,9 @@ import {
   type CoreEvent,
   commands,
   type WindowStrip as StripData,
+  type TimeRange,
   type WeekCycles as WeekData,
+  type WeeklySummary,
   type WindowRow,
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
@@ -30,12 +35,20 @@ import { createLive } from "../live.svelte";
 import { hrefFor } from "../router";
 import {
   parseWindowsQuery,
+  resolveSpan,
   spanRange,
   toWindowsQuery,
   WINDOWS_TABS,
   type WindowsQuery,
   type WindowsTab,
 } from "./filter";
+import {
+  type DigestCardComponent,
+  dismissDigest,
+  dismissedDigest,
+  isLastWeek,
+  loadDigestCard,
+} from "./lazyDigest";
 import SpanFilter from "./SpanFilter.svelte";
 import WeekCycles from "./WeekCycles.svelte";
 import WindowList from "./WindowList.svelte";
@@ -45,6 +58,8 @@ export interface WindowsPreset {
   weeks: WeekData;
   strip: StripData;
   rows: WindowRow[];
+  /** The latest week's summary; `null` for none. */
+  digest?: WeeklySummary | null;
 }
 
 interface Props {
@@ -66,6 +81,9 @@ let current = $state<WindowsQuery>(untrack(() => parseWindowsQuery(query)));
 let weeks = $state<WeekData | null>(untrack(() => preset?.weeks) ?? null);
 let strip = $state<StripData | null>(untrack(() => preset?.strip) ?? null);
 let rows = $state<WindowRow[]>(untrack(() => preset?.rows) ?? []);
+let digest = $state<WeeklySummary | null>(null);
+let DigestCard = $state<DigestCardComponent | null>(null);
+let dismissed = $state<number | null>(dismissedDigest());
 let cursor = $state<string | null>(null);
 let loading = $state(false);
 // Each query fails on its own (Step 18f): the strip only decides the tabs; the tab's own query
@@ -74,6 +92,8 @@ let mainFailed = $state(false);
 let moreFailed = $state(false);
 let fetched = $state(false);
 let generation = 0;
+/** The range the shown data was loaded for (week presets are aligned by the backend). */
+let range = $state<TimeRange | null>(null);
 
 const live = createLive({ relevant: RELEVANT, header: true, load: () => load(current) });
 
@@ -92,16 +112,21 @@ $effect(() => {
 async function load(q: WindowsQuery): Promise<number | null | undefined> {
   const mine = ++generation;
   loading = true;
-  const range = spanRange(q, new Date());
+  const span = await resolveSpan(q, new Date());
+  if (mine !== generation) return undefined;
+  range = span;
   // The strip says whether the account has 5-hour windows, which decides the tabs.
-  const [s, second] = await Promise.all([
-    commands.windowStrip(range),
+  const [s, second, latest] = await Promise.all([
+    commands.windowStrip(span),
     q.tab === "list"
-      ? commands.listWindows({ range, limit: null }, null, PAGE)
+      ? commands.listWindows({ range: span, limit: null }, null, PAGE)
       : q.tab === "weeks"
-        ? commands.listWeeks(range)
+        ? commands.listWeeks(span)
         : Promise.resolve(null),
+    commands.latestDigest(),
   ]);
+  // The card's code comes with its data, so it appears with the rest instead of moving it.
+  if (latest.status === "ok" && latest.data) await showDigest(latest.data);
   if (mine !== generation) return undefined;
   loading = false;
   fetched = true;
@@ -126,12 +151,34 @@ async function load(q: WindowsQuery): Promise<number | null | undefined> {
   return s.status === "ok" && !mainFailed ? Math.min(...stamps) : null;
 }
 
+async function showDigest(summary: WeeklySummary) {
+  if (summary.window_id === dismissed) return;
+  try {
+    DigestCard = await loadDigestCard();
+    digest = summary;
+  } catch {
+    // The card is extra: without its code the page shows the rest.
+  }
+}
+
+$effect(() => {
+  const summary = preset?.digest;
+  if (summary) untrack(() => void showDigest(summary));
+});
+
+function closeDigest() {
+  if (!digest) return;
+  dismissDigest(digest.window_id);
+  dismissed = digest.window_id;
+  digest = null;
+}
+
 async function loadMore() {
   if (!cursor || loading) return;
   const mine = generation;
   loading = true;
   const result = await commands.listWindows(
-    { range: spanRange(current, new Date()), limit: null },
+    { range: range ?? spanRange(current, new Date()), limit: null },
     cursor,
     PAGE,
   );
@@ -177,8 +224,17 @@ const missing = $derived(
     <Segmented value={current.tab} options={tabs} label={t("windows-tabs")} onchange={(tab: WindowsTab) => apply({ tab })} />
     <SpanFilter value={current} onchange={apply} />
     <span class="grow"></span>
-    <ExportButton kind="windows" request={() => ({ kind: "windows", range: spanRange(current, new Date()) })} />
+    <ExportButton kind="windows" request={() => ({ kind: "windows", range: range ?? spanRange(current, new Date()) })} />
   </search>
+
+  {#if digest && DigestCard}
+    <DigestCard
+      summary={digest}
+      last={isLastWeek(digest, Date.now())}
+      href={hrefFor("windows", String(digest.window_id), text)}
+      ondismiss={closeDigest}
+    />
+  {/if}
 
   {#if missing || (current.tab === "strip" && !strip && fetched)}
     <LoadError onretry={() => void live.run()} />

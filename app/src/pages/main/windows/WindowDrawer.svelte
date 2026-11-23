@@ -2,6 +2,8 @@
   One window at `#windows/<id>` (Step 17a), as a modal side drawer over the page. Escape or
   "Close" goes back where it was opened from (Step 18e), else to the list with its filters.
 
+  - Weekly summary (Step 18g-b): a closed weekly window's summary first, stored or recomputed,
+    with the toast's lines (a summary toast opens this drawer).
   - Usage: the measured readings (none for an estimated window, and the note says so).
   - Session contributions: the four largest sessions and the rest, stacked, each share spread
     over time like its cost (`≈`). The share table under it is the same data as text, with
@@ -24,6 +26,7 @@ import {
   commands,
   type LimitKind,
   type Scope,
+  type WeeklySummary,
   type WindowDetail,
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
@@ -35,6 +38,7 @@ import { createLive } from "../live.svelte";
 import { nav } from "../nav.svelte";
 import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
+import { type DigestCardComponent, isLastWeek, loadDigestCard } from "./lazyDigest";
 import { contribColor, contribSeries, nearestIndex, stackMax, stackPaths } from "./view";
 
 interface Props {
@@ -43,11 +47,13 @@ interface Props {
   query: string;
   /** Synthetic data for the gallery; skips the backend. */
   preset?: WindowDetail | null;
+  /** The gallery's summary for `preset`. */
+  presetDigest?: WeeklySummary | null;
   /** In the page flow, not modal (the gallery). */
   inline?: boolean;
 }
 
-let { id, query, preset = null, inline = false }: Props = $props();
+let { id, query, preset = null, presetDigest = null, inline = false }: Props = $props();
 
 const W = 600;
 const H = 160;
@@ -55,6 +61,24 @@ let dialog: HTMLDialogElement;
 let detail = $state<WindowDetail | null>(null);
 let loaded = $state(false);
 let hover = $state<number | null>(null);
+let digest = $state<WeeklySummary | null>(null);
+let DigestCard = $state<DigestCardComponent | null>(null);
+
+/** Only a closed weekly window (the whole-account limit) has a summary. */
+function summarized(d: WindowDetail | null): boolean {
+  const w = d?.window;
+  return w != null && w.kind === "weekly_all" && w.scope == null && !w.open;
+}
+
+async function loadDigest(summary: WeeklySummary | null) {
+  if (!summary) return;
+  try {
+    DigestCard = await loadDigestCard();
+    digest = summary;
+  } catch {
+    // The summary is extra: the drawer shows the rest without it.
+  }
+}
 
 const live = createLive({
   relevant: new Set<CoreEvent["type"]>([
@@ -65,6 +89,11 @@ const live = createLive({
   ]),
   load: async () => {
     const r = await commands.getWindow(id);
+    if (r.status === "ok" && summarized(r.data) && !digest) {
+      // Its code and data before the first paint, so the summary does not push the rest down.
+      const g = await commands.getDigest(id);
+      if (g.status === "ok") await loadDigest(g.data);
+    }
     loaded = true;
     if (r.status !== "ok") return null;
     detail = r.data;
@@ -77,6 +106,7 @@ onMount(() => {
   else dialog.showModal();
   if (preset) {
     detail = preset;
+    void loadDigest(presetDigest);
     loaded = true;
     live.state.at = preset.generated_at;
     return;
@@ -202,6 +232,10 @@ function time(ms: number): string {
         {#if w.estimated}<span class="tag">{t("windows-estimated")}</span>{/if}
       </div>
     </header>
+
+    {#if digest && DigestCard}
+      <DigestCard summary={digest} last={isLastWeek(digest, Date.now())} />
+    {/if}
 
     <section>
       <h3>{t("window-curve")}</h3>

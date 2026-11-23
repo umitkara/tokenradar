@@ -207,12 +207,16 @@ pub struct WeeklySummary {
     /// The attribution behind the project line; `None` before the window was attributed.
     #[serde(default)]
     pub basis: Option<Basis>,
+    /// [`Self::delta`], filled when read so the UI shows it without computing it (Step 18g-b).
+    /// Never stored: it follows from the fields above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<WeekDelta>,
 }
 
 impl WeeklySummary {
     pub fn from_digest(d: &WeeklyDigest, generated_at: Timestamp) -> Self {
         let w = &d.window;
-        Self {
+        let mut s = Self {
             window_id: w.id,
             starts_at: w.starts_at,
             resets_at: w.resets_at,
@@ -233,7 +237,10 @@ impl WeeklySummary {
                 cost: p.cost,
             }),
             basis: w.basis,
-        }
+            change: None,
+        };
+        s.change = s.delta();
+        s
     }
 
     /// Nothing happened that week: no usage and no reading above zero.
@@ -257,6 +264,7 @@ impl WeeklySummary {
     fn to_row(&self) -> Option<StoredDigest> {
         let mut kept = self.clone();
         kept.recomputed = false;
+        kept.change = None;
         let fields = serde_json::to_string(&kept).ok()?;
         Some(StoredDigest {
             window_id: self.window_id,
@@ -277,6 +285,7 @@ impl WeeklySummary {
         match serde_json::from_str::<Self>(&row.fields) {
             Ok(mut s) => {
                 s.recomputed = false;
+                s.change = s.delta();
                 Some(s)
             }
             Err(error) => {

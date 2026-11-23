@@ -5,17 +5,27 @@
 <script lang="ts">
 import type { Overview } from "../../../lib/ipc/bindings";
 import ChartSection from "./ChartSection.svelte";
+import type { ChartExtra, ChartRange } from "./chart";
 import NowSection from "./NowSection.svelte";
 import OtherSection from "./OtherSection.svelte";
 import PlanSection from "./PlanSection.svelte";
 import TopSection from "./TopSection.svelte";
 import WeekSection from "./WeekSection.svelte";
 
-let { overview }: { overview: Overview } = $props();
+/** The chart's range and what it needs beyond the overview (`chart.ts`). */
+export interface ChartState {
+  range: ChartRange;
+  extra: ChartExtra | null;
+  failed?: boolean;
+  onrange: (range: ChartRange) => void;
+  onretry?: () => void;
+}
+
+let { overview, chart }: { overview: Overview; chart: ChartState } = $props();
 </script>
 
 <NowSection {overview} />
-<ChartSection {overview} />
+<ChartSection {overview} {...chart} />
 <WeekSection {overview} />
 <TopSection {overview} />
 <div class="pair">

@@ -2,12 +2,20 @@
 // &range=all`, `#patterns?range=4w&metric=percent`. Same rules as the sessions list
 // (`sessions/filter.ts`): only non-default values are written, in a fixed order, and anything
 // unreadable falls back to its default.
+//
+// "This week", "4 weeks" and "12 weeks" are aligned to the weekly limit's windows (Step 18g-b,
+// ADR-077): the backend's `week_range(n)` is this week and the n−1 closed ones before it. The
+// URL keeps the same words (`range=4w`), so an old link still opens; only its span is aligned.
 
-import type { HeatMetric, TimeRange } from "../../../lib/ipc/bindings";
+import { commands, type HeatMetric, type TimeRange } from "../../../lib/ipc/bindings";
+import { inTauri } from "../../../lib/ipc/runtime";
 import { day, formatDay, localDay, oneOf, queryText } from "../sessions/filter";
 
-export type SpanPreset = "4w" | "12w" | "all" | "custom";
-export const SPAN_PRESETS: readonly SpanPreset[] = ["4w", "12w", "all", "custom"];
+export type SpanPreset = "week" | "4w" | "12w" | "all" | "custom";
+export const SPAN_PRESETS: readonly SpanPreset[] = ["week", "4w", "12w", "all", "custom"];
+
+/** Weeks of a week-aligned preset. */
+const WEEKS: Partial<Record<SpanPreset, number>> = { week: 1, "4w": 4, "12w": 12 };
 
 export interface SpanQuery {
   range: SpanPreset;
@@ -18,10 +26,15 @@ export interface SpanQuery {
 
 const DAY_MS = 86_400_000;
 
-/** The backend range for `now`; "all" starts at the epoch. */
+/**
+ * The range without asking the backend: week presets as whole 7-day spans back from `now`.
+ * The fallback of `resolveSpan` (no backend, or `week_range` failed); "all" starts at the epoch.
+ */
 export function spanRange(q: SpanQuery, now: Date): TimeRange {
   const end = now.getTime();
   switch (q.range) {
+    case "week":
+      return { from: end - 7 * DAY_MS, to: end };
     case "4w":
       return { from: end - 28 * DAY_MS, to: end };
     case "12w":
@@ -38,6 +51,16 @@ export function spanRange(q: SpanQuery, now: Date): TimeRange {
     case "all":
       return { from: 0, to: end };
   }
+}
+
+/** The range a page queries: week presets aligned to the weekly windows by the backend. */
+export async function resolveSpan(q: SpanQuery, now: Date): Promise<TimeRange> {
+  const weeks = WEEKS[q.range];
+  if (weeks != null && inTauri()) {
+    const r = await commands.weekRange(weeks);
+    if (r.status === "ok") return r.data;
+  }
+  return spanRange(q, now);
 }
 
 export function parseSpan(p: URLSearchParams, fallback: SpanPreset): SpanQuery {

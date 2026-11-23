@@ -2326,6 +2326,11 @@ export type WeeklySummary = {
 	previous?: PreviousWeek | null,
 	/**  The attribution behind the project line; `None` before the window was attributed. */
 	basis?: Basis | null,
+	/**
+	 *  [`Self::delta`], filled when read so the UI shows it without computing it (Step 18g-b).
+	 *  Never stored: it follows from the fields above.
+	 */
+	change?: WeekDelta | null,
 };
 
 /**  Where the widget lives. */

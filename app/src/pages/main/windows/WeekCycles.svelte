@@ -6,15 +6,18 @@
     are `≈` (calibrated local use, no "Other"), so they need not add up to the peak; the note
     under the table says so. The day the limit was hit has a critical outline, and the
     "Hit the limit" column names it in words.
+  - Change (Step 18g-b): the peak in points and the cost in percent against the week before, the
+    weekly summary's own numbers (`WeekDelta`); `≈` when either week is estimated. The open week
+    has none: its peak is not final.
   - Scoped limits (Fable) get a column each; Anthropic's breakdown comes last.
   - Narrow (Step 18d): below 900 px the table would scroll sideways, with its scrollbar far
     below the fold. Instead the tracks tighten and the breakdown moves to a second line of its
     row; its header stays for screen readers only.
 -->
 <script lang="ts">
-import { pct, weekdayClock } from "../../../lib/i18n/format";
+import { pct, signed, weekdayClock } from "../../../lib/i18n/format";
 import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
-import type { CycleRow, Scope, WeekCycles } from "../../../lib/ipc/bindings";
+import type { CycleRow, Scope, WeekCycles, WeekDelta } from "../../../lib/ipc/bindings";
 import { usd } from "../../panel/detail";
 import { basisStyle, peakStyle } from "../basis";
 import { surfaceKey } from "../overview/view";
@@ -35,10 +38,10 @@ const scale = $derived(dayMax(data.items));
 // (no calibration) are exact and stay as they are.
 const lowDays = $derived(!scale.byCost && data.day_basis.dim);
 const columns = $derived(
-  `minmax(150px, auto) 150px 72px minmax(96px, auto) minmax(170px, 1fr)${" 84px".repeat(data.scopes.length)} minmax(180px, 0.7fr)`,
+  `minmax(150px, auto) 150px 72px 84px minmax(96px, auto) minmax(170px, 1fr)${" 84px".repeat(data.scopes.length)} minmax(180px, 0.7fr)`,
 );
 const narrow = $derived(
-  `minmax(96px, auto) minmax(96px, 1fr) 56px minmax(64px, auto) minmax(140px, 1.4fr)${" 56px".repeat(data.scopes.length)}`,
+  `minmax(96px, auto) minmax(96px, 1fr) 56px 72px minmax(64px, auto) minmax(140px, 1.4fr)${" 56px".repeat(data.scopes.length)}`,
 );
 
 function money(micro: number): string {
@@ -78,6 +81,20 @@ function dayTip(r: CycleRow, i: number): string {
   return t("windows-day-tip", { when, value: value(d.percent, true), cost: money(d.cost) });
 }
 
+function deltaParts(d: WeekDelta): { peak: string | null; cost: string | null } {
+  const approx = d.approx ? "yes" : "no";
+  return {
+    peak:
+      d.peak_points == null
+        ? null
+        : t("windows-delta-peak", { delta: signed(locale(), d.peak_points, false), approx }),
+    cost:
+      d.cost_percent == null
+        ? null
+        : t("windows-delta-cost", { delta: signed(locale(), d.cost_percent, true), approx }),
+  };
+}
+
 function surfaces(r: CycleRow): string {
   return r.breakdown
     .filter((b) => (b.percent ?? 0) > 0)
@@ -95,6 +112,7 @@ function surfaces(r: CycleRow): string {
     <span role="columnheader">{t("windows-col-week")}</span>
     <span role="columnheader">{t("windows-col-days")}</span>
     <span role="columnheader" class="num">{t("windows-col-peak")}</span>
+    <span role="columnheader" class="num" title={t("windows-col-delta-tip")}>{t("windows-col-delta")}</span>
     <span role="columnheader">{t("windows-col-hit")}</span>
     <span role="columnheader">{t("windows-col-projects")}</span>
     {#each data.scopes as s (JSON.stringify(s))}
@@ -124,6 +142,15 @@ function surfaces(r: CycleRow): string {
       </span>
       <span role="cell" class="num readout" class:dim={peak.dim} title={peak.dim ? t("main-dim-tip") : undefined}>
         {value(w.peak_percent, peak.approx)}<Stale on={peak.stale} />
+      </span>
+      <span role="cell" class="num delta" title={t("windows-col-delta-tip")}>
+        {#if r.delta}
+          {@const d = deltaParts(r.delta)}
+          <span class="readout">{d.peak ?? t("value-none")}</span>
+          {#if d.cost}<span class="readout dim">{d.cost}</span>{/if}
+        {:else}
+          <span class="readout dim">{t("value-none")}</span>
+        {/if}
       </span>
       <span role="cell" class="hit" class:crit={r.hit_at != null}>
         {#if r.hit_at != null}<span class="mark" aria-hidden="true">!</span>{/if}
@@ -280,6 +307,12 @@ function surfaces(r: CycleRow): string {
   .num {
     text-align: right;
   }
+  .delta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 16px;
+  }
   .readout {
     font-size: 12px;
     font-family: var(--font-mono);
@@ -359,7 +392,7 @@ function surfaces(r: CycleRow): string {
       white-space: nowrap;
     }
     .surfaces {
-      grid-column: 5 / -1;
+      grid-column: 6 / -1;
       grid-row: 2;
     }
   }

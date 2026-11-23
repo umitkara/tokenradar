@@ -50,7 +50,6 @@ main-cost-tip = API fiyatlarıyla hesaplanır; fatura değildir.
 
 ## Grafikler
 
-main-chart-7d = Son 7 gün
 # Yüzde grafiğinin ekran okuyucu özeti. $name limit, $pct son değeridir.
 chart-alt = { $name }, son 7 gün, son değer { PCT($pct) }
 chart-empty = Bu aralıkta henüz okuma yok.
@@ -438,3 +437,74 @@ export-privacy = Yalnızca kullanım ve meta veri. İstem ya da yanıt yok.
 export-save = Kaydet…
 export-saved = Kaydedildi: { $path }
 export-failed = Dosya yazılamadı: { $error }
+
+## Haftalık odak (Adım 18g-b, ADR-077)
+
+overview-chart = Limit kullanımı
+overview-chart-range = Grafik aralığı
+overview-chart-week = Bu hafta
+overview-chart-7d = 7 gün
+overview-chart-30d = 30 gün
+pace-this-week = Bu hafta
+# $date: haftanın ilk günü, ör. "18 Kas".
+pace-week-of = { $date } haftası
+pace-day = { $n }. gün
+# $n: bandın kapsadığı eski hafta sayısı.
+pace-band = Daha eski { $n } hafta (en düşük–en yüksek)
+pace-band-value = { $low }–{ $high }
+pace-now = Şimdi
+pace-empty = Bu hafta henüz haftalık okuma yok.
+pace-first = Şimdi { $now }. Karşılaştırma ilk hafta kapanınca başlar.
+# $when: last (hemen önceki hafta) | dated (daha eski bir hafta, $date). $before ve $now yüzdedir.
+pace-compare = { $when ->
+    [last] Geçen hafta bu anda limitin { TR_SUFFIX($before, "poss") } kullanılmıştı; şimdi { $now }.
+   *[dated] { $date } haftasında bu anda limitin { TR_SUFFIX($before, "poss") } kullanılmıştı; şimdi { $now }.
+}
+pace-gap = { $when ->
+    [last] Geçen haftanın bu anından okuma yok; şimdi { $now }.
+   *[dated] { $date } haftasının bu anından okuma yok; şimdi { $now }.
+}
+pace-unmeasured = Okuması olmayan { $n } tahmini hafta çizilmedi.
+span-week = Bu hafta
+windows-col-delta = Fark
+windows-col-delta-tip = Bir önceki haftaya göre: tepe puan, maliyet yüzde olarak. Açık haftada fark yoktur.
+# $delta: işaretli sayı, ör. "+12" ya da "−8". $approx: yes | no.
+windows-delta-peak = { $approx ->
+    [yes] ≈
+   *[no] {""}
+}{ $delta } puan
+windows-delta-cost = maliyet { $approx ->
+    [yes] ≈
+   *[no] {""}
+}{ $delta }
+window-digest = Haftalık özet
+window-digest-peak = Tepe { $approx ->
+    [yes] ≈
+   *[no] {""}
+}{ PCT($pct) }
+window-digest-stored = Saklandı: { $date }
+window-digest-stored-tip = Özetin, hafta kapandığı andaki hâli.
+window-digest-recomputed = Sonradan hesaplandı
+window-digest-recomputed-tip = Bu hafta kapandığında özet saklanmadı; arşivden şimdi hesaplandı.
+window-digest-dismiss = Özeti kapat
+window-digest-open = Haftayı aç
+patterns-thresholds = Haftalık eşik günleri
+patterns-thresholds-empty = Henüz okuması olan kapanmış hafta yok. İlk hafta kapanınca burada görünür.
+patterns-threshold-days = Sıfırlanmadan itibaren haftanın günleri, 1'den 7'ye
+patterns-threshold-words = Geçilen eşikler
+# $pct: %75, %90 ya da %100; $day: sıfırlanmadan itibaren 1–7; $gap: okumalardaki bir boşlukta geçildiyse yes.
+patterns-threshold-crossed = { $pct }: { $gap ->
+    [yes] en geç { $day }. gün
+   *[no] { $day }. gün
+}
+patterns-threshold-tip = { $pct } geçildi: { $at }
+patterns-threshold-gap-tip = { $pct }, okumalardaki bir boşlukta, { $at } öncesinde geçildi
+patterns-threshold-none = %75'e ulaşılmadı (tepe { $peak })
+patterns-threshold-none-nopeak = %75'e ulaşılmadı
+patterns-threshold-peak = tepe { $peak }
+# $n haftanın $reached tanesinde $pct geçildi; $day tipik gün.
+patterns-threshold-typical = { TR_SUFFIX($pct, "acc") } çoğunlukla { $day }. günde geçiyorsunuz ({ $n } haftanın { $reached } tanesinde).
+patterns-threshold-legend = Geçilen eşik
+patterns-threshold-legend-gap = Boşlukta geçildi
+patterns-threshold-unmeasured = Okuması olmayan { $n } tahmini hafta dahil edilmedi.
+patterns-mix-single = Bu aralıkta tek hafta var: payları tek sütunda.

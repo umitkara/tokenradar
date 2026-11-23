@@ -273,6 +273,11 @@ fn summaries_are_stored_once_and_older_weeks_are_recomputed() {
     assert!(list[1].recomputed && list[2].recomputed);
     assert_eq!(list[1].previous.map(|p| p.cost), Some(MicroUsd(4_000_000)));
     assert_eq!(list[2].previous, None, "nothing before week 3");
+    // The change comes filled, stored or not, so the UI never computes it.
+    assert!(list[1].change.is_some());
+    assert_eq!(list[1].change, list[1].delta());
+    assert_eq!(list[0].change, made.delta());
+    assert_eq!(list[2].change, None);
 
     // The open week has no summary.
     let open = list_weeks(&e.store, &ctx, TimeRange::new(ts(T0), ts(T0 + HOUR)))

@@ -3,24 +3,40 @@
   going, what is using it, how much value am I getting (design-language.md §5). Everything comes
   from `get_overview`; the page lays it out.
 
+  - The chart's range lives in the URL fragment (`#overview?chart=30d`); what it needs beyond
+    `get_overview` loads with it, so the first paint has the pace view (Step 18g-b).
   - Refreshes from core events while visible (usage, limits, calibration), at most every 10 s,
     and in full whenever the window becomes visible again (`live.svelte.ts`). The title row shows
     when it last read the data; a failed refresh keeps the old data (Step 18f).
 -->
 <script lang="ts">
-import { onMount, tick } from "svelte";
+import { onMount, tick, untrack } from "svelte";
 import Card from "../../../lib/components/Card.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { type CoreEvent, commands, type Overview } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
+import {
+  type ChartExtra,
+  type ChartRange,
+  loadChartExtra,
+  parseOverviewQuery,
+  toOverviewQuery,
+} from "../overview/chart";
 import OverviewBody from "../overview/OverviewBody.svelte";
+import { hrefFor } from "../router";
 
-let _props: { param: string | null } = $props();
+let { query }: { param: string | null; query: string } = $props();
 
 let overview = $state<Overview | null>(null);
 let loaded = $state(!inTauri());
+const range = $derived(parseOverviewQuery(query).chart);
+let extra = $state<ChartExtra | null>(null);
+let extraFailed = $state(false);
+/** The range `extra` belongs to: a range change shows a placeholder, not the old range's data. */
+let extraRange = $state<ChartRange | null>(null);
+let chartGeneration = 0;
 
 /** Events that change what the page shows. */
 const RELEVANT = new Set<CoreEvent["type"]>([
@@ -34,15 +50,41 @@ const live = createLive({
   relevant: RELEVANT,
   header: true,
   load: async () => {
-    const result = await commands.getOverview();
+    const asked = range;
+    const [result] = await Promise.all([commands.getOverview(), loadChart(asked)]);
     loaded = true;
     if (result.status !== "ok") return null;
     const first = overview == null;
     overview = result.data;
     if (first) void markPainted();
-    return result.data.generated_at;
+    return extraFailed ? null : result.data.generated_at;
   },
 });
+
+async function loadChart(asked: ChartRange) {
+  const mine = ++chartGeneration;
+  const got = await loadChartExtra(asked, Date.now());
+  if (mine !== chartGeneration) return;
+  extraFailed = got == null;
+  if (got) {
+    extra = got;
+    extraRange = asked;
+  }
+}
+
+// A range change loads only the chart; the first load is `live.run`'s.
+let seen: ChartRange | null = null;
+$effect(() => {
+  const asked = range;
+  untrack(() => {
+    if (seen != null && seen !== asked && inTauri()) void loadChart(asked);
+    seen = asked;
+  });
+});
+
+function setRange(next: ChartRange) {
+  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: next }));
+}
 
 /** `overview:data`: from navigation to the first paint with data (perf budget, Step 15b). */
 async function markPainted() {
@@ -67,7 +109,16 @@ onMount(() => {
   {:else if !overview}
     <LoadError onretry={() => void live.run()} />
   {:else}
-    <OverviewBody {overview} />
+    <OverviewBody
+      {overview}
+      chart={{
+        range,
+        extra: extraRange === range ? extra : null,
+        failed: extraFailed,
+        onrange: setRange,
+        onretry: () => void loadChart(range),
+      }}
+    />
   {/if}
 </div>
 
