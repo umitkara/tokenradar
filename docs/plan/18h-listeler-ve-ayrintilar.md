@@ -8,21 +8,27 @@
 
 Oturumlar ve Projeler sayfalarında bir listeden doğal olarak beklenenleri yerine koymak: özet, sıralama, satır eylemleri ve elde olup gösterilmeyen ayrıntılar. Projeler sayfasını Oturumlar'ın düzeyine getirmek.
 
-## Kullanıcıyla kararlaştırılanlar (2026-11-22)
+## Kullanıcıyla kararlaştırılanlar
 
-- Bu tema yapılır (bkz. 18e, dizinin kapsamı).
-
-## Önerilen kararlar (kullanıcı onayı bekliyor)
-
-1. **Özet satırı:** listenin üstünde "128 oturum · $412,30 · 96,4 Mn token", filtrelenmiş kümenin tamamı için (yüklenen sayfalar için değil). Değerler ayrı bir toplam sorgusundan gelir.
-2. **Sıralama sütun başlığından:** başlığa tıklamak sıralar, yeniden tıklamak yönü çevirir. Açılır liste kalkar; dar düzende kalır. URL'ye `dir=asc` eklenir.
-3. **Oturum eylemleri (ayrıntı sayfasında):** oturum kimliğini kopyala, `claude --resume <kimlik>` komutunu kopyala. Liste satırında eylem yoktur (satır yüksekliği ve klavye modeli korunur).
-4. **Proje eylemleri:** proje ayrıntısında "Klasörü aç" ve "Yolu kopyala". Klasör, oturumdaki gibi yalnızca arka uçtan ve veritabanındaki yolla açılır.
-5. **Token kırılımı:** oturum ve proje ayrıntısında dört satır (girdi, çıktı, cache okuma, cache yazma), Genel Bakış'taki gibi. Listede tek sayı kalır; ipucunda kırılım.
-6. **Git dalı:** arama dalı da tarar; oturum listesinde dal filtresi yoktur (önce aramanın yetip yetmediği görülür).
-7. **Proje ayrıntısında kapsam:** başlık okumaları sayfadaki aralık seçiciyi izler; "tüm zamanlar" bir aralık seçeneğidir. Bugün başlık tüm zamanları, alttaki liste son 30 günü gösteriyor.
-8. **Canlı işaret:** proje listesinde, çalışan oturumu olan projede nokta.
-9. **Proje seçici:** 200 proje sınırı kalkar; seçici aranabilir olur (ADR-068'de yerel `<select>` seçilmişti, bu onu değiştirir).
+- (2026-11-22) Bu tema yapılır (bkz. 18e, dizinin kapsamı).
+- (2026-11-24) Önerilen kararlar 1, 3, 4, 5, 6 ve 8 yazıldığı gibi onaylandı:
+  - özet satırı;
+  - oturum ve proje eylemleri;
+  - token kırılımı;
+  - aramada dal;
+  - canlı işaret.
+- (2026-11-24) **Sıralama (karar 2):** başlıktan sıralanır, `dir=asc` eklenir.
+  - Oturum listesinin zaman sütunu son etkinliği gösterir; varsayılan sıralamanın başlığı budur.
+  - Başlangıç ipucunda ve ayrıntıda kalır.
+  - "Başlangıç" sıralaması kalkar, yerine "Süre" gelir.
+  - Sıralanabilir başlıklar: zaman, süre, maliyet, token, etki.
+- (2026-11-24) **Proje ayrıntısında kapsam (karar 7):** sayfanın üstünde tek bir aralık seçici vardır; "Tüm zamanlar" da seçeneklerden biridir.
+  - Seçiciyi izleyenler: başlık, model karışımı, en pahalı oturumlar ve liste.
+  - 8 haftalık çubuklar sabit kalır.
+  - Listeden açılınca listenin aralığı taşınır. Varsayılan 30 gündür.
+- (2026-11-24) **Proje seçici (karar 9):** aranabilir ARIA 1.2 combobox.
+  - Geçici olmayan bütün projeleri listeler; ad ve yolda aranır.
+  - Kararlar ADR-078'de.
 
 ## Önce oku
 

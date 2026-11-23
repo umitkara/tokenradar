@@ -1977,3 +1977,33 @@
   - Boşluktan sonra fark edilen eşik geçişi "en geç N. gün" diye yazılır; işareti kesikli ve içi boştur.
   - Önceki haftaların opaklıkları %62, %46, %34, %26; eski haftaların bandı %12. Renk limite bağlı kalır (ADR-066).
   - Haftalık döngüler tablosunun geniş düzeni: Günler 126–150 px, Fark en az 72 px (yer varsa genişler, yoksa kırılır), En çok etkileyen projeler ve kırılım en az 150 px. Bir kapsamlı limitle en küçük toplam 900 px'tir; dar düzene geçiş eşiği değişmez.
+
+### ADR-078 — Listeler ve ayrıntılar: toplam satırı, başlıktan sıralama, sayfa aralığı, aranabilir proje seçici
+
+**Durum:** Önerildi (2026-11-24, Adım 18h). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı.
+
+- **Bağlam:**
+  - Oturumlar ve Projeler listesi bir listeden beklenenleri tam vermiyordu: toplam yoktu, sıralama ayrı bir açılır listedeydi ve yalnızca azalan yöndeydi.
+  - Ayrıntı sayfaları eldeki bazı verileri göstermiyordu: zamanlar, token kırılımı ve model başına tablo.
+  - Varsayılan sıralama son etkinlikti, ama zaman sütunu başlangıcı gösteriyordu. Son etkinliğin bir sütunu yoktu.
+  - Proje ayrıntısında başlık tüm zamanları, gömülü oturum listesi ise kendi seçicisiyle son 30 günü gösteriyordu.
+  - Proje seçici yerel bir `<select>`'ti ve 200 projeyle sınırlıydı (ADR-068).
+- **Karar:**
+  - **Özet satırı (kullanıcı kararı):**
+    - Listenin üstünde, filtrelenmiş kümenin tamamı için sayı, maliyet ve token gösterilir; yalnızca yüklenen sayfalar sayılmaz.
+    - Değerler ayrı bir toplam sorgusundan gelir (`session_totals`, `project_totals`). Bu sorgu liste sorgusuyla aynı `WHERE` kurucusunu paylaşır ve ilk boyamayı beklemeden ayrı yüklenir.
+  - **Sıralama sütun başlığından (kullanıcı kararı):**
+    - Başlığa tıklamak sıralar, yeniden tıklamak yönü çevirir. Geniş düzende açılır liste kalkar; dar düzende kalır. Yön URL'de `dir=asc` olarak durur.
+    - Oturum listesinin zaman sütunu son etkinliği gösterir ve varsayılan sıralamanın başlığıdır. Başlangıç ipucunda ve ayrıntıda kalır. "Başlangıç" sıralaması kalkar, yerine "Süre" sıralaması gelir.
+  - **Oturum eylemleri (kullanıcı kararı):** ayrıntı sayfasında oturum kimliği ve `claude --resume <kimlik>` komutu kopyalanır. Liste satırında eylem yoktur.
+  - **Proje eylemleri (kullanıcı kararı):** proje ayrıntısında "Klasörü aç" ve "Yolu kopyala" vardır. Klasör yalnızca arka uçtan, veritabanındaki yolla açılır (`open_project_dir`).
+  - **Token kırılımı (kullanıcı kararı):** oturum ve proje ayrıntısında dört satır vardır: girdi, çıktı, cache okuma, cache yazma. Listede tek sayı kalır, kırılım ipucundadır.
+  - **Git dalı (kullanıcı kararı):** arama dalı da tarar. Ayrı bir dal filtresi yoktur.
+  - **Proje ayrıntısında kapsam (kullanıcı kararı):**
+    - Sayfanın üstünde tek bir aralık seçici vardır ve "Tüm zamanlar" da seçeneklerden biridir.
+    - Başlık, model karışımı, en pahalı oturumlar ve liste bu seçiciyi izler. 8 haftalık çubuklar trend olarak sabit kalır.
+    - Listeden açılan ayrıntı listenin aralığını taşır. Varsayılan 30 gündür.
+  - **Canlı işaret (kullanıcı kararı):** proje listesinde, çalışan oturumu olan projenin yanında nokta görünür.
+  - **Proje seçici (kullanıcı kararı):**
+    - 200 sınırı kalkar. Seçici, ad ve yolda aranabilen bir ARIA 1.2 combobox olur. Bu, ADR-068'deki yerel `<select>` kararının yerini alır.
+    - Geçici dizinler seçicide görünmez (ADR-069).
