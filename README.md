@@ -19,7 +19,7 @@ TokenRadar sits in the Windows tray and shows how much of your **Claude Code** 5
 
 - **Live limits in the tray.** A two-ring icon shows the weekly limit (outer ring) and the 5-hour window (inner ring). The tooltip has the exact numbers and reset times.
 - **Tray panel.** One click opens a small panel: both windows with their reset times, a projection of when a limit fills up, running sessions with their projects, and where every number comes from. Its **Details** view adds the pace against the time gone, the weekly time strip, a usage chart and each session's cost.
-- **Main window.** Overview, Windows, Sessions, Projects and Patterns pages: this week against the same point of last week, every weekly window with its peak and top projects, each session's and project's share of your limits, a weekday × hour heat map and the model mix over time. Export to CSV or JSON. The window exists only while you use it.
+- **Main window.** Overview, Windows, Sessions, Projects and Patterns pages: this week's pace against the same point of earlier weeks, every weekly window with its peak, change from the week before, top projects and kept summary, on which day of the week you usually cross 75, 90 and 100 %, each session's and project's share of your limits, a weekday × hour heat map and the model mix over time. Export to CSV or JSON. The window exists only while you use it.
 - **Notifications.** Thresholds you choose (75 %, 90 % and 100 % by default), a warning when the current pace fills a limit before it resets, a last warning before full, reset announcements and quiet hours. A **weekly summary** an hour after the weekly limit resets (peak, whether a limit filled up, API-equivalent cost, top project, change from the week before), and an optional daily one.
 - **Statusline bridge.** Claude Code's status line hands TokenRadar the exact `rate_limits` it gets from Anthropic, with no extra request (see below).
 - **Usage API, only with consent.** If you allow it, TokenRadar asks `api.anthropic.com` for your limit percentages every few minutes, the same request Claude Code makes.
@@ -32,7 +32,7 @@ TokenRadar sits in the Windows tray and shows how much of your **Claude Code** 5
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/main-windows-dark.png">
-    <img src="docs/img/main-windows-light.png" width="720" alt="The TokenRadar main window on the Windows page: one row per weekly limit window with a seven-day bar strip, the peak, whether it hit the limit, the top three projects with their estimated share, the Fable limit and Anthropic's breakdown">
+    <img src="docs/img/main-windows-light.png" width="720" alt="The TokenRadar main window on the Windows page: last week's summary card on top, then one row per weekly limit window with a seven-day bar strip, the peak, the change from the week before, whether it hit the limit, the top three projects with their estimated share, the Fable limit and Anthropic's breakdown">
   </picture>
   <br>
   <sub>The main window's Windows page (synthetic data).</sub>

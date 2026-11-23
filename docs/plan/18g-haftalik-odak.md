@@ -2,7 +2,7 @@
 
 | Sürüm | Bağımlılık | Tahmini süre | Durum |
 |---|---|---|---|
-| v0.3 (19'dan önce) | 18f | 2 oturum (18g-a çekirdek, 18g-b arayüz) | 🟨 18g-a ✅ |
+| v0.3 (19'dan önce) | 18f | 2 oturum (18g-a çekirdek, 18g-b arayüz) | ✅ |
 
 ## Amaç
 
@@ -88,12 +88,12 @@ Adım planlanırken:
 - [x] 18g-a: göç `0006_digests.sql`, yazma ve sorgular, testler.
 - [x] 18g-a: `week_pace`, `threshold_days`, `list_weeks` farkları, hafta hizalı aralık; testler ve benchmark.
 - [x] 18g-a: sentetik senaryolar.
-- [ ] 18g-b: grafik aralık seçici ve tempo görünümü (uPlot: çoklu seri, bant).
-- [ ] 18g-b: Pencereler (fark, özet kartı, çekmece özeti).
-- [ ] 18g-b: Örüntüler (eşik günleri, tek haftalı karışım).
-- [ ] 18g-b: `SpanFilter` hafta hizalı seçenekler; URL biçimi geriye uyumlu.
-- [ ] Ölçüm: sorgular p95 ≤ 50 ms (18g-a ✅, `docs/perf/2026-11-22-weekly-focus.md`), Genel Bakış veriyle ≤ 100 ms (18g-b, tempo grafiğiyle).
-- [ ] Belgeler: `architecture.md` §5–§6 (18g-a ✅), `design-language.md` (tempo grafiği, eşik günleri), README ekran görüntüsü (sentetik).
+- [x] 18g-b: grafik aralık seçici ve tempo görünümü (uPlot: çoklu seri, bant).
+- [x] 18g-b: Pencereler (fark, özet kartı, çekmece özeti).
+- [x] 18g-b: Örüntüler (eşik günleri, tek haftalı karışım).
+- [x] 18g-b: `SpanFilter` hafta hizalı seçenekler; URL biçimi geriye uyumlu.
+- [x] Ölçüm: sorgular p95 ≤ 50 ms (18g-a ✅, `docs/perf/2026-11-22-weekly-focus.md`), Genel Bakış veriyle ≤ 100 ms (18g-b, tempo grafiğiyle).
+- [x] Belgeler: `architecture.md` §5–§6 (18g-a ✅), `design-language.md` (tempo grafiği, eşik günleri), README ekran görüntüsü (sentetik).
 
 ## Teknik notlar ve tuzaklar
 
@@ -107,11 +107,11 @@ Adım planlanırken:
 
 ## Kabul kriterleri
 
-- [ ] "Bu hafta" görünümü, 0, 1–4 ve 5+ önceki haftada önerilen karardaki gibi çizer; tahmini haftalar ölçüm gibi görünmez.
-- [ ] Tempo cümlesindeki iki değer, aynı haftaların çekmecelerindeki okumalarla eşleşir (3 elle doğrulanmış örnek, gerçek verinin kopyasında).
-- [ ] Gönderilen haftalık özet saklanır ve çekmecede, bildirimdeki içerikle aynı görünür.
-- [ ] Eşik günleri kartı 5 saatlik penceresi olmayan hesapta boş durumda kalmaz (en az bir kapanmış hafta varsa).
-- [ ] Yeni sorgular p95 ≤ 50 ms; paket bütçesi (18e) geçer.
+- [x] "Bu hafta" görünümü, 0, 1–4 ve 5+ önceki haftada önerilen karardaki gibi çizer; tahmini haftalar ölçüm gibi görünmez.
+- [x] Tempo cümlesindeki iki değer, aynı haftaların çekmecelerindeki okumalarla eşleşir (3 elle doğrulanmış örnek, gerçek verinin kopyasında).
+- [x] Gönderilen haftalık özet saklanır ve çekmecede, bildirimdeki içerikle aynı görünür.
+- [x] Eşik günleri kartı 5 saatlik penceresi olmayan hesapta boş durumda kalmaz (en az bir kapanmış hafta varsa).
+- [x] Yeni sorgular p95 ≤ 50 ms; paket bütçesi (18e) geçer.
 
 ## Doğrulama
 
@@ -187,3 +187,64 @@ pnpm -C app build; node scripts/check-bundle-size.mjs
   - Çekmecede `get_digest(window_id)`, Pencereler başında `latest_digest()`.
 - **Aralıklar:** `week_range(n)` "N hafta"nın aralığını verir (bu hafta dahil). `SpanFilter`'ın URL biçimi geriye uyumlu kalmalı.
 - **Paket:** ilk yüklemede 6,4 KB pay kaldı (93,6 / 100 KB). Pencereler sayfasına eklenenler tembel yüklenmeli.
+
+### 18g-b (2026-11-23, arayüz)
+
+**Yapılanlar**
+
+- **Genel Bakış grafiği** (`overview/ChartSection.svelte`, `overview/chart.ts`, `lib/chart/PaceChart.svelte`, `lib/chart/pace.ts`):
+  - Kartın adı "Limit kullanımı". Köşede aralık seçici: Bu hafta (varsayılan) · 7 gün · 30 gün. Seçim adreste (`chart=`) durur.
+  - "Bu hafta": basamaklı uPlot serileri, x ekseni hafta başlangıcından geçen süre. Bu hafta 2 px ve dolgulu; önceki dört hafta 1,5 px ve azalan opaklıkta; daha eskiler en düşük–en yüksek bandı. "Şimdi" çizgisi, 75/90 eşikleri, ipucu ve sözlü lejant.
+  - Tempo cümlesi dört durumda: hafta yok, ilk hafta, karşılaştırma, boşluk. Karşılaştırılan hafta geçen hafta değilse tarihiyle anılır. Tahmini hafta sayısı notta.
+  - İlk boyama tempo verisini de içerir: `getOverview` ile `weekPace(12)` aynı `Promise.all`'da. Aralık değişince yalnızca grafik yeniden yüklenir.
+  - 30 gün: `getTimeseries` ile 5 saatlik ve haftalık çizgiler, oturum şeridi olmadan.
+- **Pencereler:**
+  - Haftalık döngülerde "Fark" sütunu: tepe puanı ve maliyet yüzdesi, `≈` ile tahmin, açık haftada `–`.
+  - Son kapanan haftanın özet kartı (`DigestCard.svelte`): bildirimin satırları, "Saklandı" ya da "Sonradan hesaplandı" etiketi, "Haftayı aç" bağlantısı, kapatma. Kart ve bildirim metinleri tembel yüklenir (`lazyDigest.ts`, `digestCatalog.ts`).
+  - Kapanmış haftalık pencerenin çekmecesinde o haftanın özeti en üstte (`get_digest`).
+  - Metin `digest.ts`'te `notifier::weekly_text`'in aynısı. Test, Rust testindeki EN metniyle birebir karşılaştırıyor.
+- **Örüntüler:**
+  - 5 saatlik penceresi olmayan hesapta limit riski yerine "Haftalık eşik günleri" kartı (`ThresholdCard.svelte`): tipik gün cümleleri, hafta başına 7 günlük iz ve 75/90/100 işaretleri, boşluktan sonraki geçiş kesikli ve "en geç N. gün".
+  - Tek haftalı aralıkta model karışımı tek yığılı sütun.
+- **Aralıklar:** `SpanFilter`'a "Bu hafta". Bu hafta, 4 hafta ve 12 hafta `week_range` ile limit haftalarına hizalı (`resolveSpan`); tarayıcıda gün aralığına düşer. URL belirteçleri değişmedi.
+- **Çekirdek (küçük):** `WeeklySummary.change` (hesaplanmış fark, saklanmaz). Arayüz farkı hesaplamasın diye.
+- **Biçim:** `format.ts`'e `signed` (Rust'taki gibi, eksi U+2212).
+- **Galeri:** "Haftalık odak" bölümü (0, 2 ve 8 önceki haftalı tempo), özet kartlı Pencereler, saklanmış ve sonradan hesaplanmış çekmece özeti, 5 saatlik penceresiz Örüntüler sahnesi (`gallery/weekly.ts`, sentetik).
+- **Testler:** vitest 288 (+ `pace.test.ts`, `digest.test.ts`, `filter.test.ts` eklemeleri); Rust `queries/tests/weekly.rs`'e `change` denetimi.
+- **Belgeler:** `design-language.md` (tempo grafiği, fark sütunu, özet kartı, eşik günleri, tek haftalı karışım, sözlük).
+
+**Uygulamada seçilenler (onay bekliyor)**
+
+- Grafiğin varsayılan aralığı "Bu hafta"; seçim adreste `chart=` ile durur.
+- 30 günlük görünümde oturum şeridi yok (30 güne sığmıyor).
+- Özet kartının kapatılması pencere başına `localStorage`'da tutulur (`tokenradar.digest.dismissed`). Kart yalnızca son 7 gün içinde kapanan hafta için gösterilir.
+- Toast başlığı ("Geçen hafta: …") yalnızca yeni kapanan haftada; çekmecedeki eski haftalar "Tepe %N" başlığını alır.
+- `WeeklySummary.change` çekirdekte hesaplanır (arayüz adımında küçük bir çekirdek değişikliği).
+- Boşluktan sonra fark edilen eşik geçişi "en geç N. gün" diye yazılır, işaret kesikli ve içi boş.
+- Önceki haftaların opaklıkları %62, %46, %34, %26; bant %12.
+- Haftalık döngüler tablosunun geniş düzeninde sütunlar daraldı: Günler 126–150 px, Fark en az 72 px (yer varsa genişler, yoksa satır kırılır), En çok etkileyen projeler ve Anthropic'in kırılımı en az 150 px. Böylece bir kapsamlı limitle en küçük toplam 900 px'te kalıyor ve dar düzene geçiş eşiği değişmiyor. Kırılımda her pay adıyla bölünmez boşlukla bağlı.
+
+**Doğrulama**
+
+- `pnpm check:all` temiz (vitest 288). `cargo test --workspace` geçti: core 639, app 109, CLI 29, i18n 16.
+- `cargo bench -p tokenradar-core --bench queries`: `week_pace/12w` p95 6,1 ms, `threshold_days/year` 31,2 ms, `list_weeks/year` 34,0 ms, `get_overview` 6,9 ms.
+- Paket: ilk yükleme 97,2 / 100 KB (en büyük açılış sayfası Genel Bakış), toplam 195,4 / 240 KB.
+- Genel Bakış'a geçiş, tempo grafiği veriyle boyanana kadar: medyan 66 ms (sentetik veritabanı, release). "7 gün" görünümüyle aynı. Rapor: `docs/perf/2026-11-23-weekly-focus-ui.md`.
+- Galeri sahneleri tarayıcıda gözden geçirildi (0/2/8 hafta tempo, eşik günleri, özet kartları, Fark sütunu).
+- **Gerçek verinin kopyası** (kullanıcı onayıyla kurulu uygulama kapatıldı; release derlemesinin portable kopyası, veritabanının `.backup` kopyası, v6'ya yükseltildi):
+  - Tempo cümlesinin iki değeri ve iki hafta öncesinin değeri üç örnekte, hem okumaların kendisiyle (hafta başı + aynı ofsetten önceki son okuma, 6 saat sınırı içinde) hem de aynı pencerelerin çekmece noktalarıyla (`get_window`) eşleşti. Değerler buraya yazılmadı.
+  - Yalnızca haftalık limitli hesapta Örüntüler eşik günleri kartını gösterdi (ölçülmüş haftalar satır olarak, tahmini haftalar notta). Pencereler'de "Sonradan hesaplandı" özet kartı göründü.
+  - Kopya ve ondan alınan görüntüler silindi; kurulu uygulama yeniden başlatıldı.
+- README Pencereler görüntüsü (açık/koyu) sentetik veriyle yenilendi.
+
+**Sapmalar**
+
+- Plan arayüz adımı diyordu. `WeeklySummary.change` çekirdekte eklendi: arayüz farkı hesaplamasın diye (hesaplama arayüzde yapılmaz kuralı).
+- Galeri İngilizce olduğu için Türkçe Fark metninin (`maliyet ≈+%107`) Tepe sütununa taşması ancak gerçek veri kopyasında görüldü ve düzeltildi.
+
+**Açık konular**
+
+- "Uygulamada seçilenler (onay bekliyor)" maddeleri kullanıcı onayı bekliyor. Onaylanınca ADR-077'ye 18g-b eki olarak işlenecek.
+- Galeride `gallery-sessions` Fluent anahtarı iki kez tanımlı (bu adımdan önce de vardı); konsolda hata veriyor. Kapsam dışı, ayrı bir düzeltme.
+- Ölçüm tuzağı (perf raporunda): `gen_synthetic --config-dir` var olmayan bir klasörü gösterirse uygulama birincil hesap olarak gerçek `~/.claude`'a düşer ve statusline okuması oraya yazılır.
+- İlk yüklemede 2,8 KB pay kaldı. Genel Bakış'a sonraki eklemeler tembel yüklenmeli.

@@ -133,6 +133,18 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - İki ve daha fazla çizgide grafiğin altında açıklama (legend) bulunur; tek çizgide kartın başlığı adı verir.
 - Grafik yalnızca ekrandayken kurulur. Tema ya da dil değişince yeniden kurulur; genişlik değişince yalnızca boyutlanır. Animasyon yoktur.
 
+### Tempo grafiği (Genel Bakış, Adım 18g-b, ADR-077)
+
+- Genel Bakış grafiğinin kartı "Limit kullanımı" adını taşır, köşesinde aralık seçici vardır: **Bu hafta** (varsayılan) · 7 gün · 30 gün. Seçim adreste durur (`chart=`). 30 günde oturum şeridi yoktur.
+- "Bu hafta" görünümünde x ekseni hafta başlangıcından geçen süredir; gün çizgileri bu haftanın gün adlarını taşır. Önceki haftalar kendi başlangıçlarına hizalanır, takvim gününe değil.
+- Eğriler basamaklıdır (okumalar tam sayı). Hepsi haftalık rengindedir (`--series-2`, ADR-066). Haftalar renkle değil kalınlık ve opaklıkla ayrışır:
+  - bu hafta: 2 px, altı %14 dolgulu;
+  - önceki dört hafta: 1,5 px, en yeniden eskiye %62, %46, %34, %26;
+  - daha eski haftalar: tek bir en düşük–en yüksek bandı, %12 dolgu.
+- 75/90 eşikleri zaman grafiğindeki gibi kesiklidir. "Şimdi" `--text-2` noktalı dikey çizgidir.
+- Grafiğin üstünde tek cümle: geçen haftanın bu anındaki değer ve şimdiki değer. Önceki hafta yoksa "karşılaştırma ilk hafta kapanınca başlar", o anda okuma yoksa (boşluk) yalnızca şimdiki değer yazılır.
+- Tahmini haftalar çizilmez; grafiğin altındaki not kaç haftanın dışarıda kaldığını söyler. İpucu her haftayı tarihiyle adlandırır, lejant da öyle.
+
 ### Oturum maliyet grafiği (Adım 16a)
 
 - 5 dakikalık kovalarda maliyet, model **ailesine** göre yığılmış çubuk. Kova sayısı 1.500'ü geçerse çekirdek kovaları genişletir; altta "Bir çubuk 5 dk" yazar.
@@ -171,14 +183,17 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 ### Pencereler sayfası (Adım 17a, ADR-070)
 
-- Filtre satırı: görünüm (Haftalık döngüler · 5 saatlik pencereler · Liste), aralık (4 hafta · 12 hafta · Tümü · Özel) ve sağda "Dışa aktar…". 5 saatlik sekme yalnızca hesapta 5 saatlik pencere varsa görünür.
+- Filtre satırı: görünüm (Haftalık döngüler · 5 saatlik pencereler · Liste), aralık (Bu hafta · 4 hafta · 12 hafta · Tümü · Özel; ilk üçü limit haftalarına hizalı, Adım 18g-b) ve sağda "Dışa aktar…". 5 saatlik sekme yalnızca hesapta 5 saatlik pencere varsa görünür.
 - **Haftalık döngüler** tablosu, her haftalık pencere için bir satır:
   - Yedi gün mini çubuklarla çizilir, tüm tablo için tek ölçek. Renk `--series-2`'dir (haftalık, ADR-066). Gelecek günlerin taban çizgisi noktalıdır.
   - Limite takılan günün çerçevesi `--signal-crit`'tir. "Limite takıldı" sütunu aynı bilgiyi simge ve metinle verir (gün ve saat); renk tek başına taşımaz.
   - Tahmini haftanın çubukları kesikli çerçeveli ve içi boştur, tepe `≈` ile ve soluk yazılır, "Tahmini" etiketi kesikli kenarlıklıdır.
   - Tablonun altındaki not günlerin `≈` tahmin olduğunu, "Diğer"i içermediğini ve toplamlarının tepenin altında kalabileceğini söyler.
+  - **Fark** sütunu (Adım 18g-b): önceki haftaya göre tepe puanı ve altında soluk maliyet yüzdesi, işaretli (`+12 puan`, `−18%`; eksi işareti U+2212). Tahmine dayanan fark `≈` taşır. Açık haftada `–`. Sütun en az 72 px'tir, yer varsa tek satıra genişler; yoksa maliyet satırı "maliyet" ile değerin arasından kırılır (Türkçe metin daha uzun). Geniş düzenin en küçük sütun toplamı, bir kapsamlı limitle, dar düzene geçiş eşiği olan 900 px'tir.
+- **Haftalık özet kartı** (Adım 18g-b): tablonun üstünde son kapanan haftanın özeti. Bildirimdeki satırların aynısı, başlıkta tarih aralığı ve kaynağı: "Saklandı: tarih" düz kenarlıklı etiket, "Sonradan hesaplandı" kesikli kenarlıklı etiket. "Haftayı aç" çekmeceyi açar, × kartı o hafta için kapatır. Hafta bir haftadan eskiyse kart gösterilmez.
 - **5 saatlik şerit:** her yerel gün bir satır, en yenisi üstte, 24 saat soldan sağa. Pencere bloğunun dolgusu tepeyle koyulaşır (`--signal-ok` karışımı, ADR-066). Limite takılan blok `--signal-crit` çerçevelidir, tahmini blok kesikli. Lejant cümlesi bunu söyler; satırlar sanal kaydırılır.
 - **Pencere çekmecesi** sağdan açılan modal bir paneldir (Escape ya da "Kapat" açıldığı sayfaya, yoksa listeye döner):
+  - Kapanmış haftalık pencerede önce o haftanın özet kartı (kapatma düğmesi ve bağlantı olmadan).
   - Kullanım eğrisi (zaman grafiği, 75 ve 90 eşikleri). Tahmini pencerede yerine not vardır.
   - Oturum katkıları: en büyük dört oturum `--series-2…5` sırasıyla, "Diğer oturumlar" `--text-3`; yığılı alan, 1 px zemin rengi ayırıcı. Lejant her zaman vardır, sol üstte yığının tepe değeri yazar, üzerine gelince dikey çizgi ve değerler çıkar.
   - Pay tablosu oturumlara bağlantı verir; "Diğer (claude.ai, Desktop)" ayrı satırdır.
@@ -189,7 +204,8 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **Isı haritası (gün × saat):** satırlar yerelin hafta düzeninde (TR Pazartesi, EN Pazar), sütunlar yerel saat. Tek renk tonu, açıktan koyuya: vurgu rengi zemin rengine beş adımda karışır; kullanım yoksa hücre zemin rengindedir. Altta "Az … Çok" lejantı. Üzerine gelinen hücre çerçevelenir, okuma satırı gün, saat, toplam ve etkin gün ortalamasını yazar. Ölçü seçici kartın köşesindedir.
 - **Gün içi dağılım:** saat başına iki çubuk, hafta içi `--series-2` ve hafta sonu `--series-3`, lejantlı, tek ölçek.
 - **Limit riski:** her başlangıç saati için tüm pencereler `--stroke`, %90'a ulaşanlar açık kırmızı, takılanlar `--signal-crit`. Üst cümle i18n şablonundan gelir. 5 saatlik penceresi olmayan hesapta boş durum, az veride "yeterli veri yok".
-- **Model karışımı:** haftalık yığılı paylar, renk aileye bağlıdır (oturum maliyet grafiğindeki gibi), 2 px zemin rengi ayırıcı, lejantlı.
+- **Haftalık eşik günleri** (Adım 18g-b, 5 saatlik penceresi olmayan hesapta limit riskinin yerine): üstte tipik gün cümleleri (en az 4 ölçülmüş hafta), altında her kapanmış hafta bir satır. Satırda 7 günlük iz ve 75 / 90 / 100 etiketli işaretler: `--signal-warn`, `--signal-crit` karışımı, `--signal-crit`. Okuma boşluğundan sonra fark edilen geçiş içi boş, kesikli işarettir ve metinde "en geç N. gün" yazar. Satırın sonunda aynı bilgi sözle; eşik geçilmediyse "%75'e ulaşılmadı (tepe %53)". Renk tek başına bilgi taşımaz.
+- **Model karışımı:** haftalık yığılı paylar, renk aileye bağlıdır (oturum maliyet grafiğindeki gibi), 2 px zemin rengi ayırıcı, lejantlı. Aralıkta tek hafta varsa alan yerine tek yığılı sütun, paylar lejantta.
 
 ### Dışa aktarma
 
@@ -387,6 +403,12 @@ Native çizilir (`tiny-skia` + layered window, ADR-058). Üst çubuk haftalık, 
 | Open folder | Klasörü aç | Yalnızca veritabanının bu oturum için bildiği klasörler |
 | Group by folder | Klasöre göre grupla | Proje listesinin ağaç görünümü |
 | Temporary folders | Geçici dizinler | Ayarlardaki desen listesi; "Geçici dizinleri gizle" |
+| Limit use | Limit kullanımı | Genel Bakış grafiğinin adı (Adım 18g-b) |
+| This week | Bu hafta | Grafik ve aralık seçicide |
+| Change | Fark | Haftalık döngülerde önceki haftaya göre |
+| Weekly summary | Haftalık özet | |
+| Computed later | Sonradan hesaplandı | Kapanışta saklanmamış, arşivden hesaplanmış özet |
+| Weekly threshold days | Haftalık eşik günleri | |
 | Weekly impact | Haftalık etki | Projenin haftalık pencerelerden aldığı pay; her zaman `≈` |
 | Weekly avg. | Haftalık ort. | Pencere başına ortalama pay, `≈%4,5/hafta` (EN `/wk`) |
 | Weekly cycles | Haftalık döngüler | Pencereler sayfasının varsayılan görünümü |
