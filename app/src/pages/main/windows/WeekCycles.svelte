@@ -10,7 +10,8 @@
     weekly summary's own numbers (`WeekDelta`); `≈` when either week is estimated. The open week
     has none: its peak is not final.
   - Scoped limits (Fable) get a column each; Anthropic's breakdown comes last.
-  - Narrow (Step 18d): below 900 px the table would scroll sideways, with its scrollbar far
+  - Narrow (Step 18d): below 900 px (the wide minimums with one scope; Step 18g-b) the
+    table would scroll sideways, with its scrollbar far
     below the fold. Instead the tracks tighten and the breakdown moves to a second line of its
     row; its header stays for screen readers only.
 -->
@@ -38,7 +39,7 @@ const scale = $derived(dayMax(data.items));
 // (no calibration) are exact and stay as they are.
 const lowDays = $derived(!scale.byCost && data.day_basis.dim);
 const columns = $derived(
-  `minmax(150px, auto) 150px 72px 84px minmax(96px, auto) minmax(170px, 1fr)${" 84px".repeat(data.scopes.length)} minmax(180px, 0.7fr)`,
+  `minmax(150px, auto) minmax(126px, 150px) 72px minmax(72px, auto) minmax(96px, auto) minmax(150px, 1fr)${" 84px".repeat(data.scopes.length)} minmax(150px, 0.7fr)`,
 );
 const narrow = $derived(
   `minmax(96px, auto) minmax(96px, 1fr) 56px 72px minmax(64px, auto) minmax(140px, 1.4fr)${" 56px".repeat(data.scopes.length)}`,
@@ -100,7 +101,8 @@ function surfaces(r: CycleRow): string {
     .filter((b) => (b.percent ?? 0) > 0)
     .map((b) => {
       const k = surfaceKey(b.key);
-      return `${k ? t(k) : b.key} ${pct(locale(), b.percent ?? 0)}`;
+      // A no-break space keeps each share with its name when the cell wraps (at " · ").
+      return `${k ? t(k) : b.key} ${pct(locale(), b.percent ?? 0)}`;
     })
     .join(" · ");
 }
@@ -311,7 +313,15 @@ function surfaces(r: CycleRow): string {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    min-width: 0;
     line-height: 16px;
+  }
+  /* The column grows to one line when there is room; otherwise "cost" and its value wrap
+     (Turkish "maliyet ≈+%107" is wider than the 72 px minimum) instead of running into the
+     peak beside it. */
+  .delta .readout {
+    white-space: normal;
+    text-align: right;
   }
   .readout {
     font-size: 12px;
