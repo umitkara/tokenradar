@@ -1969,3 +1969,11 @@
 - **Alternatifler:**
   - Yalnızca gönderilen özeti saklamak; eski haftalarda özet olmaması; tahmini haftaları kesikli `≈` eğriyle çizmek; sınırsız boşluk tutmak ya da her boşlukta kesmek; 4 haftalık kapı: kullanıcı seçmedi.
   - Önceki haftaları sabit adımla inceltmek: basamak anlarını kaydırır; seçilmedi.
+- **Ek: arayüz (2026-11-23, Adım 18g-b).** Uygulama sırasında seçildi, kullanıcı adımın sonunda onayladı:
+  - Genel Bakış grafiğinin varsayılan aralığı "Bu hafta"; seçim adreste `chart=` ile durur. 30 günlük görünümde oturum şeridi yoktur.
+  - Pencereler sayfasındaki özet kartının kapatılması pencere başına yerelde (`localStorage`) tutulur. Kart yalnızca son 7 gün içinde kapanan hafta için gösterilir.
+  - Bildirim başlığı ("Geçen hafta: …") yalnızca yeni kapanan haftada kullanılır; çekmecedeki eski haftalar "Tepe %N" başlığını alır.
+  - Fark çekirdekte hesaplanır (`WeeklySummary.change`, saklanmaz). Arayüz hesaplama yapmaz.
+  - Boşluktan sonra fark edilen eşik geçişi "en geç N. gün" diye yazılır; işareti kesikli ve içi boştur.
+  - Önceki haftaların opaklıkları %62, %46, %34, %26; eski haftaların bandı %12. Renk limite bağlı kalır (ADR-066).
+  - Haftalık döngüler tablosunun geniş düzeni: Günler 126–150 px, Fark en az 72 px (yer varsa genişler, yoksa kırılır), En çok etkileyen projeler ve kırılım en az 150 px. Bir kapsamlı limitle en küçük toplam 900 px'tir; dar düzene geçiş eşiği değişmez.

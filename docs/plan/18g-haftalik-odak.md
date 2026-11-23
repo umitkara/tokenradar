@@ -213,7 +213,7 @@ pnpm -C app build; node scripts/check-bundle-size.mjs
 - **Testler:** vitest 288 (+ `pace.test.ts`, `digest.test.ts`, `filter.test.ts` eklemeleri); Rust `queries/tests/weekly.rs`'e `change` denetimi.
 - **Belgeler:** `design-language.md` (tempo grafiği, fark sütunu, özet kartı, eşik günleri, tek haftalı karışım, sözlük).
 
-**Uygulamada seçilenler (onay bekliyor)**
+**Uygulamada seçilip onaylananlar** (kullanıcı 2026-11-23'te onayladı; ADR-077 eki)
 
 - Grafiğin varsayılan aralığı "Bu hafta"; seçim adreste `chart=` ile durur.
 - 30 günlük görünümde oturum şeridi yok (30 güne sığmıyor).
@@ -244,7 +244,7 @@ pnpm -C app build; node scripts/check-bundle-size.mjs
 
 **Açık konular**
 
-- "Uygulamada seçilenler (onay bekliyor)" maddeleri kullanıcı onayı bekliyor. Onaylanınca ADR-077'ye 18g-b eki olarak işlenecek.
+- Uygulama seçimleri kullanıcı tarafından onaylandı ve ADR-077'ye 18g-b eki olarak işlendi.
 - Galeride `gallery-sessions` Fluent anahtarı iki kez tanımlı (bu adımdan önce de vardı); konsolda hata veriyor. Kapsam dışı, ayrı bir düzeltme.
 - Ölçüm tuzağı (perf raporunda): `gen_synthetic --config-dir` var olmayan bir klasörü gösterirse uygulama birincil hesap olarak gerçek `~/.claude`'a düşer ve statusline okuması oraya yazılır.
 - İlk yüklemede 2,8 KB pay kaldı. Genel Bakış'a sonraki eklemeler tembel yüklenmeli.
