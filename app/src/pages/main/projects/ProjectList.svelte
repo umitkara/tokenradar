@@ -9,11 +9,14 @@
     detail. ← on a project moves to its folder. Closed folders are kept by the backend
     (Step 18e), and "Open all" / "Close all" set every folder at once.
   - Refreshes while visible on new usage, at most every 10 s.
+  - Step 18h (ADR-078): a summary line and the hidden-folder count from their own query (the
+    same on every page and in the tree), sortable column headers (`dir=asc`; compact keeps the
+    drop-down), export, a dot on projects with a running session, an end-of-list note. A
+    project opens with the list's range.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import EmptyState from "../../../lib/components/EmptyState.svelte";
-import Segmented from "../../../lib/components/Segmented.svelte";
 import Select from "../../../lib/components/Select.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Sparkline from "../../../lib/components/Sparkline.svelte";
@@ -26,25 +29,32 @@ import {
   type ProjectNode,
   type ProjectRow,
   type ProjectSort,
+  type ProjectTotals,
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
+import ExportButton from "../ExportButton.svelte";
+import ListSummary from "../ListSummary.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { reportPage } from "../nav.svelte";
+import { countOf } from "../overview/view";
+import RangePicker from "../RangePicker.svelte";
 import { hrefFor } from "../router";
-import { formatDay, RANGE_PRESETS, type RangePreset } from "../sessions/filter";
-import SinceChip from "../sessions/SinceChip.svelte";
+import SortHeader from "../SortHeader.svelte";
+import { nextSort, type RangeQuery } from "../sessions/filter";
 import { middleEllipsis } from "../sessions/view";
 import {
   DEFAULT_PROJECT_QUERY,
+  detailQuery,
   PROJECT_SORTS,
   type ProjectQuery,
   parseProjectQuery,
   projectListMemory,
   toProjectFilter,
+  toProjectOrder,
   toProjectQuery,
 } from "./filter";
 import { parentIndex, visibleNodes } from "./view";
@@ -52,16 +62,17 @@ import { parentIndex, visibleNodes } from "./view";
 interface Props {
   query: string;
   /** Synthetic data for the gallery; skips the backend. */
-  preset?: { rows: ProjectRow[]; nodes: ProjectNode[]; hidden: number | null } | null;
+  preset?: { rows: ProjectRow[]; nodes: ProjectNode[]; totals: ProjectTotals | null } | null;
 }
 
 let { query, preset = null }: Props = $props();
 
 const PAGE = 100;
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "live_sessions_changed"]);
-// Compact: the path (a folder's project count) moves under the name.
-const WIDE = "minmax(0, 2fr) minmax(0, 2.2fr) 4.5em 7em 6em 7em 64px";
-const COMPACT = "minmax(0, 1fr) 3.5em 7em 6em 7em 64px";
+// Compact: the path (a folder's project count) moves under the name. The first column is the
+// running dot (Step 18h).
+const WIDE = "10px minmax(0, 2fr) minmax(0, 2.2fr) 4.5em 7em 6em 7em 64px";
+const COMPACT = "10px minmax(0, 1fr) 3.5em 7em 6em 7em 64px";
 
 let pageWidth = $state(0);
 const compact = $derived(pageWidth > 0 && pageWidth < COMPACT_LIST_WIDTH);
@@ -70,7 +81,7 @@ let current = $state<ProjectQuery>(untrack(() => parseProjectQuery(query)));
 let searchText = $state(untrack(() => current.q));
 let rows = $state<ProjectRow[]>(untrack(() => preset?.rows) ?? []);
 let nodes = $state<ProjectNode[]>(untrack(() => preset?.nodes) ?? []);
-let hidden = $state<number | null>(untrack(() => preset?.hidden) ?? null);
+let totals = $state<ProjectTotals | null>(untrack(() => preset?.totals) ?? null);
 let cursor = $state<string | null>(null);
 let collapsed = $state(new Set<string>());
 let loaded = $state(untrack(() => preset) != null || !inTauri());
@@ -81,6 +92,7 @@ let search: HTMLInputElement;
 let list: ReturnType<typeof VirtualList<ProjectRow>> | undefined = $state();
 let treeList: ReturnType<typeof VirtualList<ProjectNode>> | undefined = $state();
 let generation = 0;
+let totalsGeneration = 0;
 // The next load starts over (new filters) instead of refreshing the rows already loaded.
 let restart = true;
 let debounce: ReturnType<typeof setTimeout> | null = null;
@@ -124,12 +136,25 @@ $effect(() => {
 const live = createLive({
   relevant: RELEVANT,
   header: true,
-  load: () => {
+  load: async () => {
+    const fresh = restart;
     const keep = restart ? 0 : rows.length;
     restart = false;
-    return loadFirst(current, keep);
+    const q = current;
+    if (fresh) totals = null;
+    const got = await loadFirst(q, keep);
+    // After the rows, so the first paint does not wait for it (Step 18h).
+    if (got != null) void loadTotals(q);
+    return got;
   },
 });
+
+async function loadTotals(q: ProjectQuery) {
+  const mine = ++totalsGeneration;
+  const result = await commands.projectTotals(toProjectFilter(q, new Date()));
+  if (mine !== totalsGeneration) return;
+  totals = result.status === "ok" ? result.data : null;
+}
 
 /** Returns the `generated_at` of what it got, `null` when it failed. */
 async function loadFirst(q: ProjectQuery, keep = 0): Promise<number | null | undefined> {
@@ -137,22 +162,23 @@ async function loadFirst(q: ProjectQuery, keep = 0): Promise<number | null | und
   loading = true;
   const filter = toProjectFilter(q, new Date());
   if (q.view === "tree") {
-    const [result] = await Promise.all([commands.projectTree(filter, q.sort), savedCollapsed]);
+    const [result] = await Promise.all([
+      commands.projectTree(filter, toProjectOrder(q)),
+      savedCollapsed,
+    ]);
     if (mine !== generation) return undefined;
     finish(result.status === "ok");
     if (result.status !== "ok") return null;
     nodes = result.data.nodes;
-    hidden = result.data.hidden;
     return result.data.generated_at;
   }
   const limit = Math.min(200, Math.max(PAGE, keep));
-  const result = await commands.listProjects(filter, q.sort, null, limit);
+  const result = await commands.listProjects(filter, toProjectOrder(q), null, limit);
   if (mine !== generation) return undefined;
   finish(result.status === "ok");
   if (result.status !== "ok") return null;
   rows = result.data.items;
   cursor = result.data.next;
-  hidden = result.data.hidden;
   moreFailed = false;
   return result.data.generated_at;
 }
@@ -170,7 +196,7 @@ async function loadMore() {
   loading = true;
   const result = await commands.listProjects(
     toProjectFilter(current, new Date()),
-    current.sort,
+    toProjectOrder(current),
     cursor,
     PAGE,
   );
@@ -202,26 +228,6 @@ function onsearch() {
   }, 200);
 }
 
-function setRange(range: RangePreset) {
-  if (range !== "custom") {
-    apply({ range, from: null, to: null, at: null });
-    return;
-  }
-  const today = new Date();
-  const weekAgo = new Date(today);
-  weekAgo.setDate(today.getDate() - 6);
-  apply({
-    range,
-    from: current.from ?? formatDay(weekAgo),
-    to: current.to ?? formatDay(today),
-    at: null,
-  });
-}
-
-function setDay(which: "from" | "to", value: string) {
-  if (value) apply({ [which]: value });
-}
-
 function onkeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
     e.preventDefault();
@@ -230,8 +236,17 @@ function onkeydown(e: KeyboardEvent) {
   }
 }
 
+/** A project's page, with the list's range (Step 18h). */
+function projectHref(id: number): string {
+  return hrefFor("projects", String(id), detailQuery(current));
+}
+
 function open(id: number) {
-  location.hash = hrefFor("projects", String(id));
+  location.hash = projectHref(id);
+}
+
+function sortBy(by: ProjectSort) {
+  apply(nextSort(current, by));
 }
 
 function toggle(node: ProjectNode, open?: boolean) {
@@ -295,19 +310,36 @@ function weekly(pct: number | null): string {
   return t("projects-per-week", { value: percentText(pct, true) });
 }
 
+function tokenTotal(s: ProjectTotals["tokens"]): number {
+  return s.input + s.output + s.cache_read + s.cache_write;
+}
+
 function trendLabel(values: readonly number[]): string {
   return t("projects-trend-tip", { usd: usd(values.reduce((a, b) => a + b, 0)) });
 }
 
 const filtered = $derived(
-  toProjectQuery({ ...current, sort: DEFAULT_PROJECT_QUERY.sort, view: "list" }) !== "",
+  toProjectQuery({
+    ...current,
+    sort: DEFAULT_PROJECT_QUERY.sort,
+    dir: DEFAULT_PROJECT_QUERY.dir,
+    view: "list",
+  }) !== "",
 );
 const empty = $derived(current.view === "tree" ? nodes.length === 0 : rows.length === 0);
-const rangeOptions = $derived(
-  RANGE_PRESETS.map((value) => ({ value, label: t(`sessions-range-${value}`) })),
-);
 const sortOptions = $derived(
   PROJECT_SORTS.map((value) => ({ value, label: t(`projects-sort-${value.replace("_", "-")}`) })),
+);
+const hidden = $derived(totals?.hidden ?? null);
+const summary = $derived(
+  totals == null
+    ? null
+    : [
+        t("projects-count", { n: totals.projects }),
+        t("sessions-count", { n: totals.sessions }),
+        money(totals.cost),
+        t("main-tokens", { count: t("overview-count", countOf(tokenTotal(totals.tokens))) }),
+      ],
 );
 
 onMount(() => {
@@ -323,13 +355,46 @@ onMount(() => {
 <svelte:window {onkeydown} />
 
 {#snippet header()}
+  <span role="columnheader"><span class="visually-hidden">{t("sessions-running")}</span></span>
   <span role="columnheader">{t("projects-col-name")}</span>
   {#if !compact}<span role="columnheader">{t("projects-col-path")}</span>{/if}
-  <span role="columnheader" class="num">{t("projects-col-sessions")}</span>
-  <span role="columnheader">{t("projects-col-last")}</span>
-  <span role="columnheader" class="num" title={t("main-cost-tip")}>{t("main-cost")}</span>
-  <span role="columnheader" class="num" title={t("projects-weekly-tip")}>{t("projects-col-weekly")}</span>
+  <SortHeader
+    num
+    label={t("projects-col-sessions")}
+    active={current.sort === "sessions"}
+    dir={current.dir}
+    onsort={() => sortBy("sessions")}
+  />
+  <SortHeader
+    label={t("projects-col-last")}
+    active={current.sort === "last_active"}
+    dir={current.dir}
+    onsort={() => sortBy("last_active")}
+  />
+  <SortHeader
+    num
+    label={t("main-cost")}
+    title={t("main-cost-tip")}
+    active={current.sort === "cost"}
+    dir={current.dir}
+    onsort={() => sortBy("cost")}
+  />
+  <SortHeader
+    num
+    label={t("projects-col-weekly")}
+    title={t("projects-weekly-tip")}
+    active={current.sort === "impact"}
+    dir={current.dir}
+    onsort={() => sortBy("impact")}
+  />
   <span role="columnheader">{t("projects-col-trend")}</span>
+{/snippet}
+
+{#snippet dot(live: boolean)}
+  <span role="gridcell">
+    {#if live}<span class="dot" title={t("sessions-running")}></span>
+      <span class="visually-hidden">{t("sessions-running")}</span>{/if}
+  </span>
 {/snippet}
 
 {#snippet numbers(sessions: number, last: number | null, cost: number, pct: number | null, trend: readonly number[])}
@@ -358,20 +423,11 @@ onMount(() => {
       aria-keyshortcuts="Control+F"
       placeholder={t("projects-search-placeholder")}
     />
-    <Segmented value={current.range} options={rangeOptions} label={t("sessions-range")} onchange={setRange} />
-    {#if current.range === "since" && current.at != null}
-      <SinceChip at={current.at} onclear={() => setRange(DEFAULT_PROJECT_QUERY.range)} />
-    {/if}
-    {#if current.range === "custom"}
-      <label class="day">
-        <span>{t("sessions-from")}</span>
-        <input type="date" value={current.from ?? ""} onchange={(e) => setDay("from", e.currentTarget.value)} />
-      </label>
-      <label class="day">
-        <span>{t("sessions-to")}</span>
-        <input type="date" value={current.to ?? ""} onchange={(e) => setDay("to", e.currentTarget.value)} />
-      </label>
-    {/if}
+    <RangePicker
+      value={current}
+      fallback={DEFAULT_PROJECT_QUERY.range}
+      onchange={(range: RangeQuery) => apply(range)}
+    />
     <Toggle
       checked={current.view === "tree"}
       label={t("projects-group")}
@@ -382,11 +438,17 @@ onMount(() => {
       label={t("projects-hide-temp")}
       onchange={(hide) => apply({ showTemp: !hide })}
     />
-    <Select
-      value={current.sort}
-      options={sortOptions}
-      label={t("sessions-sort")}
-      onchange={(sort: ProjectSort) => apply({ sort })}
+    {#if compact}
+      <Select
+        value={current.sort}
+        options={sortOptions}
+        label={t("sessions-sort")}
+        onchange={(sort: ProjectSort) => apply({ sort, dir: "desc" })}
+      />
+    {/if}
+    <ExportButton
+      kind="projects"
+      request={() => ({ kind: "projects", filter: toProjectFilter(current, new Date()) })}
     />
     {#if current.view === "tree" && nodes.some((n) => n.children > 0)}
       <span class="fold">
@@ -395,6 +457,10 @@ onMount(() => {
       </span>
     {/if}
   </search>
+
+  {#if loaded && !failed && (!empty || loading)}
+    <ListSummary parts={summary} title={t("main-summary-tip")} />
+  {/if}
 
   {#if hidden != null && hidden > 0}
     <p class="note">
@@ -438,6 +504,7 @@ onMount(() => {
         {@const folder = n.children > 0}
         {@const open = folder && !collapsed.has(n.path)}
         {@const count = folder ? t("projects-count", { n: n.projects }) : ""}
+        {@render dot(n.project?.live ?? false)}
         <span role="gridcell" class="name" style:padding-inline-start="{n.depth * (compact ? 10 : 16)}px">
           <!-- The keyboard opens and closes folders with → and ← on the grid. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -454,7 +521,7 @@ onMount(() => {
             <span class="visually-hidden">{t(open ? "projects-expanded" : "projects-collapsed")}</span>
           {/if}
           {#if n.project}
-            <a class="title" href={hrefFor("projects", String(n.project.id))} title={n.path} tabindex="-1">
+            <a class="title" href={projectHref(n.project.id)} title={n.path} tabindex="-1">
               {n.label}
             </a>
           {:else}
@@ -490,9 +557,12 @@ onMount(() => {
               void loadMore();
             }}
           />
+        {:else if cursor == null}
+          <p class="end">{t("main-list-end")}</p>
         {/if}
       {/snippet}
       {#snippet row(r: ProjectRow)}
+        {@render dot(r.live)}
         <span role="gridcell" class="name" class:stacked={compact}>
           <span class="title" title={r.name}>{middleEllipsis(r.name, 48)}</span>
           {#if compact}<span class="muted path" title={r.path}>{middleEllipsis(r.path, 24)}</span>{/if}
@@ -536,23 +606,6 @@ onMount(() => {
   }
   .search::placeholder {
     color: var(--text-3);
-  }
-  .day {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font: var(--type-caption);
-    color: var(--text-2);
-  }
-  .day input {
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-control);
-    border: 1px solid var(--stroke);
-    background: var(--surface-1);
-    color: var(--text-1);
-    font: var(--type-body);
-    color-scheme: inherit;
   }
   .fold {
     display: inline-flex;
@@ -644,5 +697,19 @@ onMount(() => {
   }
   .readout {
     font-size: 12px;
+  }
+  .dot {
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--signal-ok);
+  }
+  .end {
+    margin: 0;
+    padding: var(--space-2) 0;
+    text-align: center;
+    font: var(--type-caption);
+    color: var(--text-3);
   }
 </style>

@@ -3,19 +3,23 @@
   first, 10,000 rows as smooth as 30 (`VirtualList`). Filters live in the URL fragment
   (`filter.ts`), so back and forward step through them and a link reopens the same list.
 
+  - Step 18h (ADR-078): a summary line over every page (its own query, after the first paint),
+    sortable column headers (time, duration, cost, tokens, impact; `dir=asc`), an end-of-list
+    note, and a warning when a custom range's days were given the wrong way round. The time
+    column is the last activity; the start is in its tooltip. Compact keeps a sort drop-down.
+
   - Search is debounced (200 ms) and replaces the fragment instead of pushing one entry per key.
     `Ctrl+F` focuses it.
   - Refreshes while visible on running-session changes and new usage (at most every 10 s),
     keeping the rows already loaded.
-  - The project picker is a native select: it finds a project by typing its first letters. It
-    leaves out temporary folders (Step 16b).
+  - The project picker is a searchable combobox (`ProjectPicker`, Step 18h) over the projects
+    outside temporary folders.
   - A project's detail embeds this list with `locked` (the project filter fixed, its picker
     hidden) and `base` (filters go to `#projects/<id>?…`).
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import EmptyState from "../../../lib/components/EmptyState.svelte";
-import Segmented from "../../../lib/components/Segmented.svelte";
 import Select from "../../../lib/components/Select.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Toggle from "../../../lib/components/Toggle.svelte";
@@ -27,58 +31,71 @@ import {
   commands,
   type MainRoute,
   type ModelFamily,
-  type ProjectRef,
+  type ProjectChoice,
   type SessionRow,
   type SessionSort,
+  type SessionTotals,
+  type TokenSums,
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
 import ExportButton from "../ExportButton.svelte";
+import ListSummary from "../ListSummary.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { reportPage } from "../nav.svelte";
 import { countOf } from "../overview/view";
+import RangePicker from "../RangePicker.svelte";
 import { hrefFor } from "../router";
+import SortHeader from "../SortHeader.svelte";
 import Stale from "../Stale.svelte";
 import Badge from "./Badge.svelte";
 import {
   DEFAULT_QUERY,
   FAMILIES,
-  formatDay,
   listMemory,
+  nextSort,
   parseQuery,
-  RANGE_PRESETS,
-  type RangePreset,
+  type RangeQuery,
   type SessionQuery,
   SORTS,
   toFilter,
+  toOrder,
   toQuery,
 } from "./filter";
-import SinceChip from "./SinceChip.svelte";
+import ProjectPicker from "./ProjectPicker.svelte";
 import { durationOf, familyLabel, impactOf, middleEllipsis, modelLabel } from "./view";
 
 interface Props {
   query: string;
   /** Synthetic rows for the gallery; skips the backend. */
   preset?: SessionRow[] | null;
+  /** The gallery's summary line and project choices. */
+  presetTotals?: SessionTotals | null;
+  presetChoices?: ProjectChoice[] | null;
   /** Only this project's sessions; the project picker is hidden. */
   locked?: number | null;
   /** The page whose fragment keeps the filters. */
   base?: { route: MainRoute; param: string | null };
+  /** The page shows the range selector itself (a project's page, Step 18h). */
+  hideRange?: boolean;
 }
 
 let {
   query,
   preset = null,
+  presetTotals = null,
+  presetChoices = null,
   locked = null,
   base = { route: "sessions", param: null },
+  hideRange = false,
 }: Props = $props();
 
 const PAGE = 100;
 const RELEVANT = new Set<CoreEvent["type"]>(["live_sessions_changed", "usage_appended"]);
-// The name takes what the fixed columns leave. Compact: the start moves under the name.
+// The name takes what the fixed columns leave. Compact: the last activity moves under the name.
 const WIDE = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 4.5em 2em";
 const COMPACT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 4em 1.5em";
 
@@ -93,10 +110,11 @@ let loaded = $state(untrack(() => preset) != null || !inTauri());
 let loading = $state(false);
 let failed = $state(false);
 let moreFailed = $state(false);
-let projects = $state<ProjectRef[]>([]);
+let totals = $state<SessionTotals | null>(untrack(() => presetTotals));
 let search: HTMLInputElement;
 let list: ReturnType<typeof VirtualList<SessionRow>> | undefined = $state();
 let generation = 0;
+let totalsGeneration = 0;
 // The next load starts over (new filters) instead of refreshing the rows already loaded.
 let restart = true;
 let debounce: ReturnType<typeof setTimeout> | null = null;
@@ -128,19 +146,38 @@ $effect(() => {
 const live = createLive({
   relevant: RELEVANT,
   header: untrack(() => locked == null),
-  load: () => {
+  load: async () => {
+    const fresh = restart;
     const keep = restart ? 0 : items.length;
     restart = false;
-    return loadFirst(current, keep);
+    const q = current;
+    if (fresh) totals = null;
+    const got = await loadFirst(q, keep);
+    // After the rows, so the first paint does not wait for it (Step 18h).
+    if (got != null) void loadTotals(q);
+    return got;
   },
 });
+
+async function loadTotals(q: SessionQuery) {
+  const mine = ++totalsGeneration;
+  const result = await commands.sessionTotals(toFilter(q, new Date(), locked));
+  if (mine !== totalsGeneration) return;
+  // A failed summary leaves the line empty; the list itself is what matters.
+  totals = result.status === "ok" ? result.data : null;
+}
 
 /** Returns the `generated_at` of what it got, `null` when it failed. */
 async function loadFirst(q: SessionQuery, keep = 0): Promise<number | null | undefined> {
   const mine = ++generation;
   loading = true;
   const limit = Math.min(200, Math.max(PAGE, keep));
-  const result = await commands.listSessions(toFilter(q, new Date(), locked), q.sort, null, limit);
+  const result = await commands.listSessions(
+    toFilter(q, new Date(), locked),
+    toOrder(q),
+    null,
+    limit,
+  );
   if (mine !== generation) return undefined;
   loading = false;
   loaded = true;
@@ -168,7 +205,7 @@ async function loadMore() {
   loading = true;
   const result = await commands.listSessions(
     toFilter(current, new Date(), locked),
-    current.sort,
+    toOrder(current),
     cursor,
     PAGE,
   );
@@ -179,20 +216,6 @@ async function loadMore() {
     const ids = new Set(items.map((r) => r.id));
     items = [...items, ...result.data.items.filter((r) => !ids.has(r.id))];
     cursor = result.data.next;
-  }
-}
-
-async function loadProjects() {
-  const result = await commands.listProjects(
-    { range: null, search: null, hide_temp: true },
-    "last_active",
-    null,
-    200,
-  );
-  if (result.status === "ok") {
-    projects = result.data.items
-      .map((p) => ({ id: p.id, name: p.name }))
-      .sort((a, b) => a.name.localeCompare(b.name, locale()));
   }
 }
 
@@ -217,25 +240,8 @@ function onsearch() {
   }, 200);
 }
 
-function setRange(range: RangePreset) {
-  if (range !== "custom") {
-    apply({ range, from: null, to: null, at: null });
-    return;
-  }
-  const today = new Date();
-  const weekAgo = new Date(today);
-  weekAgo.setDate(today.getDate() - 6);
-  apply({
-    range,
-    from: current.from ?? formatDay(weekAgo),
-    to: current.to ?? formatDay(today),
-    at: null,
-  });
-}
-
-function setDay(which: "from" | "to", value: string) {
-  if (!value) return;
-  apply({ [which]: value });
+function sortBy(by: SessionSort) {
+  apply(nextSort(current, by));
 }
 
 function onkeydown(e: KeyboardEvent) {
@@ -254,9 +260,27 @@ function money(micro: number): string {
   return t("sessions-usd", { usd: usd(micro) });
 }
 
+function tokenTotal(s: TokenSums): number {
+  return s.input + s.output + s.cache_read + s.cache_write;
+}
+
 function tokensOf(row: SessionRow): string {
-  const n = row.tokens.input + row.tokens.output + row.tokens.cache_read + row.tokens.cache_write;
-  return t("overview-count", countOf(n));
+  return t("overview-count", countOf(tokenTotal(row.tokens)));
+}
+
+/** The token cell's tooltip: the four kinds (ADR-078). */
+function tokenTip(s: TokenSums): string {
+  const c = (n: number) => t("overview-count", countOf(n));
+  return [
+    `${t("overview-token-input")} ${c(s.input)}`,
+    `${t("overview-token-output")} ${c(s.output)}`,
+    `${t("overview-token-cache-read")} ${c(s.cache_read)}`,
+    `${t("overview-token-cache-write")} ${c(s.cache_write)}`,
+  ].join(" · ");
+}
+
+function at(ms: number | null): string | undefined {
+  return ms != null ? new Date(ms).toLocaleString(locale()) : undefined;
 }
 
 function ago(ms: number | null): string {
@@ -270,17 +294,11 @@ const filtered = $derived(
   toQuery({
     ...current,
     sort: DEFAULT_QUERY.sort,
+    dir: DEFAULT_QUERY.dir,
     project: locked == null ? current.project : null,
   }) !== "",
 );
 
-const rangeOptions = $derived(
-  RANGE_PRESETS.map((value) => ({ value, label: t(`sessions-range-${value}`) })),
-);
-const projectOptions = $derived([
-  { value: "", label: t("sessions-project-all") },
-  ...projects.map((p) => ({ value: String(p.id), label: p.name })),
-]);
 const familyOptions = $derived([
   { value: "", label: t("sessions-model-all") },
   ...FAMILIES.map((f) => ({ value: f, label: familyLabel(f) })),
@@ -288,10 +306,18 @@ const familyOptions = $derived([
 const sortOptions = $derived(
   SORTS.map((value) => ({ value, label: t(`sessions-sort-${value.replace("_", "-")}`) })),
 );
+const summary = $derived(
+  totals == null
+    ? null
+    : [
+        t("sessions-count", { n: totals.sessions }),
+        money(totals.cost),
+        t("main-tokens", { count: t("overview-count", countOf(tokenTotal(totals.tokens))) }),
+      ],
+);
 
 onMount(() => {
   if (preset) return;
-  if (locked == null) void loadProjects();
   // Back on screen it refreshes what is loaded; the first load is the filter effect's.
   const stop = live.start();
   return () => {
@@ -315,31 +341,18 @@ onMount(() => {
       aria-keyshortcuts="Control+F"
       placeholder={t("sessions-search-placeholder")}
     />
-    <Segmented
-      value={current.range}
-      options={rangeOptions}
-      label={t("sessions-range")}
-      onchange={setRange}
-    />
-    {#if current.range === "since" && current.at != null}
-      <SinceChip at={current.at} onclear={() => setRange(DEFAULT_QUERY.range)} />
-    {/if}
-    {#if current.range === "custom"}
-      <label class="day">
-        <span>{t("sessions-from")}</span>
-        <input type="date" value={current.from ?? ""} onchange={(e) => setDay("from", e.currentTarget.value)} />
-      </label>
-      <label class="day">
-        <span>{t("sessions-to")}</span>
-        <input type="date" value={current.to ?? ""} onchange={(e) => setDay("to", e.currentTarget.value)} />
-      </label>
+    {#if !hideRange}
+      <RangePicker
+        value={current}
+        fallback={DEFAULT_QUERY.range}
+        onchange={(range: RangeQuery) => apply(range)}
+      />
     {/if}
     {#if locked == null}
-      <Select
-        value={current.project != null ? String(current.project) : ""}
-        options={projectOptions}
-        label={t("sessions-project")}
-        onchange={(v: string) => apply({ project: v === "" ? null : Number(v) })}
+      <ProjectPicker
+        value={current.project}
+        preset={presetChoices}
+        onpick={(project) => apply({ project })}
       />
     {/if}
     <Select
@@ -349,17 +362,25 @@ onMount(() => {
       onchange={(v: string) => apply({ family: v === "" ? null : (v as ModelFamily) })}
     />
     <Toggle checked={current.live} label={t("sessions-live")} onchange={(live) => apply({ live })} />
-    <Select
-      value={current.sort}
-      options={sortOptions}
-      label={t("sessions-sort")}
-      onchange={(sort: SessionSort) => apply({ sort })}
-    />
+    {#if compact}
+      <!-- Narrow, the headers are small targets: the drop-down stays (Step 18h). -->
+      <Select
+        value={current.sort}
+        options={sortOptions}
+        label={t("sessions-sort")}
+        onchange={(sort: SessionSort) => apply({ sort, dir: "desc" })}
+      />
+    {/if}
     <ExportButton
       kind="sessions"
       request={() => ({ kind: "sessions", filter: toFilter(current, new Date(), locked) })}
     />
   </search>
+
+  <!-- A gallery list without a summary of its own shows none. -->
+  {#if loaded && !failed && (items.length > 0 || loading) && (!preset || presetTotals)}
+    <ListSummary parts={summary} title={t("main-summary-tip")} />
+  {/if}
 
   {#if !loaded}
     <Skeleton width="100%" height="320px" />
@@ -403,17 +424,51 @@ onMount(() => {
               void loadMore();
             }}
           />
+        {:else if cursor == null}
+          <p class="end">{t("main-list-end")}</p>
         {/if}
       {/snippet}
       {#snippet header()}
         <span role="columnheader"><span class="visually-hidden">{t("sessions-running")}</span></span>
         <span role="columnheader">{t("sessions-col-name")}</span>
-        {#if !compact}<span role="columnheader">{t("sessions-col-start")}</span>{/if}
-        <span role="columnheader" class="num">{t("sessions-col-duration")}</span>
+        {#if !compact}
+          <SortHeader
+            label={t("sessions-col-last")}
+            active={current.sort === "last_active"}
+            dir={current.dir}
+            onsort={() => sortBy("last_active")}
+          />
+        {/if}
+        <SortHeader
+          num
+          label={t("sessions-col-duration")}
+          active={current.sort === "duration"}
+          dir={current.dir}
+          onsort={() => sortBy("duration")}
+        />
         <span role="columnheader">{t("sessions-col-models")}</span>
-        <span role="columnheader" class="num" title={t("main-cost-tip")}>{t("main-cost")}</span>
-        <span role="columnheader" class="num">{t("sessions-col-tokens")}</span>
-        <span role="columnheader" class="num">{t("sessions-col-impact")}</span>
+        <SortHeader
+          num
+          label={t("main-cost")}
+          title={t("main-cost-tip")}
+          active={current.sort === "cost"}
+          dir={current.dir}
+          onsort={() => sortBy("cost")}
+        />
+        <SortHeader
+          num
+          label={t("sessions-col-tokens")}
+          active={current.sort === "tokens"}
+          dir={current.dir}
+          onsort={() => sortBy("tokens")}
+        />
+        <SortHeader
+          num
+          label={t("sessions-col-impact")}
+          active={current.sort === "impact"}
+          dir={current.dir}
+          onsort={() => sortBy("impact")}
+        />
         <span role="columnheader" class="num" title={t("sessions-col-subagents")}>↳</span>
       {/snippet}
       {#snippet row(r: SessionRow)}
@@ -437,7 +492,7 @@ onMount(() => {
             {/if}
           </span>
           {#if compact}
-            {@const sub = [locked == null ? r.project?.name : null, ago(r.first_ts)].filter(Boolean).join(" · ")}
+            {@const sub = [locked == null ? r.project?.name : null, ago(r.last_ts)].filter(Boolean).join(" · ")}
             <span class="sub" title={sub}>{sub}</span>
           {/if}
         </span>
@@ -445,9 +500,9 @@ onMount(() => {
           <span
             role="gridcell"
             class="muted"
-            title={r.first_ts != null ? new Date(r.first_ts).toLocaleString(locale()) : undefined}
+            title={r.first_ts != null ? t("sessions-times-tip", { start: at(r.first_ts) ?? "", end: at(r.last_ts) ?? "" }) : undefined}
           >
-            {ago(r.first_ts)}
+            {ago(r.last_ts)}
           </span>
         {/if}
         <span role="gridcell" class="num readout">{duration != null ? dur(locale(), duration) : t("value-none")}</span>
@@ -456,7 +511,7 @@ onMount(() => {
           {#if r.models.length > shown}<span class="more">+{r.models.length - shown}</span>{/if}
         </span>
         <span role="gridcell" class="num readout">{money(r.cost)}</span>
-        <span role="gridcell" class="num readout">{tokensOf(r)}</span>
+        <span role="gridcell" class="num readout" title={tokenTip(r.tokens)}>{tokensOf(r)}</span>
         <span
           role="gridcell"
           class="num readout"
@@ -505,23 +560,6 @@ onMount(() => {
   }
   .search::placeholder {
     color: var(--text-3);
-  }
-  .day {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font: var(--type-caption);
-    color: var(--text-2);
-  }
-  .day input {
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-control);
-    border: 1px solid var(--stroke);
-    background: var(--surface-1);
-    color: var(--text-1);
-    font: var(--type-body);
-    color-scheme: inherit;
   }
   .num {
     text-align: end;
@@ -610,5 +648,12 @@ onMount(() => {
   .clear {
     color: var(--text-1);
     font: var(--type-body);
+  }
+  .end {
+    margin: 0;
+    padding: var(--space-2) 0;
+    text-align: center;
+    font: var(--type-caption);
+    color: var(--text-3);
   }
 </style>

@@ -6,7 +6,8 @@
     `aria-activedescendant`; rows carry `aria-rowindex` (the header is row 1) and the grid
     `aria-rowcount` (-1 while more pages may follow).
   - Keys: ↑ ↓, Page Up / Page Down, Home / End move the active row; Enter opens it. A click
-    opens the row too. Other keys go to `onkey` (a tree's ← and →).
+    opens the row too. Other keys go to `onkey` (a tree's ← and →). Controls in the header
+    (sortable columns) take the focus with Tab and keep their own keys.
   - Paging: when the rendered slice comes within `overscan` rows of the end and `hasMore`,
     `onmore` is called (once per page; the caller sets `loading` while it fetches). After a
     failed page the caller turns `hasMore` off and puts its retry in `footer`.
@@ -145,6 +146,8 @@ function show(index: number) {
 }
 
 function onkeydown(e: KeyboardEvent) {
+  // A control in the header (a sortable column, Step 18h) handles its own keys.
+  if (e.target instanceof Element && e.target.closest(".head")) return;
   if (isNavKey(e.key)) {
     const next = moveSelection(e.key, active, items.length, page);
     if (next == null) return;

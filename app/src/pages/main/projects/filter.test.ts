@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PROJECT_QUERY,
+  detailQuery,
   type ProjectQuery,
   parseProjectQuery,
   toProjectFilter,
+  toProjectOrder,
   toProjectQuery,
 } from "./filter";
 
@@ -22,12 +24,13 @@ describe("toProjectQuery / parseProjectQuery", () => {
       to: "2026-11-10",
       q: "web/api",
       sort: "impact",
+      dir: "asc",
       view: "tree",
       showTemp: true,
     });
     const text = toProjectQuery(f);
     expect(text).toBe(
-      "range=custom&from=2026-11-01&to=2026-11-10&q=web%2Fapi&sort=impact&view=tree&temp=1",
+      "range=custom&from=2026-11-01&to=2026-11-10&q=web%2Fapi&sort=impact&dir=asc&view=tree&temp=1",
     );
     expect(parseProjectQuery(text)).toEqual(f);
   });
@@ -69,5 +72,22 @@ describe("toProjectFilter", () => {
   it("has no time range for all time", () => {
     expect(toProjectFilter(q({ range: "all" }), now).range).toBeNull();
     expect(toProjectFilter(DEFAULT_PROJECT_QUERY, now).range).not.toBeNull();
+  });
+});
+
+describe("detailQuery / toProjectOrder", () => {
+  it("carries only the range to a project's page", () => {
+    expect(detailQuery(q({ q: "web", sort: "cost", view: "tree", showTemp: true }))).toBe("");
+    expect(detailQuery(q({ range: "7d", q: "web" }))).toBe("range=7d");
+    expect(detailQuery(q({ range: "custom", from: "2026-11-01", to: "2026-11-10" }))).toBe(
+      "range=custom&from=2026-11-01&to=2026-11-10",
+    );
+  });
+
+  it("gives the backend order", () => {
+    expect(toProjectOrder(q({ sort: "sessions", dir: "asc" }))).toEqual({
+      by: "sessions",
+      dir: "asc",
+    });
   });
 });

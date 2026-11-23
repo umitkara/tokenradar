@@ -71,6 +71,16 @@ describe("modelRows", () => {
     expect(rows[0]?.width).toBe(100);
   });
 
+  it("carries tokens, summed for the folded rest", () => {
+    const models = [5, 4, 3, 2].map((c, i) => ({
+      model: `m${i}`,
+      family: "opus" as const,
+      cost: c,
+      tokens: c * 100,
+    }));
+    expect(modelRows(models, 2).map((r) => r.tokens)).toEqual([500, 400, 500]);
+  });
+
   it("carries each model's family for its link, none for the folded rest", () => {
     const models = (["sonnet", "synthetic", "haiku"] as const).map((family, i) => ({
       model: `m${i}`,

@@ -1,7 +1,14 @@
 <!--
-  One project (Step 16b), `#projects/<id>`: all-time totals, its share of the last 8 weekly
-  windows, model mix, the 5 most expensive sessions and every session (the sessions list with
-  the project fixed). Everything comes from `get_project`; this lays it out.
+  One project (Step 16b), `#projects/<id>`: totals, its share of the last 8 weekly windows,
+  model mix, the 5 most expensive sessions and every session (the sessions list with the
+  project fixed). Everything comes from `get_project`; this lays it out.
+
+  - Step 18h (ADR-078): one range selector at the top (default 30 days, "All" among the
+    options; the list's range when opened from it). The header, model mix, token breakdown,
+    top sessions and the session list follow it; the 8 weekly bars do not. The range is the
+    embedded list's own, in this page's fragment, so the two cannot disagree.
+  - "Open folder" asks the backend, which opens the path the database records
+    (`open_project_dir`); "Copy path" copies it. Neither shows for an unresolved path.
 
   - Weekly shares are split from usage, so they are always `≈`. Weeks without a share yet
     (no attribution) are drawn by cost and the note says so.
@@ -23,17 +30,26 @@ import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { usd } from "../../panel/detail";
 import BackLink from "../BackLink.svelte";
+import CopyButton from "../CopyButton.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { setItemName } from "../nav.svelte";
 import BarList, { type BarItem } from "../overview/BarList.svelte";
 import { countOf, linkedFamily, modelRows } from "../overview/view";
+import RangePicker from "../RangePicker.svelte";
 import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
-import { DEFAULT_QUERY, toQuery } from "../sessions/filter";
+import {
+  DEFAULT_QUERY,
+  parseQuery,
+  type RangeQuery,
+  rangeFilter,
+  toQuery,
+} from "../sessions/filter";
 import SessionList from "../sessions/SessionList.svelte";
 import { impactOf, modelLabel } from "../sessions/view";
-import { projectListMemory } from "./filter";
+import TokenBreakdown from "../TokenBreakdown.svelte";
+import { detailQuery, projectListMemory } from "./filter";
 import { weekBars } from "./view";
 
 interface Props {
@@ -51,24 +67,35 @@ let { id, query, preset = null, presetSessions = null }: Props = $props();
 let detail = $state<ProjectDetail | null>(untrack(() => preset));
 let loaded = $state(untrack(() => preset) != null || !inTauri());
 let failed = $state(false);
+let dirError = $state<string | null>(null);
 
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "calibration_updated"]);
 
 const backHref = $derived(hrefFor("projects", null, projectListMemory.query));
+/** The fragment's filters; the page reads their range, the embedded list all of them. */
+const filters = $derived(parseQuery(query));
+/** The range alone, as text: a change of another filter must not reload the page's totals. */
+const rangeKey = $derived(detailQuery(filters));
+let generation = 0;
 const weeks = $derived(detail ? weekBars(detail.weeks) : { bars: [], byCost: false });
 const models = $derived<BarItem[]>(
   detail
     ? modelRows(detail.models).map((r) => {
-        // The mix is all-time, so its link lists all of this project's sessions of the family.
+        // The mix follows the page's range, so its link lists this range's sessions of the family.
         const family = linkedFamily(r.family);
+        const name = r.key ? modelLabel(r.key) : t("overview-model-rest");
         return {
           key: r.key || "__rest",
-          label: r.key ? modelLabel(r.key) : t("overview-model-rest"),
+          label: name,
           width: r.width,
-          value: money(r.value),
-          title: `${r.key ? modelLabel(r.key) : t("overview-model-rest")} · ${pct(locale(), r.share)}`,
+          value: `${money(r.value)} · ${count(r.tokens)}`,
+          title: `${name} · ${pct(locale(), r.share)} · ${t("main-tokens", { count: r.tokens.toLocaleString(locale()) })}`,
           href: family
-            ? hrefFor("projects", String(id), toQuery({ ...DEFAULT_QUERY, range: "all", family }))
+            ? hrefFor(
+                "projects",
+                String(id),
+                toQuery({ ...DEFAULT_QUERY, ...range(filters), family }),
+              )
             : undefined,
         };
       })
@@ -84,7 +111,9 @@ const live = createLive({
   relevant: RELEVANT,
   header: true,
   load: async () => {
-    const result = await commands.getProject(id);
+    const mine = ++generation;
+    const result = await commands.getProject(id, rangeFilter(filters, new Date()));
+    if (mine !== generation) return undefined;
     loaded = true;
     if (result.status !== "ok") {
       if (!detail) failed = true;
@@ -96,12 +125,39 @@ const live = createLive({
   },
 });
 
+// A new range: read the page again (also the first load).
+$effect(() => {
+  void rangeKey;
+  if (preset) return;
+  untrack(() => void live.run());
+});
+
 onMount(() => {
   if (preset) return;
-  const stop = live.start();
-  void live.run();
-  return stop;
+  return live.start();
 });
+
+function range(f: RangeQuery): RangeQuery {
+  return { range: f.range, from: f.from, to: f.to, at: f.at };
+}
+
+/** A new range keeps the list's other filters (a new history entry). */
+function setRange(next: RangeQuery) {
+  location.hash = hrefFor("projects", String(id), toQuery({ ...filters, ...next }));
+}
+
+function count(n: number): string {
+  return t("overview-count", countOf(n));
+}
+
+async function openDir() {
+  dirError = null;
+  if (!inTauri()) return;
+  const result = await commands.openProjectDir(id);
+  if (result.status === "error") {
+    dirError = result.error === "missing" ? t("session-dir-missing") : t("session-dir-failed");
+  }
+}
 
 function money(micro: number): string {
   return t("sessions-usd", { usd: usd(micro) });
@@ -138,11 +194,26 @@ function span(from: number, to: number): string {
   <p class="error" role="alert">{t("project-not-found")}</p>
 {:else}
   {@const p = detail.project}
+  {@const resolved = !p.path.startsWith("unresolved:")}
   <header class="head">
-    <h2>{p.name}</h2>
-    <code class="path" title={p.path}>{p.path}</code>
+    <h2>
+      {#if p.live}<span class="dot" title={t("sessions-running")}></span>
+        <span class="visually-hidden">{t("sessions-running")}</span>{/if}
+      {p.name}
+    </h2>
+    <p class="where">
+      <code class="path" title={p.path}>{p.path}</code>
+      {#if resolved}
+        <button type="button" class="link" onclick={openDir}>{t("session-open-dir")}</button>
+        <CopyButton text={p.path} label={t("project-copy-path")} />
+      {/if}
+      {#if dirError}<span class="dir-error" role="status">{dirError}</span>{/if}
+    </p>
+    <div class="range">
+      <RangePicker value={filters} fallback={DEFAULT_QUERY.range} onchange={setRange} />
+    </div>
     <dl class="stats">
-      <div><dt>{t("project-cost")}</dt><dd class="readout">{money(p.cost)}</dd></div>
+      <div><dt title={t("main-cost-tip")}>{t("main-cost")}</dt><dd class="readout">{money(p.cost)}</dd></div>
       <div><dt>{t("projects-col-sessions")}</dt><dd class="readout">{p.sessions}</dd></div>
       <div>
         <dt>{t("projects-col-last")}</dt>
@@ -151,7 +222,7 @@ function span(from: number, to: number): string {
         </dd>
       </div>
       <div>
-        <dt>{t("project-weekly-total")}</dt>
+        <dt>{t("project-weekly-average")}</dt>
         <dd class="readout dim" title={t("projects-weekly-tip")}>
           {p.weekly_percent == null ? t("value-none") : t("projects-per-week", { value: weekly(p.weekly_percent) })}
         </dd>
@@ -195,6 +266,13 @@ function span(from: number, to: number): string {
       {/if}
     </Card>
 
+    <Card title={t("session-tokens")}>
+      <TokenBreakdown tokens={p.tokens} />
+    </Card>
+  </div>
+
+  <!-- Full width: session titles are long (Step 18h). -->
+  <div class="pair">
     <Card title={t("project-top")}>
       {#if detail.top_sessions.length === 0}
         <p class="note">{t("project-top-empty")}</p>
@@ -228,6 +306,7 @@ function span(from: number, to: number): string {
         locked={p.id}
         base={{ route: "projects", param: String(p.id) }}
         preset={presetSessions}
+        hideRange
       />
     </div>
   </section>
@@ -245,11 +324,51 @@ function span(from: number, to: number): string {
     color: var(--text-1);
     overflow-wrap: anywhere;
   }
+  .where {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+  }
   .path {
     font: var(--type-caption);
     font-family: var(--font-mono);
     color: var(--text-2);
     overflow-wrap: anywhere;
+  }
+  .range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-1);
+    text-decoration: underline;
+    font: var(--type-caption);
+    cursor: pointer;
+    border-radius: 2px;
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .dir-error {
+    font: var(--type-caption);
+    color: var(--text-2);
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: var(--space-2);
+    border-radius: 50%;
+    background: var(--signal-ok);
+    vertical-align: middle;
   }
   .stats {
     display: flex;

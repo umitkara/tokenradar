@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_QUERY,
+  nextSort,
   parseQuery,
   type SessionQuery,
   sinceQuery,
   toFilter,
+  toOrder,
   toQuery,
 } from "./filter";
 
@@ -26,16 +28,21 @@ describe("toQuery / parseQuery", () => {
       live: true,
       q: "a b&c",
       sort: "cost",
+      dir: "asc",
     });
     const text = toQuery(f);
     expect(text).toBe(
-      "range=custom&from=2026-11-01&to=2026-11-10&project=12&model=opus&live=1&q=a%20b%26c&sort=cost",
+      "range=custom&from=2026-11-01&to=2026-11-10&project=12&model=opus&live=1&q=a%20b%26c&sort=cost&dir=asc",
     );
     expect(parseQuery(text)).toEqual(f);
   });
 
   it("falls back to defaults for unknown or malformed values", () => {
-    expect(parseQuery("range=year&model=gpt&sort=x&project=-3&live=yes")).toEqual(DEFAULT_QUERY);
+    expect(parseQuery("range=year&model=gpt&sort=x&project=-3&live=yes&dir=up")).toEqual(
+      DEFAULT_QUERY,
+    );
+    // "Started" is no longer a sort the list offers (Step 18h).
+    expect(parseQuery("sort=started").sort).toBe("last_active");
     expect(parseQuery("project=1.5").project).toBeNull();
     // A custom range needs two real days.
     expect(parseQuery("range=custom&from=2026-02-30&to=2026-03-01")).toEqual(DEFAULT_QUERY);
@@ -108,5 +115,22 @@ describe("toFilter", () => {
     const f = toFilter(q({ q: "  api ", project: 3, family: "sonnet", live: true }), now, 9);
     expect(f).toMatchObject({ search: "api", project: 9, family: "sonnet", live_only: true });
     expect(toFilter(q({ q: " " }), now).search).toBeNull();
+  });
+});
+
+describe("nextSort / toOrder", () => {
+  it("flips the sorted column and starts another one descending", () => {
+    const start = { sort: "cost" as const, dir: "desc" as const };
+    expect(nextSort(start, "cost")).toEqual({ sort: "cost", dir: "asc" });
+    expect(nextSort({ sort: "cost", dir: "asc" }, "cost")).toEqual({ sort: "cost", dir: "desc" });
+    expect(nextSort<string>({ sort: "cost", dir: "asc" }, "duration")).toEqual({
+      sort: "duration",
+      dir: "desc",
+    });
+  });
+
+  it("gives the backend order", () => {
+    expect(toOrder(q({ sort: "duration", dir: "asc" }))).toEqual({ by: "duration", dir: "asc" });
+    expect(toOrder(DEFAULT_QUERY)).toEqual({ by: "last_active", dir: "desc" });
   });
 });

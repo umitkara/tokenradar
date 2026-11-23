@@ -7,6 +7,10 @@
   - Refreshes from usage events while visible (at most every 10 s), so a running session grows.
   - "Open folder" asks the backend, which only opens folders the database lists for this
     session (`open_session_dir`).
+  - Step 18h (ADR-078): start and last activity under the title, the session id with "copy id"
+    and "copy resume command" (`claude --resume <id>`: the id only, the tooltip says to run it
+    in the session's folder), the token breakdown, cost and tokens per model, subagent times,
+    and when each folder and effort level was first and last seen.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
@@ -26,16 +30,18 @@ import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
 import BackLink from "../BackLink.svelte";
 import { basisStyle, peakStyle } from "../basis";
+import CopyButton from "../CopyButton.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { setItemName } from "../nav.svelte";
 import { countOf } from "../overview/view";
 import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
+import TokenBreakdown from "../TokenBreakdown.svelte";
 import Badge from "./Badge.svelte";
 import CostBars from "./CostBars.svelte";
 import { listMemory } from "./filter";
-import { costChart, durationOf, impactRows, modelLabel, windowBands } from "./view";
+import { costChart, durationOf, impactRows, modelLabel, resumeCommand, windowBands } from "./view";
 
 interface Props {
   id: number;
@@ -98,6 +104,17 @@ function count(n: number): string {
 
 const share = percentText;
 
+/** A moment as the page writes it: day and time. */
+function when(ms: number | null): string {
+  if (ms == null) return t("value-none");
+  return new Date(ms).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** First and last seen, for a folder or an effort level. */
+function seen(first: number, last: number): string {
+  return t("session-seen", { first: when(first), last: when(last) });
+}
+
 function hitText(r: ImpactRow): string {
   if (r.hit_limit == null) return t("session-impact-unknown");
   return r.hit_limit ? t("session-impact-yes") : t("session-impact-no");
@@ -141,7 +158,9 @@ async function openDir(path: string) {
         </a>
       {/if}
       {#each s.models as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
-      {#each detail.efforts as level (level)}<Badge>{t("session-effort", { level })}</Badge>{/each}
+      {#each detail.efforts as e (e.level)}
+        <span title={seen(e.first_ts, e.last_ts)}><Badge>{t("session-effort", { level: e.level })}</Badge></span>
+      {/each}
       {#if detail.fast}
         <Tooltip text={t("session-fast-tip")}>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -155,6 +174,20 @@ async function openDir(path: string) {
         </Tooltip>
       {/if}
     </div>
+    <p class="times">
+      <span>{t("session-started", { at: when(s.first_ts) })}</span>
+      <span aria-hidden="true">·</span>
+      <span>{t("session-last", { at: when(s.last_ts) })}</span>
+    </p>
+    <p class="ident">
+      <code title={t("session-id")}>{s.uuid}</code>
+      <CopyButton text={s.uuid} label={t("session-copy-id")} />
+      <CopyButton
+        text={resumeCommand(s.uuid)}
+        label={t("session-copy-resume")}
+        title={t("session-copy-resume-tip", { command: resumeCommand(s.uuid) })}
+      />
+    </p>
     <dl class="stats">
       <div><dt title={t("main-cost-tip")}>{t("main-cost")}</dt><dd class="readout">{money(s.cost)}</dd></div>
       <div><dt>{t("session-tokens")}</dt><dd class="readout">{count(tokens)}</dd></div>
@@ -212,6 +245,36 @@ async function openDir(path: string) {
   </Card>
 
   <div class="pair">
+    <Card title={t("session-tokens")}>
+      <TokenBreakdown tokens={s.tokens} />
+    </Card>
+    <Card title={t("session-models")}>
+      {#if detail.by_model.length === 0}
+        <p class="note">{t("project-models-empty")}</p>
+      {:else}
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t("session-model")}</th>
+              <th scope="col" class="num" title={t("main-cost-tip")}>{t("main-cost")}</th>
+              <th scope="col" class="num">{t("sessions-col-tokens")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each detail.by_model as m (m.model)}
+              <tr>
+                <th scope="row">{modelLabel(m.model)}</th>
+                <td class="num readout">{money(m.cost)}</td>
+                <td class="num readout">{count(m.tokens)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+    </Card>
+  </div>
+
+  <div class="pair">
     <Card title={t("session-subagents")}>
       {#if detail.subagents.length === 0}
         <p class="note">{t("session-subagents-empty")}</p>
@@ -219,11 +282,20 @@ async function openDir(path: string) {
         <ul class="tree">
           {#each detail.subagents as a (a.id)}
             {@const at = a.tokens.input + a.tokens.output + a.tokens.cache_read + a.tokens.cache_write}
+            {@const span = durationOf(a)}
             <li>
               <span class="name" class:fallback={!a.title}>{a.title ?? t("session-subagent-untitled")}</span>
               <span class="models">{a.models.map(modelLabel).join(", ")}</span>
               <span class="readout">{count(at)}</span>
               <span class="readout">{money(a.cost)}</span>
+              <span
+                class="time"
+                title={a.first_ts != null ? t("sessions-times-tip", { start: when(a.first_ts), end: when(a.last_ts) }) : undefined}
+              >
+                {a.first_ts != null
+                  ? new Date(a.first_ts).toLocaleTimeString(locale(), { timeStyle: "short" })
+                  : t("value-none")}{span != null ? ` · ${dur(locale(), span)}` : ""}
+              </span>
             </li>
           {/each}
         </ul>
@@ -256,6 +328,23 @@ async function openDir(path: string) {
       <div><dt>{t("session-version")}</dt><dd>{detail.cc_version ?? t("value-none")}</dd></div>
       <div><dt>{t("session-entrypoint")}</dt><dd>{detail.entrypoint ?? t("value-none")}</dd></div>
       <div class="dirs">
+        <dt>{t("session-efforts")}</dt>
+        <dd>
+          {#if detail.efforts.length === 0}
+            {t("value-none")}
+          {:else}
+            <ul>
+              {#each detail.efforts as e (e.level)}
+                <li>
+                  <span>{t("session-effort", { level: e.level })}</span>
+                  <span class="seen">{seen(e.first_ts, e.last_ts)}</span>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </dd>
+      </div>
+      <div class="dirs">
         <dt>{t("session-dirs")}</dt>
         <dd>
           {#if detail.cwds.length === 0}
@@ -265,6 +354,7 @@ async function openDir(path: string) {
               {#each detail.cwds as cwd (cwd.path)}
                 <li>
                   <code title={cwd.path}>{cwd.path}</code>
+                  <span class="seen">{seen(cwd.first_ts, cwd.last_ts)}</span>
                   <button type="button" class="link" onclick={() => openDir(cwd.path)}>
                     {t("session-open-dir")}
                   </button>
@@ -322,6 +412,25 @@ async function openDir(path: string) {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
+  }
+  .times,
+  .ident {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    font: var(--type-caption);
+    color: var(--text-2);
+  }
+  .ident code {
+    color: var(--text-1);
+  }
+  .seen,
+  .time {
+    font: var(--type-caption);
+    color: var(--text-2);
+    white-space: nowrap;
   }
   .stats {
     display: flex;
@@ -400,7 +509,8 @@ async function openDir(path: string) {
   }
   .tree li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+    align-items: baseline;
     gap: var(--space-3);
     padding: var(--space-1) 0 var(--space-1) var(--space-4);
     border-left: 1px solid var(--stroke);

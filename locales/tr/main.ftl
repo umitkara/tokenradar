@@ -37,6 +37,14 @@ main-refresh = Şimdi yenile
 main-refresh-failed = Yenilenemedi; eski veri gösteriliyor
 main-section-failed = Bu bölüm yüklenemedi.
 main-more-failed = Sonraki satırlar yüklenemedi.
+# Adım 18h: liste özetleri, liste sonu, kopyalama düğmeleri.
+main-list-end = Listenin sonu
+main-summary-tip = Bu filtrelerin listelediği her şeyin toplamı; yalnızca yüklenen satırların değil. Aynı filtrelerle dışa aktarılan dosya da aynı toplamı verir.
+# $count biçimlenmiş, kısaltılmış olabilen bir sayıdır ("1,2 Mn").
+main-tokens = { $count } token
+main-tokens-total = Toplam { $count } token
+main-copied = Kopyalandı
+main-copy-failed = Kopyalanamadı
 # Eski bir kalibrasyonla hesaplanmış değerin yanında.
 main-stale = yeniden hesaplanıyor
 main-stale-tip = Eski bir kalibrasyonla hesaplandı. Arka plandaki bir tur 15 dakika içinde yeniden hesaplar.
@@ -162,7 +170,7 @@ overview-plan-edit = Plan ücretini düzenle
 
 sessions-filters = Filtreler
 sessions-search = Oturumlarda ara
-sessions-search-placeholder = Ad, proje ya da oturum kimliği
+sessions-search-placeholder = Ad, proje, dal ya da oturum kimliği
 sessions-range = Zaman aralığı
 sessions-range-today = Bugün
 sessions-range-7d = 7 gün
@@ -176,18 +184,20 @@ sessions-from = Başlangıç
 sessions-to = Bitiş
 sessions-project = Proje
 sessions-project-all = Tüm projeler
+sessions-project-none = Eşleşen proje yok.
+sessions-project-unknown = Bilinmeyen proje
 sessions-model = Model
 sessions-model-all = Tüm modeller
 sessions-live = Yalnızca çalışanlar
 sessions-sort = Sıralama
 sessions-sort-last-active = Son etkinlik
-sessions-sort-started = Başlangıç
+sessions-sort-duration = Süre
 sessions-sort-cost = Maliyet
 sessions-sort-tokens = Token
 sessions-sort-impact = Etki
 sessions-list = Oturumlar
 sessions-col-name = Oturum
-sessions-col-start = Başlangıç
+sessions-col-last = Son etkinlik
 sessions-col-duration = Süre
 sessions-col-models = Modeller
 sessions-col-cost = Maliyet
@@ -197,6 +207,10 @@ sessions-col-subagents = Alt ajanlar
 sessions-running = Çalışıyor
 sessions-ago = { DUR($ms) } önce
 sessions-just-now = Az önce
+# $start ve $end yerel gün ve saattir.
+sessions-times-tip = Başlangıç { $start }, son etkinlik { $end }
+sessions-count = { NUM($n, 0) } oturum
+sessions-range-swapped = Başlangıç bitişten sonraydı; günler yer değiştirdi.
 sessions-usd = ${ NUM($usd, 2) }
 sessions-impact-weekly = Bu aralıkta haftalık limitteki pay. Kullanımdan bölüştürülür, bu yüzden tahmindir.
 sessions-impact-session = Bu aralıkta 5 saatlik pencerelerdeki payların toplamı.
@@ -265,6 +279,19 @@ session-open-dir = Klasörü aç
 session-dir-missing = Bu klasör artık yok.
 session-dir-failed = Klasör açılamadı.
 session-tokens = Token
+# Adım 18h. $at yerel gün ve saattir.
+session-started = Başlangıç { $at }
+session-last = son etkinlik { $at }
+session-id = Oturum kimliği
+session-copy-id = Kimliği kopyala
+session-copy-resume = Devam komutunu kopyala
+# $command kopyalanan komuttur.
+session-copy-resume-tip = "{ $command }" kopyalanır. Oturumun klasöründe çalıştırın: Claude Code oturumları klasöre göre bulur.
+session-models = Modeller
+session-model = Model
+session-efforts = Efor
+# $first ve $last yerel gün ve saattir.
+session-seen = ilk { $first }, son { $last }
 
 ## Projeler (Adım 16b)
 
@@ -272,7 +299,7 @@ projects-search = Projelerde ara
 projects-search-placeholder = Ad ya da yolun bir parçası
 projects-group = Klasöre göre grupla
 projects-hide-temp = Geçici dizinleri gizle
-projects-sort-last-active = Son aktivite
+projects-sort-last-active = Son etkinlik
 projects-sort-cost = Maliyet
 projects-sort-impact = Haftalık etki
 projects-sort-sessions = Oturum sayısı
@@ -283,7 +310,7 @@ projects-tree = Klasöre göre projeler
 projects-col-name = Proje
 projects-col-path = Yol
 projects-col-sessions = Oturum
-projects-col-last = Son aktivite
+projects-col-last = Son etkinlik
 projects-col-cost = Maliyet
 projects-col-weekly = Haftalık ort.
 projects-col-trend = 8 hafta
@@ -306,8 +333,8 @@ projects-empty-filtered-body = Daha uzun bir zaman aralığı seçin, aramayı t
 
 project-back = Projelere dön
 project-not-found = Bu proje artık veritabanında yok.
-project-cost = Maliyet, tüm zamanlar
-project-weekly-total = Haftalık ortalama, tüm zamanlar
+project-weekly-average = Haftalık ortalama
+project-copy-path = Yolu kopyala
 project-weeks = Haftalık etki
 project-weeks-empty = Henüz kayıtlı haftalık pencere yok.
 project-weeks-note = Her haftalık pencereden alınan pay, kullanımdan bölünür (≈). Kesikli çubuklar tahmini pencerelerdir.
@@ -427,6 +454,7 @@ patterns-mix-tip = { $when } haftası · { $parts }
 export-button = Dışa aktar…
 export-title = { $what ->
     [sessions] Oturumları
+    [projects] Projeleri
     [windows] Pencereleri
    *[daily] Günlük toplamları
 } dışa aktar

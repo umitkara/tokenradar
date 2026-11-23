@@ -11,6 +11,7 @@ import type {
   Overview,
   TimeSeries,
   TokenBreakdown,
+  TokenSums,
 } from "../../../lib/ipc/bindings";
 import { usd } from "../../panel/detail";
 import { hrefFor } from "../router";
@@ -44,11 +45,16 @@ export type TokenKind = "input" | "output" | "cache_read" | "cache_write";
  * would draw input and output as slivers.
  */
 export function tokenRows(t: TokenBreakdown): BarRow<TokenKind>[] {
+  return tokenSumRows(t.tokens);
+}
+
+/** The same bars from bare sums: a session's or a project's tokens (Step 18h). */
+export function tokenSumRows(s: TokenSums): BarRow<TokenKind>[] {
   return bars<TokenKind>([
-    { key: "input", value: t.tokens.input },
-    { key: "output", value: t.tokens.output },
-    { key: "cache_read", value: t.tokens.cache_read },
-    { key: "cache_write", value: t.tokens.cache_write },
+    { key: "input", value: s.input },
+    { key: "output", value: s.output },
+    { key: "cache_read", value: s.cache_read },
+    { key: "cache_write", value: s.cache_write },
   ]);
 }
 
@@ -56,11 +62,17 @@ export function tokenRows(t: TokenBreakdown): BarRow<TokenKind>[] {
 export function modelRows(
   models: readonly ModelSlice[],
   max = 5,
-): (BarRow & { family: ModelFamily | null })[] {
+): (BarRow & { family: ModelFamily | null; tokens: number })[] {
   const shown = models.slice(0, max).map((m) => ({ key: m.model, value: m.cost }));
-  const rest = models.slice(max).reduce((sum, m) => sum + m.cost, 0);
+  const folded = models.slice(max);
+  const rest = folded.reduce((sum, m) => sum + m.cost, 0);
   if (rest > 0) shown.push({ key: "", value: rest });
-  return bars(shown).map((r, i) => ({ ...r, family: r.key ? (models[i]?.family ?? null) : null }));
+  return bars(shown).map((r, i) => ({
+    ...r,
+    family: r.key ? (models[i]?.family ?? null) : null,
+    // Tokens ride along for pages that show them (a project's mix, Step 18h).
+    tokens: r.key ? (models[i]?.tokens ?? 0) : folded.reduce((sum, m) => sum + m.tokens, 0),
+  }));
 }
 
 /**

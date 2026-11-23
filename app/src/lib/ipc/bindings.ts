@@ -143,7 +143,7 @@ export const commands = {
 	/**  One window with its session shares and readings; attributes it first when stale. */
 	getWindow: (id: number) => typedError<WindowDetail | null, string>(__TAURI_INVOKE("get_window", { id })),
 	/**  Session trees with usage in the filter's range, one keyset page after `cursor`. */
-	listSessions: (filter: SessionFilter, sort: SessionSort, cursor: string | null, limit: number | null) => typedError<SessionPage, string>(__TAURI_INVOKE("list_sessions", { filter, sort, cursor, limit })),
+	listSessions: (filter: SessionFilter, order: SessionOrder, cursor: string | null, limit: number | null) => typedError<SessionPage, string>(__TAURI_INVOKE("list_sessions", { filter, order, cursor, limit })),
 	/**  One session tree over its whole life; a subagent id opens its main session. */
 	getSession: (id: SessionId) => typedError<SessionDetail | null, string>(__TAURI_INVOKE("get_session", { id })),
 	/**  Every window a session tree has a share in, newest first. */
@@ -154,15 +154,35 @@ export const commands = {
 	 *  arbitrary path; `Err("missing")` when the folder no longer exists.
 	 */
 	openSessionDir: (id: SessionId, path: string) => typedError<null, string>(__TAURI_INVOKE("open_session_dir", { id, path })),
+	/**  How many session trees the filter lists, with their cost and tokens (Step 18h). */
+	sessionTotals: (filter: SessionFilter) => typedError<SessionTotals, string>(__TAURI_INVOKE("session_totals", { filter })),
 	/**
 	 *  Projects with usage in the filter's range, one keyset page after `cursor`. With
 	 *  `filter.hide_temp`, the config's temporary-folder patterns leave projects out.
 	 */
-	listProjects: (filter: ProjectFilter, sort: ProjectSort, cursor: string | null, limit: number | null) => typedError<ProjectPage, string>(__TAURI_INVOKE("list_projects", { filter, sort, cursor, limit })),
+	listProjects: (filter: ProjectFilter, order: ProjectOrder, cursor: string | null, limit: number | null) => typedError<ProjectPage, string>(__TAURI_INVOKE("list_projects", { filter, order, cursor, limit })),
+	/**
+	 *  How many projects the filter lists, their totals, and how many temporary folders it hides
+	 *  (Step 18h).
+	 */
+	projectTotals: (filter: ProjectFilter) => typedError<ProjectTotals, string>(__TAURI_INVOKE("project_totals", { filter })),
 	/**  The same projects as a folder tree with totals per folder (Step 16b). */
-	projectTree: (filter: ProjectFilter, sort: ProjectSort) => typedError<ProjectTree, string>(__TAURI_INVOKE("project_tree", { filter, sort })),
-	/**  One project over all time: weekly trend, model mix, most expensive sessions. */
-	getProject: (id: ProjectId) => typedError<ProjectDetail | null, string>(__TAURI_INVOKE("get_project", { id })),
+	projectTree: (filter: ProjectFilter, order: ProjectOrder) => typedError<ProjectTree, string>(__TAURI_INVOKE("project_tree", { filter, order })),
+	/**
+	 *  One project over `range` (all time when `None`): totals, model mix, most expensive
+	 *  sessions, and its last 8 weekly windows whatever the range.
+	 */
+	getProject: (id: ProjectId, range: TimeRange | null) => typedError<ProjectDetail | null, string>(__TAURI_INVOKE("get_project", { id, range })),
+	/**
+	 *  Opens a project's folder in the file manager (Step 18h). The path comes from the database,
+	 *  not the frontend; `Err("missing")` when the folder is gone or was never resolved.
+	 */
+	openProjectDir: (id: ProjectId) => typedError<null, string>(__TAURI_INVOKE("open_project_dir", { id })),
+	/**
+	 *  Every project outside temporary folders, most recently active first: the sessions list's
+	 *  picker (Step 18h).
+	 */
+	projectChoices: () => typedError<ProjectChoice[], string>(__TAURI_INVOKE("project_choices")),
 	/**
 	 *  A limit's fused readings in `range`, thinned to `max_points` (at most 1,500), with its
 	 *  windows and session markers.
@@ -646,6 +666,13 @@ export type DriftDirection =
 /**  Which parser reported [`CoreEvent::SchemaDrift`]. */
 export type DriftSource = "claude_jsonl";
 
+/**  One `/effort` level of a session tree and when it was first and last seen. */
+export type EffortRow = {
+	level: string,
+	first_ts: Timestamp,
+	last_ts: Timestamp,
+};
+
 /**  Why a value is an estimate. */
 export type EstimateReason = 
 /**  `resets_at` passed without a new reading: assumed 0 %. */
@@ -654,7 +681,7 @@ export type EstimateReason =
 export type ExportFormat = "csv" | "json";
 
 /**  What to export: the list a page shows. */
-export type ExportRequest = { kind: "sessions"; filter: SessionFilter } | { kind: "windows"; range: TimeRange | null } | { kind: "daily"; range: TimeRange };
+export type ExportRequest = { kind: "sessions"; filter: SessionFilter } | { kind: "projects"; filter: ProjectFilter } | { kind: "windows"; range: TimeRange | null } | { kind: "daily"; range: TimeRange };
 
 export type FailedStage = "check" | "install";
 
@@ -1400,12 +1427,22 @@ export type PreviousWeek = {
 	cost: MicroUsd,
 };
 
+/**  A project the sessions list's picker offers (Step 18h). */
+export type ProjectChoice = {
+	id: ProjectId,
+	name: string,
+	/**  As in [`ProjectRow::path`]. */
+	path: string,
+};
+
 export type ProjectDetail = {
-	/**  All-time totals. */
+	/**  Totals in the requested range (zero when it has no usage there). */
 	project: ProjectRow,
-	/**  The last [`TREND_WEEKS`] weekly windows, oldest first. */
+	/**  The last [`TREND_WEEKS`] weekly windows, oldest first, whatever the range. */
 	weeks: ProjectWeek[],
+	/**  Cost and tokens per model in the range. */
 	models: ModelSlice[],
+	/**  The most expensive session trees in the range. */
 	top_sessions: SessionRow[],
 	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
 	generated_at: Timestamp,
@@ -1448,14 +1485,15 @@ export type ProjectNode = {
 	children: number,
 };
 
+/**  A project list's sort key and direction (Step 18h). A bare [`ProjectSort`] sorts descending. */
+export type ProjectOrder = {
+	by: ProjectSort,
+	dir: SortDir,
+};
+
 export type ProjectPage = {
 	items: ProjectRow[],
 	next: string | null,
-	/**
-	 *  On the first page of a list that hides temporary folders: how many projects with usage
-	 *  in the range it hides.
-	 */
-	hidden: number | null,
 	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
 	generated_at: Timestamp,
 };
@@ -1478,6 +1516,8 @@ export type ProjectRow = {
 	sessions: number,
 	last_active: Timestamp | null,
 	cost: MicroUsd,
+	/**  Tokens in the range (Step 18h). */
+	tokens: TokenSums,
 	/**
 	 *  `≈` points per weekly window: the project's share of the weekly windows the range
 	 *  touches, summed over its sessions and divided by the number of those windows.
@@ -1485,15 +1525,33 @@ export type ProjectRow = {
 	weekly_percent: number | null,
 	/**  Cost per 7 days over the last [`TREND_WEEKS`] weeks, oldest first. */
 	trend: MicroUsd[],
+	/**  One of its sessions is running (Step 18h). */
+	live: boolean,
 };
 
 export type ProjectSort = "last_active" | "cost" | "impact" | "sessions";
 
-export type ProjectTree = {
-	/**  Depth first, each level in `sort` order, descending. */
-	nodes: ProjectNode[],
-	/**  As in [`ProjectPage::hidden`]. */
+/**
+ *  Totals of every project a filter lists, not just the pages loaded (Step 18h). Read with the
+ *  list's own conditions, so the two cannot disagree.
+ */
+export type ProjectTotals = {
+	projects: number,
+	/**  Main sessions with usage in the range, over all listed projects. */
+	sessions: number,
+	cost: MicroUsd,
+	tokens: TokenSums,
+	/**
+	 *  When the filter hides temporary folders: how many projects with usage in the range it
+	 *  hides. Read here rather than with a page, so every page and the tree agree.
+	 */
 	hidden: number | null,
+	generated_at: Timestamp,
+};
+
+export type ProjectTree = {
+	/**  Depth first, each level in the requested order. */
+	nodes: ProjectNode[],
 	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
 	generated_at: Timestamp,
 };
@@ -1695,7 +1753,9 @@ export type SessionDetail = {
 	 */
 	cwds: CwdRow[],
 	/**  `/effort` levels of the tree, most recently used first. */
-	efforts: string[],
+	efforts: EffortRow[],
+	/**  Cost and tokens per model over the tree's life, most expensive first (Step 18h). */
+	by_model: ModelSlice[],
 	/**  Some request ran in fast mode. */
 	fast: boolean,
 	/**  Cost per model per 5 minutes; merged into wider buckets beyond 1,500 buckets. */
@@ -1717,7 +1777,7 @@ export type SessionFilter = {
 	family: ModelFamily | null,
 	/**  Only the sessions whose uuid the caller lists as running. */
 	live_only: boolean,
-	/**  Matches title, project name and uuid. */
+	/**  Matches title, project name, uuid and git branch. */
 	search: string | null,
 };
 
@@ -1742,6 +1802,12 @@ export type SessionName = {
 	text: string,
 	/**  No title was known; `text` is `project · uuid`. */
 	fallback: boolean,
+};
+
+/**  A session list's sort key and direction (Step 18h). A bare [`SessionSort`] sorts descending. */
+export type SessionOrder = {
+	by: SessionSort,
+	dir: SortDir,
 };
 
 export type SessionPage = {
@@ -1793,10 +1859,23 @@ export type SessionShareView = {
 	tokens_per_min: number | null,
 };
 
-/**  Descending order of a session list. */
-export type SessionSort = "last_active" | "started" | "cost" | "tokens" | 
+/**  What a session list sorts by. */
+export type SessionSort = "last_active" | "started" | 
+/**  First to last activity of the main session (Step 18h). */
+"duration" | "cost" | "tokens" | 
 /**  Weekly share. */
 "impact";
+
+/**
+ *  Totals of every session tree a filter lists, not just the pages loaded (Step 18h). Read
+ *  with the list's own conditions, so the two cannot disagree.
+ */
+export type SessionTotals = {
+	sessions: number,
+	cost: MicroUsd,
+	tokens: TokenSums,
+	generated_at: Timestamp,
+};
 
 /**  Sent to every open window when [`SettingsView`] changed. */
 export type SettingsChanged = SettingsView;
@@ -1844,6 +1923,9 @@ export type ShareRow = {
 	percent: number | null,
 	cost: MicroUsd,
 };
+
+/**  Direction of a list's sort (Step 18h). Rows without a value sort last either way. */
+export type SortDir = "desc" | "asc";
 
 /**  Where a number came from. The UI always shows it (honest numbers). */
 export type Source = "statusline" | "api" | 
@@ -2014,6 +2096,8 @@ export type SubagentRow = {
 	uuid: string,
 	/**  Agent title or type when known. */
 	title: string | null,
+	first_ts: Timestamp | null,
+	last_ts: Timestamp | null,
 	cost: MicroUsd,
 	tokens: TokenSums,
 	models: string[],

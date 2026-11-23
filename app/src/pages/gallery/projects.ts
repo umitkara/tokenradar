@@ -3,9 +3,11 @@
 // out by hand in the backend's order (depth first, largest cost first).
 
 import type {
+  ProjectChoice,
   ProjectDetail,
   ProjectNode,
   ProjectRow,
+  ProjectTotals,
   ProjectWeek,
   SessionRow,
 } from "../../lib/ipc/bindings";
@@ -38,6 +40,7 @@ function row(i: number, now: number): ProjectRow {
   const f = FOLDERS[i % FOLDERS.length] ?? { name: "?", path: "?" };
   const round = Math.floor(i / FOLDERS.length);
   const t = trend(i, 40 / (1 + i * 0.4));
+  const scale = 1 / (1 + i * 0.4);
   return {
     id: 100 + i,
     name: round === 0 ? f.name : `${f.name}-${round}`,
@@ -47,6 +50,13 @@ function row(i: number, now: number): ProjectRow {
     cost: t.slice(-4).reduce((a, b) => a + b, 0),
     weekly_percent: i % 5 === 3 ? null : Math.round((18 / (1 + i)) * 10) / 10,
     trend: t,
+    tokens: {
+      input: Math.round(420_000 * scale),
+      output: Math.round(160_000 * scale),
+      cache_read: Math.round(31_000_000 * scale),
+      cache_write: Math.round(1_900_000 * scale),
+    },
+    live: i === 0 || i === 4,
   };
 }
 
@@ -143,4 +153,31 @@ export function projectSessionsDemo(now: number): SessionRow[] {
     ...s,
     project: { id: project.id, name: project.name },
   }));
+}
+
+/** The summary line of `rows` as `project_totals` would give it. */
+export function projectTotalsDemo(
+  rows: readonly ProjectRow[],
+  now: number,
+  hidden: number | null,
+): ProjectTotals {
+  const sum = (f: (r: ProjectRow) => number) => rows.reduce((a, r) => a + f(r), 0);
+  return {
+    projects: rows.length,
+    sessions: sum((r) => r.sessions),
+    cost: sum((r) => r.cost),
+    tokens: {
+      input: sum((r) => r.tokens.input),
+      output: sum((r) => r.tokens.output),
+      cache_read: sum((r) => r.tokens.cache_read),
+      cache_write: sum((r) => r.tokens.cache_write),
+    },
+    hidden,
+    generated_at: now,
+  };
+}
+
+/** The sessions list's project picker. */
+export function projectChoicesDemo(now: number): ProjectChoice[] {
+  return projectsDemo(now, FOLDERS.length).map((r) => ({ id: r.id, name: r.name, path: r.path }));
 }

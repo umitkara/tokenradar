@@ -100,8 +100,18 @@ pub fn export(
         return Ok(None);
     };
     let path = target.into_path().map_err(|e| e.to_string())?;
+    let temp = match request {
+        ExportRequest::Projects { filter } => temp_patterns(filter),
+        _ => Vec::new(),
+    };
     let bytes = run(app, |q, ctx| {
-        tokenradar_core::export::export(&q.store, ctx, request, format, hide_paths, locale)
+        let opts = tokenradar_core::export::ExportOptions {
+            hide_paths,
+            locale,
+            temp: &temp,
+            live: &q.live,
+        };
+        tokenradar_core::export::export(&q.store, ctx, request, format, &opts)
     })?;
     std::fs::write(&path, bytes).map_err(|e| {
         tracing::warn!(error = %e, "export: file not written");

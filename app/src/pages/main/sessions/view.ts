@@ -190,3 +190,11 @@ export function costTicks(from: number, to: number): number[] {
   for (let at = d.getTime(); at <= to; at += step) if (at >= from) out.push(at);
   return out;
 }
+
+/**
+ * The command that resumes a session in Claude Code (Step 18h): the id only, no folder; it must
+ * run in the session's folder, which the button's tooltip says.
+ */
+export function resumeCommand(uuid: string): string {
+  return `claude --resume ${uuid}`;
+}

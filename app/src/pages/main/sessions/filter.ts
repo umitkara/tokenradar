@@ -1,10 +1,17 @@
 // The sessions list's filters and their place in the URL fragment (Step 16a): `#sessions?range=7d
-// &project=12&model=opus&live=1&q=text&sort=cost`. Kept in the fragment so back and forward step
+// &project=12&model=opus&live=1&q=text&sort=cost&dir=asc`. Kept in the fragment so back and forward step
 // through filter changes and a link reopens the same list. Only non-default values are written,
 // in a fixed order, so the same filters always give the same text. Unknown or malformed values
 // fall back to their default instead of failing.
 
-import type { ModelFamily, SessionFilter, SessionSort, TimeRange } from "../../../lib/ipc/bindings";
+import type {
+  ModelFamily,
+  SessionFilter,
+  SessionOrder,
+  SessionSort,
+  SortDir,
+  TimeRange,
+} from "../../../lib/ipc/bindings";
 
 /**
  * `since`: from an exact moment (`at`, Unix ms) until now. Only links set it ("All sessions" of
@@ -15,7 +22,14 @@ export type RangePreset = "today" | "7d" | "30d" | "all" | "custom" | "since";
 /** The presets a person picks from, in order. */
 export const RANGE_PRESETS: readonly RangePreset[] = ["today", "7d", "30d", "all", "custom"];
 const READABLE_RANGES: readonly RangePreset[] = [...RANGE_PRESETS, "since"];
-export const SORTS: readonly SessionSort[] = ["last_active", "started", "cost", "tokens", "impact"];
+/** The sorts the list offers (Step 18h: "started" gave way to "duration"; start is in the tooltip). */
+export const SORTS: readonly SessionSort[] = [
+  "last_active",
+  "duration",
+  "cost",
+  "tokens",
+  "impact",
+];
 /** The families a person can pick; `synthetic` and `unknown` are not models one works with. */
 export const FAMILIES: readonly ModelFamily[] = ["fable", "mythos", "opus", "sonnet", "haiku"];
 
@@ -26,6 +40,8 @@ export interface SessionQuery extends RangeQuery {
   /** Search text as typed (trimmed when queried). */
   q: string;
   sort: SessionSort;
+  /** `asc` is written as `dir=asc`; the default is descending (Step 18h). */
+  dir: SortDir;
 }
 
 export const DEFAULT_QUERY: SessionQuery = {
@@ -38,6 +54,7 @@ export const DEFAULT_QUERY: SessionQuery = {
   live: false,
   q: "",
   sort: "last_active",
+  dir: "desc",
 };
 
 const DAY_MS = 86_400_000;
@@ -77,7 +94,29 @@ export function parseQuery(text: string): SessionQuery {
     live: p.get("live") === "1",
     q: p.get("q") ?? "",
     sort: oneOf(p.get("sort"), SORTS) ?? DEFAULT_QUERY.sort,
+    dir: parseDir(p),
   };
+}
+
+/** `dir=asc` → ascending; anything else is the default, descending. */
+export function parseDir(p: URLSearchParams): SortDir {
+  return p.get("dir") === "asc" ? "asc" : "desc";
+}
+
+/**
+ * A click on a sortable column's header: the column already sorted flips its direction, another
+ * one starts descending (most, longest, latest first).
+ */
+export function nextSort<S extends string>(
+  current: { sort: S; dir: SortDir },
+  by: S,
+): { sort: S; dir: SortDir } {
+  if (current.sort !== by) return { sort: by, dir: "desc" };
+  return { sort: by, dir: current.dir === "desc" ? "asc" : "desc" };
+}
+
+export function toOrder(f: SessionQuery): SessionOrder {
+  return { by: f.sort, dir: f.dir };
 }
 
 /** Filters → the fragment's query text, defaults left out; `""` for the default list. */
@@ -89,6 +128,7 @@ export function toQuery(f: SessionQuery): string {
   if (f.live) p.set("live", "1");
   if (f.q.trim() !== "") p.set("q", f.q);
   if (f.sort !== DEFAULT_QUERY.sort) p.set("sort", f.sort);
+  if (f.dir === "asc") p.set("dir", "asc");
   return queryText(p);
 }
 

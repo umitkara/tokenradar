@@ -2,7 +2,13 @@
 // never real usage. Screenshots and the 10,000-row frame-time measurement come from here, so
 // names, folders and amounts are made up.
 
-import type { ImpactRow, SessionDetail, SessionRow, TimelineBucket } from "../../lib/ipc/bindings";
+import type {
+  ImpactRow,
+  SessionDetail,
+  SessionRow,
+  SessionTotals,
+  TimelineBucket,
+} from "../../lib/ipc/bindings";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -193,7 +199,30 @@ export function sessionDetailDemo(now: number): SessionDetail {
         last_ts: now - 2 * MINUTE,
       },
     ],
-    efforts: ["high", "medium"],
+    efforts: [
+      { level: "high", first_ts: start + 2 * HOUR, last_ts: now - 2 * MINUTE },
+      { level: "medium", first_ts: start, last_ts: start + 2 * HOUR },
+    ],
+    by_model: [
+      {
+        model: "claude-opus-5-5",
+        family: "opus",
+        cost: Math.round(cost * 0.74),
+        tokens: 26_300_000,
+      },
+      {
+        model: "claude-fable-5-2",
+        family: "fable",
+        cost: Math.round(cost * 0.21),
+        tokens: 7_500_000,
+      },
+      {
+        model: "claude-haiku-4-5-20251001",
+        family: "haiku",
+        cost: Math.round(cost * 0.05),
+        tokens: 1_800_000,
+      },
+    ],
     fast: true,
     timeline,
     bucket_ms: bucket,
@@ -202,6 +231,8 @@ export function sessionDetailDemo(now: number): SessionDetail {
         id: 2001,
         uuid: "00000000-0000-4000-8000-000000002001",
         title: "Explore the calibration module",
+        first_ts: start + 40 * MINUTE,
+        last_ts: start + 52 * MINUTE,
         cost: Math.round(0.84 * USD),
         tokens: { input: 21_000, output: 4_800, cache_read: 310_000, cache_write: 18_000 },
         models: ["claude-haiku-4-5-20251001"],
@@ -210,6 +241,8 @@ export function sessionDetailDemo(now: number): SessionDetail {
         id: 2002,
         uuid: "00000000-0000-4000-8000-000000002002",
         title: "Review the proportional split",
+        first_ts: start + 2 * HOUR,
+        last_ts: start + 2 * HOUR + 31 * MINUTE,
         cost: Math.round(2.1 * USD),
         tokens: { input: 48_000, output: 9_900, cache_read: 720_000, cache_write: 41_000 },
         models: ["claude-opus-5-5"],
@@ -218,6 +251,8 @@ export function sessionDetailDemo(now: number): SessionDetail {
         id: 2003,
         uuid: "00000000-0000-4000-8000-000000002003",
         title: null,
+        first_ts: start + 3 * HOUR,
+        last_ts: start + 3 * HOUR + 4 * MINUTE,
         cost: Math.round(0.31 * USD),
         tokens: { input: 6_100, output: 1_200, cache_read: 88_000, cache_write: 5_000 },
         models: ["claude-haiku-4-5-20251001"],
@@ -230,5 +265,21 @@ export function sessionDetailDemo(now: number): SessionDetail {
       savings: Math.round(cost * 0.61),
     },
     impact,
+  };
+}
+
+/** The summary line of `rows` as `session_totals` would give it (the gallery has every row). */
+export function sessionTotalsDemo(rows: readonly SessionRow[], now: number): SessionTotals {
+  const sum = (f: (r: SessionRow) => number) => rows.reduce((a, r) => a + f(r), 0);
+  return {
+    sessions: rows.length,
+    cost: sum((r) => r.cost),
+    tokens: {
+      input: sum((r) => r.tokens.input),
+      output: sum((r) => r.tokens.output),
+      cache_read: sum((r) => r.tokens.cache_read),
+      cache_write: sum((r) => r.tokens.cache_write),
+    },
+    generated_at: now,
   };
 }

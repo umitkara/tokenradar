@@ -37,6 +37,14 @@ main-refresh = Refresh now
 main-refresh-failed = Couldn't refresh; showing older data
 main-section-failed = This part could not be loaded.
 main-more-failed = The next rows could not be loaded.
+# Step 18h: list summaries, the end of a list, copy buttons.
+main-list-end = End of the list
+main-summary-tip = Totals of everything these filters list, not only the rows loaded. An export with the same filters adds up to the same.
+# $count is a formatted, possibly shortened number ("1.2M").
+main-tokens = { $count } tokens
+main-tokens-total = { $count } tokens in total
+main-copied = Copied
+main-copy-failed = Couldn't copy
 # Next to a value computed with an older calibration.
 main-stale = recomputing
 main-stale-tip = Computed with an older calibration. A background pass redoes it within 15 minutes.
@@ -162,7 +170,7 @@ overview-plan-edit = Edit plan fee
 
 sessions-filters = Filters
 sessions-search = Search sessions
-sessions-search-placeholder = Name, project or session ID
+sessions-search-placeholder = Name, project, branch or session ID
 sessions-range = Time range
 sessions-range-today = Today
 sessions-range-7d = 7 days
@@ -176,18 +184,20 @@ sessions-from = From
 sessions-to = To
 sessions-project = Project
 sessions-project-all = All projects
+sessions-project-none = No project matches.
+sessions-project-unknown = Unknown project
 sessions-model = Model
 sessions-model-all = All models
 sessions-live = Running only
 sessions-sort = Sort by
 sessions-sort-last-active = Last active
-sessions-sort-started = Started
+sessions-sort-duration = Duration
 sessions-sort-cost = Cost
 sessions-sort-tokens = Tokens
 sessions-sort-impact = Impact
 sessions-list = Sessions
 sessions-col-name = Session
-sessions-col-start = Started
+sessions-col-last = Last active
 sessions-col-duration = Duration
 sessions-col-models = Models
 sessions-col-cost = Cost
@@ -197,6 +207,13 @@ sessions-col-subagents = Subagents
 sessions-running = Running
 sessions-ago = { DUR($ms) } ago
 sessions-just-now = Just now
+# $start and $end are local days and times.
+sessions-times-tip = Started { $start }, last active { $end }
+sessions-count = { $n ->
+        [one] 1 session
+       *[other] { NUM($n, 0) } sessions
+    }
+sessions-range-swapped = The start was after the end, so the days were swapped.
 sessions-usd = ${ NUM($usd, 2) }
 sessions-impact-weekly = Share of the weekly limit in this range. Split from usage, so it is an estimate.
 sessions-impact-session = Share of 5-hour windows in this range, summed.
@@ -265,6 +282,19 @@ session-open-dir = Open folder
 session-dir-missing = This folder no longer exists.
 session-dir-failed = The folder could not be opened.
 session-tokens = Tokens
+# Step 18h. $at is a local day and time.
+session-started = Started { $at }
+session-last = last active { $at }
+session-id = Session ID
+session-copy-id = Copy ID
+session-copy-resume = Copy resume command
+# $command is the command as copied.
+session-copy-resume-tip = Copies "{ $command }". Run it in the session's folder: Claude Code finds sessions by folder.
+session-models = Models
+session-model = Model
+session-efforts = Effort
+# $first and $last are local days and times.
+session-seen = first { $first }, last { $last }
 
 ## Projects (Step 16b)
 
@@ -312,8 +342,8 @@ projects-empty-filtered-body = Try a longer time range, clear the search or show
 
 project-back = Back to projects
 project-not-found = This project is not in the database any more.
-project-cost = Cost, all time
-project-weekly-total = Weekly average, all time
+project-weekly-average = Weekly average
+project-copy-path = Copy path
 project-weeks = Weekly impact
 project-weeks-empty = No weekly window recorded yet.
 project-weeks-note = Share of each weekly window, split from usage (≈). Dashed bars are estimated windows.
@@ -434,6 +464,7 @@ patterns-mix-tip = Week of { $when } · { $parts }
 export-button = Export…
 export-title = Export { $what ->
     [sessions] sessions
+    [projects] projects
     [windows] windows
    *[daily] daily totals
 }

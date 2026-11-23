@@ -41,10 +41,11 @@ use tokenradar_core::deeplink::MainRoute;
 use tokenradar_core::domain::{LimitRef, ProjectId, SessionId};
 use tokenradar_core::export::{ExportFormat, ExportRequest};
 use tokenradar_core::queries::{
-    self, HeatMetric, Heatmap, ImpactRow, LimitRisk, MixTrend, Overview, ProjectDetail,
-    ProjectFilter, ProjectPage, ProjectSort, ProjectTree, SessionDetail, SessionFilter,
-    SessionPage, SessionSort, ThresholdDays, TimeRange, TimeSeries, WeekCycles, WeekPace,
-    WeeklySummary, WindowDetail, WindowFilter, WindowPage, WindowStrip,
+    self, HeatMetric, Heatmap, ImpactRow, LimitRisk, MixTrend, Overview, ProjectChoice,
+    ProjectDetail, ProjectFilter, ProjectOrder, ProjectPage, ProjectTotals, ProjectTree,
+    SessionDetail, SessionFilter, SessionOrder, SessionPage, SessionTotals, ThresholdDays,
+    TimeRange, TimeSeries, WeekCycles, WeekPace, WeeklySummary, WindowDetail, WindowFilter,
+    WindowPage, WindowStrip,
 };
 
 /// Relative to the `app/src-tauri` crate. Release builds never write the bindings.
@@ -127,9 +128,13 @@ pub fn builder() -> Builder<tauri::Wry> {
             get_session,
             get_session_impact,
             open_session_dir,
+            session_totals,
             list_projects,
+            project_totals,
             project_tree,
             get_project,
+            open_project_dir,
+            project_choices,
             get_timeseries,
             get_heatmap,
             list_weeks,
@@ -434,7 +439,7 @@ async fn get_window(app: AppHandle, id: i64) -> Result<Option<WindowDetail>, Str
 async fn list_sessions(
     app: AppHandle,
     filter: SessionFilter,
-    sort: SessionSort,
+    order: SessionOrder,
     cursor: Option<String>,
     limit: Option<u32>,
 ) -> Result<SessionPage, String> {
@@ -444,11 +449,23 @@ async fn list_sessions(
                 &q.store,
                 ctx,
                 &filter,
-                sort,
+                order,
                 cursor.as_deref(),
                 limit,
                 &q.live,
             )
+        })
+    })
+    .await
+}
+
+/// How many session trees the filter lists, with their cost and tokens (Step 18h).
+#[tauri::command]
+#[specta::specta]
+async fn session_totals(app: AppHandle, filter: SessionFilter) -> Result<SessionTotals, String> {
+    blocking(move || {
+        history::run(&app, |q, ctx| {
+            queries::session_totals(&q.store, ctx, &filter, &q.live)
         })
     })
     .await
@@ -509,7 +526,7 @@ async fn get_session_impact(app: AppHandle, id: SessionId) -> Result<Vec<ImpactR
 async fn list_projects(
     app: AppHandle,
     filter: ProjectFilter,
-    sort: ProjectSort,
+    order: ProjectOrder,
     cursor: Option<String>,
     limit: Option<u32>,
 ) -> Result<ProjectPage, String> {
@@ -520,11 +537,43 @@ async fn list_projects(
                 &q.store,
                 ctx,
                 &filter,
-                sort,
+                order,
                 cursor.as_deref(),
                 limit,
                 &temp,
+                &q.live,
             )
+        })
+    })
+    .await
+}
+
+/// How many projects the filter lists, their totals, and how many temporary folders it hides
+/// (Step 18h).
+#[tauri::command]
+#[specta::specta]
+async fn project_totals(app: AppHandle, filter: ProjectFilter) -> Result<ProjectTotals, String> {
+    blocking(move || {
+        let temp = history::temp_patterns(&filter);
+        history::run(&app, |q, ctx| {
+            queries::project_totals(&q.store, ctx, &filter, &temp)
+        })
+    })
+    .await
+}
+
+/// Every project outside temporary folders, most recently active first: the sessions list's
+/// picker (Step 18h).
+#[tauri::command]
+#[specta::specta]
+async fn project_choices(app: AppHandle) -> Result<Vec<ProjectChoice>, String> {
+    blocking(move || {
+        let temp = history::temp_patterns(&ProjectFilter {
+            hide_temp: true,
+            ..ProjectFilter::default()
+        });
+        history::run(&app, |q, ctx| {
+            queries::project_choices(&q.store, ctx, &temp)
         })
     })
     .await
@@ -536,22 +585,51 @@ async fn list_projects(
 async fn project_tree(
     app: AppHandle,
     filter: ProjectFilter,
-    sort: ProjectSort,
+    order: ProjectOrder,
 ) -> Result<ProjectTree, String> {
     blocking(move || {
         let temp = history::temp_patterns(&filter);
         history::run(&app, |q, ctx| {
-            queries::project_tree(&q.store, ctx, &filter, sort, &temp)
+            queries::project_tree(&q.store, ctx, &filter, order, &temp, &q.live)
         })
     })
     .await
 }
 
-/// One project over all time: weekly trend, model mix, most expensive sessions.
+/// One project over `range` (all time when `None`): totals, model mix, most expensive
+/// sessions, and its last 8 weekly windows whatever the range.
 #[tauri::command]
 #[specta::specta]
-async fn get_project(app: AppHandle, id: ProjectId) -> Result<Option<ProjectDetail>, String> {
-    blocking(move || history::run(&app, |q, ctx| queries::get_project(&q.store, ctx, id))).await
+async fn get_project(
+    app: AppHandle,
+    id: ProjectId,
+    range: Option<TimeRange>,
+) -> Result<Option<ProjectDetail>, String> {
+    blocking(move || {
+        history::run(&app, |q, ctx| {
+            queries::get_project(&q.store, ctx, id, range, &q.live)
+        })
+    })
+    .await
+}
+
+/// Opens a project's folder in the file manager (Step 18h). The path comes from the database,
+/// not the frontend; `Err("missing")` when the folder is gone or was never resolved.
+#[tauri::command]
+#[specta::specta]
+async fn open_project_dir(app: AppHandle, id: ProjectId) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt as _;
+    let opener = app.clone();
+    let path =
+        blocking(move || history::run(&app, |q, ctx| queries::project_dir(&q.store, ctx, id)))
+            .await?;
+    let Some(path) = path.filter(|p| std::path::Path::new(p).is_dir()) else {
+        return Err("missing".to_owned());
+    };
+    opener
+        .opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// A limit's fused readings in `range`, thinned to `max_points` (at most 1,500), with its

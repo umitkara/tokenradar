@@ -1,6 +1,6 @@
 <!--
-  "Export…" on a list page (Step 17a): a small dialog picks the format (and for sessions whether
-  project paths are left out), then the backend asks where to save and writes the file
+  "Export…" on a list page (Step 17a): a small dialog picks the format (and for sessions and
+  projects, Step 18h, whether project paths are left out), then the backend asks where to save and writes the file
   (`export_data`). The request is read when Save is pressed, so it always matches what the page
   shows. Daily totals are CSV only.
 -->
@@ -58,7 +58,7 @@ async function save() {
       <Segmented value={format} options={formats} label={t("export-format")} onchange={(f) => (format = f)} />
     </div>
   {/if}
-  {#if kind === "sessions"}
+  {#if kind === "sessions" || kind === "projects"}
     <Toggle bind:checked={hidePaths} label={t("export-hide-paths")} />
   {/if}
   <p class="note">{t("export-scope")} {t("export-privacy")}</p>

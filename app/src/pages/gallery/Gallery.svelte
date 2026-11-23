@@ -40,8 +40,15 @@ import { detailOf, session, snapshot } from "../panel/fixtures";
 import { emptyChart, sparks, twoLines, weeklyOnly } from "./charts";
 import { bars as initialBars, limit, nudge, ringCases, sessions, weekly } from "./fixtures";
 import { overviewDemo } from "./overview";
-import { projectDetailDemo, projectSessionsDemo, projectsDemo, projectTreeDemo } from "./projects";
-import { sessionDetailDemo, sessionsDemo } from "./sessions";
+import {
+  projectChoicesDemo,
+  projectDetailDemo,
+  projectSessionsDemo,
+  projectsDemo,
+  projectTotalsDemo,
+  projectTreeDemo,
+} from "./projects";
+import { sessionDetailDemo, sessionsDemo, sessionTotalsDemo } from "./sessions";
 import { digestDemo, mixSingleDemo, paceDemo, thresholdsDemo } from "./weekly";
 import {
   heatmapDemo,
@@ -202,7 +209,12 @@ function change() {
   <section id="sessions">
     <h2>{t("gallery-sessions")}</h2>
     <div class="sessions">
-      <SessionList query="" preset={sessionsDemo(Date.now(), sessionRows)} />
+      <SessionList
+        query=""
+        preset={sessionsDemo(Date.now(), sessionRows)}
+        presetTotals={sessionTotalsDemo(sessionsDemo(Date.now(), sessionRows), Date.now())}
+        presetChoices={projectChoicesDemo(Date.now())}
+      />
     </div>
   </section>
 
@@ -217,14 +229,14 @@ function change() {
     <h2>{t("gallery-projects")}</h2>
     <div class="sessions">
       <!-- Opened as the overview's "All of this week's projects" link: the "since" chip. -->
-      <ProjectList query="{sinceQuery(Date.now() - 3 * 86_400_000 - 4 * 3_600_000)}&sort=impact" preset={{ rows: projectsDemo(Date.now(), sessionRows === 40 ? 24 : sessionRows), nodes: [], hidden: 3 }} />
+      <ProjectList query="{sinceQuery(Date.now() - 3 * 86_400_000 - 4 * 3_600_000)}&sort=impact" preset={{ rows: projectsDemo(Date.now(), sessionRows === 40 ? 24 : sessionRows), nodes: [], totals: projectTotalsDemo(projectsDemo(Date.now(), sessionRows === 40 ? 24 : sessionRows), Date.now(), 3) }} />
     </div>
   </section>
 
   <section id="project-tree">
     <h2>{t("gallery-project-tree")}</h2>
     <div class="sessions">
-      <ProjectList query="view=tree" preset={{ rows: [], nodes: projectTreeDemo(Date.now()), hidden: 3 }} />
+      <ProjectList query="view=tree" preset={{ rows: [], nodes: projectTreeDemo(Date.now()), totals: projectTotalsDemo(projectsDemo(Date.now(), 6), Date.now(), 3) }} />
     </div>
   </section>
 
