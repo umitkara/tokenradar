@@ -18,6 +18,7 @@ export-col-cache-read = Cache okuma token
 export-col-cache-write = Cache yazma token
 export-col-weekly-share = Haftalık pay (tahmini, %)
 export-col-session-share = 5 saatlik pay (%)
+export-col-weekly-average = Pencere başına haftalık pay (tahmini, %)
 export-col-subagents = Alt ajan
 export-col-limit = Limit
 export-col-scope = Kapsam

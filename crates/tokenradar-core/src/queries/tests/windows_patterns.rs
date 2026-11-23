@@ -2,8 +2,17 @@
 //! profile, limit risk, the model mix trend and the export.
 
 use super::*;
-use crate::export::{ExportFormat, ExportRequest, export};
+use crate::export::{ExportFormat, ExportOptions, ExportRequest, export};
 use tokenradar_i18n::Locale;
+
+fn opts(hide_paths: bool, locale: Locale) -> ExportOptions<'static> {
+    ExportOptions {
+        hide_paths,
+        locale,
+        temp: &[],
+        live: &[],
+    }
+}
 
 impl Env {
     fn scoped_reading(&self, at: i64, percent: f64, resets: i64) {
@@ -288,7 +297,14 @@ fn csv_export_is_excel_friendly_and_can_hide_paths() {
     let req = ExportRequest::Sessions {
         filter: SessionFilter::default(),
     };
-    let tr = export(&e.store, &ctx, &req, ExportFormat::Csv, false, Locale::Tr).expect("csv");
+    let tr = export(
+        &e.store,
+        &ctx,
+        &req,
+        ExportFormat::Csv,
+        &opts(false, Locale::Tr),
+    )
+    .expect("csv");
     let text = String::from_utf8(tr).expect("utf-8");
     assert!(text.starts_with('\u{feff}'), "BOM for Excel");
     let mut lines = text.trim_start_matches('\u{feff}').lines();
@@ -302,7 +318,14 @@ fn csv_export_is_excel_friendly_and_can_hide_paths() {
         "a formula-like title is defused: {row}"
     );
 
-    let hidden = export(&e.store, &ctx, &req, ExportFormat::Csv, true, Locale::En).expect("csv");
+    let hidden = export(
+        &e.store,
+        &ctx,
+        &req,
+        ExportFormat::Csv,
+        &opts(true, Locale::En),
+    )
+    .expect("csv");
     let text = String::from_utf8(hidden).expect("utf-8");
     assert!(!text.contains("d:/work"), "paths hidden");
     assert!(text.contains("Session ID,Session,Project,Started,"));
@@ -315,8 +338,7 @@ fn csv_export_is_excel_friendly_and_can_hide_paths() {
             range: TimeRange::ALL,
         },
         ExportFormat::Json,
-        false,
-        Locale::Tr,
+        &opts(false, Locale::Tr),
     )
     .expect("json");
     let v: serde_json::Value = serde_json::from_slice(&json).expect("json");
@@ -330,8 +352,7 @@ fn csv_export_is_excel_friendly_and_can_hide_paths() {
             range: TimeRange::ALL,
         },
         ExportFormat::Csv,
-        false,
-        Locale::Tr,
+        &opts(false, Locale::Tr),
     )
     .expect("csv");
     let text = String::from_utf8(daily).expect("utf-8");
@@ -345,8 +366,7 @@ fn csv_export_is_excel_friendly_and_can_hide_paths() {
         &ctx,
         &ExportRequest::Windows { range: None },
         ExportFormat::Json,
-        false,
-        Locale::En,
+        &opts(false, Locale::En),
     )
     .expect("json");
     assert_eq!(&windows[..], b"[]\n");

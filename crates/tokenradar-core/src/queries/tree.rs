@@ -8,7 +8,8 @@
 
 use std::collections::HashMap;
 
-use super::projects::{ProjectNode, ProjectRow, ProjectSort, TREND_WEEKS};
+use super::SortDir;
+use super::projects::{ProjectNode, ProjectOrder, ProjectRow, ProjectSort, TREND_WEEKS};
 use crate::domain::MicroUsd;
 use crate::providers::claude::UNRESOLVED_PREFIX;
 
@@ -64,8 +65,8 @@ fn join(left: &str, right: &str, sep: char) -> String {
     }
 }
 
-/// The tree of `rows`, each level sorted by `sort`, largest first.
-pub(crate) fn build(rows: Vec<ProjectRow>, sort: ProjectSort) -> Vec<ProjectNode> {
+/// The tree of `rows`, each level sorted in `order`.
+pub(crate) fn build(rows: Vec<ProjectRow>, order: ProjectOrder) -> Vec<ProjectNode> {
     let mut arena = vec![Folder::default()];
     for row in rows {
         let (names, sep) = parts(&row.path);
@@ -95,7 +96,7 @@ pub(crate) fn build(rows: Vec<ProjectRow>, sort: ProjectSort) -> Vec<ProjectNode
         arena[at].project = Some(row);
     }
     total(&mut arena, 0);
-    sort_children(&mut arena, sort);
+    sort_children(&mut arena, order);
     let mut out = Vec::new();
     let top = arena[0].children.clone();
     for child in top {
@@ -153,17 +154,26 @@ fn total(arena: &mut [Folder], at: usize) {
     f.trend = trend;
 }
 
-fn sort_children(arena: &mut [Folder], sort: ProjectSort) {
-    // Largest first; a folder without a value sorts last.
+fn sort_children(arena: &mut [Folder], order: ProjectOrder) {
+    // In the requested direction; a folder without a value sorts last either way.
+    let keyed = |f: &Folder| -> Option<f64> {
+        #[allow(clippy::cast_precision_loss)]
+        match order.by {
+            ProjectSort::LastActive => f.last_active.map(|t| t.as_millis() as f64),
+            ProjectSort::Cost => Some(f.cost as f64),
+            ProjectSort::Impact => f.weekly,
+            ProjectSort::Sessions => Some(f64::from(f.sessions)),
+        }
+    };
     let desc = |a: &Folder, b: &Folder| -> std::cmp::Ordering {
-        match sort {
-            ProjectSort::LastActive => b.last_active.cmp(&a.last_active),
-            ProjectSort::Cost => b.cost.cmp(&a.cost),
-            ProjectSort::Impact => b
-                .weekly
-                .unwrap_or(-1.0)
-                .total_cmp(&a.weekly.unwrap_or(-1.0)),
-            ProjectSort::Sessions => b.sessions.cmp(&a.sessions),
+        match (keyed(a), keyed(b)) {
+            (Some(x), Some(y)) => match order.dir {
+                SortDir::Desc => y.total_cmp(&x),
+                SortDir::Asc => x.total_cmp(&y),
+            },
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
         }
     };
     for i in 0..arena.len() {
@@ -217,7 +227,9 @@ mod tests {
             last_active: Some(Timestamp::from_millis(id)),
             cost: MicroUsd(cost),
             weekly_percent: (id % 2 == 0).then_some(1.5),
+            tokens: crate::queries::TokenSums::default(),
             trend: vec![MicroUsd(cost); TREND_WEEKS],
+            live: false,
         }
     }
 
@@ -246,7 +258,7 @@ mod tests {
                 row(4, r"C:\Users\ada", "ada", 2),
                 row(5, r"C:\Users\ada\x\y", "y", 3),
             ],
-            ProjectSort::Cost,
+            ProjectSort::Cost.into(),
         );
         assert_eq!(
             shape(&nodes),
@@ -280,7 +292,7 @@ mod tests {
                 row(3, "/home/ada/repo", "repo", 3),
                 row(4, "unresolved:D--x", "D--x", 4),
             ],
-            ProjectSort::Cost,
+            ProjectSort::Cost.into(),
         );
         assert_eq!(
             shape(&nodes),
@@ -299,8 +311,34 @@ mod tests {
     fn last_active_sorts_newest_first() {
         let nodes = build(
             vec![row(1, r"C:\a", "a", 9), row(2, r"D:\b", "b", 1)],
-            ProjectSort::LastActive,
+            ProjectSort::LastActive.into(),
         );
         assert_eq!(nodes[0].label, r"D:\b");
+    }
+
+    #[test]
+    fn ascending_keeps_folders_without_a_value_last() {
+        let nodes = build(
+            vec![
+                row(1, r"C:\a", "a", 9),
+                row(2, r"D:\b", "b", 1),
+                row(3, r"E:\c", "c", 5),
+            ],
+            ProjectOrder {
+                by: ProjectSort::Impact,
+                dir: SortDir::Asc,
+            },
+        );
+        // Only even ids have a weekly share: b first, then the unknown ones by label.
+        let labels: Vec<&str> = nodes.iter().map(|n| n.label.as_str()).collect();
+        assert_eq!(labels, [r"D:\b", r"C:\a", r"E:\c"]);
+        let by_cost = build(
+            vec![row(1, r"C:\a", "a", 9), row(2, r"D:\b", "b", 1)],
+            ProjectOrder {
+                by: ProjectSort::Cost,
+                dir: SortDir::Asc,
+            },
+        );
+        assert_eq!(by_cost[0].label, r"D:\b");
     }
 }

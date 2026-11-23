@@ -58,17 +58,18 @@ pub use patterns::{
 };
 pub use plans::{PlanFee, plan_fee};
 pub use projects::{
-    ProjectDetail, ProjectFilter, ProjectNode, ProjectPage, ProjectRow, ProjectSort, ProjectTree,
-    ProjectWeek, get_project, list_projects, project_tree,
+    ProjectChoice, ProjectDetail, ProjectFilter, ProjectNode, ProjectOrder, ProjectPage,
+    ProjectRow, ProjectSort, ProjectTotals, ProjectTree, ProjectWeek, get_project, list_projects,
+    project_choices, project_dir, project_totals, project_tree,
 };
 pub use series::{
     HeatCell, HeatMetric, Heatmap, SeriesPoint, SessionMarker, TimeSeries, WindowBand, get_heatmap,
     get_timeseries,
 };
 pub use sessions::{
-    CacheStats, CwdRow, ImpactRow, SessionDetail, SessionFilter, SessionPage, SessionRow,
-    SessionSort, SubagentRow, TimelineBucket, get_session, get_session_impact, list_sessions,
-    session_dirs,
+    CacheStats, CwdRow, EffortRow, ImpactRow, SessionDetail, SessionFilter, SessionOrder,
+    SessionPage, SessionRow, SessionSort, SessionTotals, SubagentRow, TimelineBucket, get_session,
+    get_session_impact, list_sessions, session_dirs, session_totals,
 };
 pub use temp::temp_like_patterns;
 pub use weekly::{
@@ -242,6 +243,53 @@ pub(crate) fn session_name(title: Option<&str>, project: Option<&str>, uuid: &st
 pub struct ProjectRef {
     pub id: crate::domain::ProjectId,
     pub name: String,
+}
+
+/// Direction of a list's sort (Step 18h). Rows without a value sort last either way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SortDir {
+    #[default]
+    Desc,
+    Asc,
+}
+
+impl SortDir {
+    pub(crate) const fn sql(self) -> &'static str {
+        match self {
+            Self::Desc => "DESC",
+            Self::Asc => "ASC",
+        }
+    }
+
+    /// The keyset condition of the rows after `(?k, ?id)`.
+    pub(crate) fn after(self, k: usize, id: usize) -> String {
+        let op = match self {
+            Self::Desc => '<',
+            Self::Asc => '>',
+        };
+        format!("k {op} ?{k} OR (k = ?{k} AND id {op} ?{id})")
+    }
+
+    /// The cursor before the first row.
+    pub(crate) const fn start(self) -> Cursor {
+        match self {
+            Self::Desc => Cursor::START,
+            Self::Asc => Cursor {
+                key: f64::NEG_INFINITY,
+                id: i64::MIN,
+            },
+        }
+    }
+
+    /// What a missing value sorts as, so it comes last: below every value going down, above
+    /// every value going up.
+    pub(crate) const fn missing(self) -> &'static str {
+        match self {
+            Self::Desc => "-1.0",
+            Self::Asc => "1e308",
+        }
+    }
 }
 
 /// The cursor of a keyset page: the last row's sort key and id.

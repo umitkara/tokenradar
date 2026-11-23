@@ -18,6 +18,7 @@ export-col-cache-read = Cache read tokens
 export-col-cache-write = Cache write tokens
 export-col-weekly-share = Weekly share (estimate, %)
 export-col-session-share = 5-hour share (%)
+export-col-weekly-average = Weekly share per window (estimate, %)
 export-col-subagents = Subagents
 export-col-limit = Limit
 export-col-scope = Scope

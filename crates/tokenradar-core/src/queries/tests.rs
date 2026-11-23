@@ -475,6 +475,7 @@ fn projects_list_trend_and_detail() {
         None,
         None,
         &[],
+        &[],
     )
     .expect("list");
     let names: Vec<&str> = page.items.iter().map(|p| p.name.as_str()).collect();
@@ -500,6 +501,7 @@ fn projects_list_trend_and_detail() {
         None,
         None,
         &[],
+        &[],
     )
     .expect("list");
     assert_eq!(searched.items.len(), 1);
@@ -511,6 +513,7 @@ fn projects_list_trend_and_detail() {
         None,
         Some(1),
         &[],
+        &[],
     )
     .expect("list");
     let rest = list_projects(
@@ -521,13 +524,15 @@ fn projects_list_trend_and_detail() {
         one.next.as_deref(),
         Some(1),
         &[],
+        &[],
     )
     .expect("list");
     assert_eq!(rest.items[0].name, "beta");
     assert!(rest.next.is_none());
-    assert_eq!(page.hidden, None, "nothing hidden unless asked");
+    let totals = project_totals(&e.store, &ctx, &ProjectFilter::default(), &[]).expect("totals");
+    assert_eq!(totals.hidden, None, "nothing hidden unless asked");
 
-    let d = get_project(&e.store, &ctx, e.proj_a)
+    let d = get_project(&e.store, &ctx, e.proj_a, None, &[])
         .expect("get")
         .expect("found");
     assert_eq!(d.top_sessions.len(), 2);
@@ -551,14 +556,34 @@ fn projects_temp_filter_and_tree() {
         hide_temp: true,
         ..ProjectFilter::default()
     };
-    let kept =
-        list_projects(&e.store, &ctx, &hide, ProjectSort::Cost, None, None, &temp).expect("list");
+    let kept = list_projects(
+        &e.store,
+        &ctx,
+        &hide,
+        ProjectSort::Cost,
+        None,
+        None,
+        &temp,
+        &[],
+    )
+    .expect("list");
     let names: Vec<&str> = kept.items.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["alpha"]);
-    assert_eq!(kept.hidden, Some(1));
-    let none =
-        list_projects(&e.store, &ctx, &hide, ProjectSort::Cost, None, None, &[]).expect("list");
-    assert_eq!((none.items.len(), none.hidden), (2, Some(0)));
+    let kept_totals = project_totals(&e.store, &ctx, &hide, &temp).expect("totals");
+    assert_eq!((kept_totals.projects, kept_totals.hidden), (1, Some(1)));
+    let none = list_projects(
+        &e.store,
+        &ctx,
+        &hide,
+        ProjectSort::Cost,
+        None,
+        None,
+        &[],
+        &[],
+    )
+    .expect("list");
+    let none_totals = project_totals(&e.store, &ctx, &hide, &[]).expect("totals");
+    assert_eq!((none.items.len(), none_totals.hidden), (2, Some(0)));
 
     // The tree: both projects under one merged folder, totals on it.
     let tree = project_tree(
@@ -566,6 +591,7 @@ fn projects_temp_filter_and_tree() {
         &ctx,
         &ProjectFilter::default(),
         ProjectSort::Cost,
+        &[],
         &[],
     )
     .expect("tree");
@@ -576,14 +602,13 @@ fn projects_temp_filter_and_tree() {
         tree.nodes[0].cost,
         MicroUsd(tree.nodes[1].cost.0 + tree.nodes[2].cost.0)
     );
-    assert_eq!(tree.hidden, None);
-    let hidden_tree = project_tree(&e.store, &ctx, &hide, ProjectSort::Cost, &temp).expect("tree");
+    let hidden_tree =
+        project_tree(&e.store, &ctx, &hide, ProjectSort::Cost, &temp, &[]).expect("tree");
     assert_eq!(
         hidden_tree.nodes.len(),
         1,
         "one project left, no folder above it"
     );
-    assert_eq!(hidden_tree.hidden, Some(1));
 }
 
 #[test]
@@ -902,8 +927,9 @@ fn session_detail_lists_cwds_efforts_fast_mode_and_a_deleted_transcript() {
         ["D:/work/alpha", "D:/work/alpha/sub"],
         "first used first"
     );
+    let levels: Vec<&str> = d.efforts.iter().map(|e| e.level.as_str()).collect();
     assert_eq!(
-        d.efforts,
+        levels,
         ["xhigh", "high"],
         "latest first, the subagent's included"
     );
@@ -1005,6 +1031,7 @@ fn projects_weekly_is_a_per_window_average() {
             None,
             None,
             &[],
+            &[],
         )
         .expect("list")
         .items[0]
@@ -1019,4 +1046,5 @@ fn projects_weekly_is_a_per_window_average() {
 }
 
 mod digest;
+mod lists;
 mod windows_patterns;

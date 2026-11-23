@@ -1,4 +1,5 @@
-//! Export of sessions, windows and daily totals as CSV or JSON (Step 17a, ADR-070).
+//! Export of sessions, projects, windows and daily totals as CSV or JSON (Step 17a, ADR-070;
+//! projects since Step 18h).
 //!
 //! - **Metadata and usage only:** names, projects, times, models, tokens, cost and shares.
 //!   Project paths are included unless the caller hides them.
@@ -18,7 +19,8 @@ use tokenradar_i18n::{Domain, Locale, Localizer};
 
 use crate::domain::{LimitKind, MicroUsd, Timestamp};
 use crate::queries::{
-    self, QueryContext, SessionFilter, SessionSort, TimeRange, WindowFilter, WindowRow,
+    self, ProjectFilter, ProjectSort, QueryContext, SessionFilter, SessionSort, TimeRange,
+    WindowFilter, WindowRow,
 };
 use crate::store::{Store, StoreError};
 
@@ -43,6 +45,7 @@ impl ExportFormat {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ExportRequest {
     Sessions { filter: SessionFilter },
+    Projects { filter: ProjectFilter },
     Windows { range: Option<TimeRange> },
     Daily { range: TimeRange },
 }
@@ -52,6 +55,7 @@ impl ExportRequest {
     pub const fn stem(&self) -> &'static str {
         match self {
             Self::Sessions { .. } => "tokenradar-sessions",
+            Self::Projects { .. } => "tokenradar-projects",
             Self::Windows { .. } => "tokenradar-windows",
             Self::Daily { .. } => "tokenradar-daily",
         }
@@ -75,22 +79,35 @@ pub fn file_name(
 /// Rows a session export reads per page.
 const PAGE: u32 = queries::MAX_PAGE;
 
-/// The file's bytes.
+/// How to write an export, and what the lists it reads need besides their filter.
+#[derive(Debug, Clone, Copy)]
+pub struct ExportOptions<'a> {
+    /// Leave project paths out.
+    pub hide_paths: bool,
+    pub locale: Locale,
+    /// `LIKE` patterns of temporary folders, for a projects filter that hides them.
+    pub temp: &'a [String],
+    /// Uuids of the running sessions, for a sessions filter that keeps only those.
+    pub live: &'a [String],
+}
+
+/// The file's bytes. It holds the rows the page lists with the same filter, so its totals
+/// match the page's summary line.
 pub fn export(
     store: &Store,
     ctx: &QueryContext<'_>,
     request: &ExportRequest,
     format: ExportFormat,
-    hide_paths: bool,
-    locale: Locale,
+    opts: &ExportOptions<'_>,
 ) -> Result<Vec<u8>, StoreError> {
     let table = match request {
-        ExportRequest::Sessions { filter } => sessions(store, ctx, filter, hide_paths)?,
+        ExportRequest::Sessions { filter } => sessions(store, ctx, filter, opts)?,
+        ExportRequest::Projects { filter } => projects(store, ctx, filter, opts)?,
         ExportRequest::Windows { range } => windows(store, ctx, *range)?,
         ExportRequest::Daily { range } => daily(store, ctx, *range)?,
     };
     Ok(match format {
-        ExportFormat::Csv => table.csv(ctx, locale),
+        ExportFormat::Csv => table.csv(ctx, opts.locale),
         ExportFormat::Json => table.json(ctx),
     })
 }
@@ -243,8 +260,9 @@ fn sessions(
     store: &Store,
     ctx: &QueryContext<'_>,
     filter: &SessionFilter,
-    hide_paths: bool,
+    opts: &ExportOptions<'_>,
 ) -> Result<Table, StoreError> {
+    let hide_paths = opts.hide_paths;
     let paths: HashMap<i64, String> = if hide_paths {
         HashMap::new()
     } else {
@@ -287,7 +305,7 @@ fn sessions(
             SessionSort::Started,
             cursor.as_deref(),
             Some(PAGE),
-            &[],
+            opts.live,
         )?;
         for s in page.items {
             let mut row = vec![
@@ -317,6 +335,67 @@ fn sessions(
                 opt_num(s.weekly_percent, 2),
                 opt_num(s.session_percent, 2),
                 Cell::Int(i64::from(s.subagents)),
+            ]);
+            rows.push(row);
+        }
+        match page.next {
+            Some(n) => cursor = Some(n),
+            None => break,
+        }
+    }
+    Ok(Table { columns, rows })
+}
+
+fn projects(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    filter: &ProjectFilter,
+    opts: &ExportOptions<'_>,
+) -> Result<Table, StoreError> {
+    let mut columns = vec![("project", "export-col-project")];
+    if !opts.hide_paths {
+        columns.push(("project_path", "export-col-project-path"));
+    }
+    columns.extend([
+        ("sessions", "export-col-sessions"),
+        ("last_active", "export-col-last-active"),
+        ("cost_usd", "export-col-cost"),
+        ("input_tokens", "export-col-input"),
+        ("output_tokens", "export-col-output"),
+        ("cache_read_tokens", "export-col-cache-read"),
+        ("cache_write_tokens", "export-col-cache-write"),
+        (
+            "weekly_percent_per_window_estimate",
+            "export-col-weekly-average",
+        ),
+    ]);
+    let mut rows = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let page = queries::list_projects(
+            store,
+            ctx,
+            filter,
+            ProjectSort::LastActive,
+            cursor.as_deref(),
+            Some(PAGE),
+            opts.temp,
+            &[],
+        )?;
+        for p in page.items {
+            let mut row = vec![Cell::Text(p.name)];
+            if !opts.hide_paths {
+                row.push(Cell::Text(p.path));
+            }
+            row.extend([
+                Cell::Int(i64::from(p.sessions)),
+                opt_time(p.last_active),
+                Cell::Usd(p.cost),
+                Cell::Int(p.tokens.input),
+                Cell::Int(p.tokens.output),
+                Cell::Int(p.tokens.cache_read),
+                Cell::Int(p.tokens.cache_write),
+                opt_num(p.weekly_percent, 2),
             ]);
             rows.push(row);
         }

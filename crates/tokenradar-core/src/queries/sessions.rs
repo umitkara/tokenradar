@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
-    Basis, Cursor, ProjectRef, QueryContext, Result, SessionName, TimeRange, TokenSums, page_size,
-    session_name,
+    Basis, Cursor, ModelSlice, ProjectRef, QueryContext, Result, SessionName, SortDir, TimeRange,
+    TokenSums, page_size, session_name,
 };
 use crate::attribution::Method;
 use crate::domain::{
@@ -28,21 +28,49 @@ pub struct SessionFilter {
     pub family: Option<ModelFamily>,
     /// Only the sessions whose uuid the caller lists as running.
     pub live_only: bool,
-    /// Matches title, project name and uuid.
+    /// Matches title, project name, uuid and git branch.
     pub search: Option<String>,
 }
 
-/// Descending order of a session list.
+/// What a session list sorts by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionSort {
     #[default]
     LastActive,
     Started,
+    /// First to last activity of the main session (Step 18h).
+    Duration,
     Cost,
     Tokens,
     /// Weekly share.
     Impact,
+}
+
+/// A session list's sort key and direction (Step 18h). A bare [`SessionSort`] sorts descending.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SessionOrder {
+    pub by: SessionSort,
+    pub dir: SortDir,
+}
+
+impl From<SessionSort> for SessionOrder {
+    fn from(by: SessionSort) -> Self {
+        Self {
+            by,
+            dir: SortDir::Desc,
+        }
+    }
+}
+
+/// Totals of every session tree a filter lists, not just the pages loaded (Step 18h). Read
+/// with the list's own conditions, so the two cannot disagree.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
+pub struct SessionTotals {
+    pub sessions: u32,
+    pub cost: MicroUsd,
+    pub tokens: TokenSums,
+    pub generated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
@@ -111,9 +139,19 @@ pub struct SubagentRow {
     pub uuid: String,
     /// Agent title or type when known.
     pub title: Option<String>,
+    pub first_ts: Option<Timestamp>,
+    pub last_ts: Option<Timestamp>,
     pub cost: MicroUsd,
     pub tokens: TokenSums,
     pub models: Vec<String>,
+}
+
+/// One `/effort` level of a session tree and when it was first and last seen.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+pub struct EffortRow {
+    pub level: String,
+    pub first_ts: Timestamp,
+    pub last_ts: Timestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
@@ -148,7 +186,9 @@ pub struct SessionDetail {
     /// schema v4 that Claude Code has since deleted.
     pub cwds: Vec<CwdRow>,
     /// `/effort` levels of the tree, most recently used first.
-    pub efforts: Vec<String>,
+    pub efforts: Vec<EffortRow>,
+    /// Cost and tokens per model over the tree's life, most expensive first (Step 18h).
+    pub by_model: Vec<ModelSlice>,
     /// Some request ran in fast mode.
     pub fast: bool,
     /// Cost per model per 5 minutes; merged into wider buckets beyond 1,500 buckets.
@@ -162,28 +202,165 @@ pub struct SessionDetail {
     pub generated_at: Timestamp,
 }
 
-fn sort_expr(sort: SessionSort) -> &'static str {
-    match sort {
-        SessionSort::LastActive => "COALESCE(s.last_ts, 0)",
-        SessionSort::Started => "COALESCE(s.first_ts, 0)",
-        SessionSort::Cost => "u.cost",
-        SessionSort::Tokens => "u.tokens",
-        SessionSort::Impact => "COALESCE(i.weekly, -1.0)",
+fn sort_expr(order: SessionOrder) -> String {
+    match order.by {
+        SessionSort::LastActive => "COALESCE(s.last_ts, 0)".to_owned(),
+        SessionSort::Started => "COALESCE(s.first_ts, 0)".to_owned(),
+        SessionSort::Duration => "COALESCE(s.last_ts - s.first_ts, 0)".to_owned(),
+        SessionSort::Cost => "u.cost".to_owned(),
+        SessionSort::Tokens => "u.tokens".to_owned(),
+        SessionSort::Impact => format!("COALESCE(i.weekly, {})", order.dir.missing()),
     }
 }
 
-/// Session trees with usage in the range, one page after `cursor`, in `sort` order (then id),
-/// all descending. `live`: uuids of the running sessions.
+/// The part of a session list that decides which trees it holds, shared by the list and its
+/// totals so the two cannot disagree: the `ps` and `u` CTEs (usage per tree in the range) and
+/// the conditions on the joined `sessions s` and `projects p`. `?1..?3` are the account and
+/// the range.
+struct TreeQuery {
+    ctes: String,
+    conditions: String,
+    args: Vec<Value>,
+}
+
+impl TreeQuery {
+    fn new(ctx: &QueryContext<'_>, filter: &SessionFilter, live: &[String]) -> Self {
+        let (from, to) = super::bounds(filter.range);
+        let mut args: Vec<Value> = vec![ctx.account.0.into(), from.into(), to.into()];
+        let (family_col, family_having) = match filter.family {
+            Some(f) => {
+                args.push(f.as_str().to_owned().into());
+                (
+                    format!(
+                        ", MAX(u.model_id IN (SELECT id FROM models WHERE family = ?{})) AS fam",
+                        args.len()
+                    ),
+                    "HAVING MAX(ps.fam) > 0",
+                )
+            }
+            None => (String::new(), ""),
+        };
+        let mut wheres = Vec::new();
+        let mut only = String::new();
+        if let Some(p) = filter.project {
+            args.push(p.0.into());
+            wheres.push(format!("s.project_id = ?{}", args.len()));
+            only = format!(
+                "AND u.session_id IN ({})",
+                super::project_sessions(args.len())
+            );
+        }
+        if let Some(q) = filter
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+        {
+            args.push(super::like_pattern(q).into());
+            let i = args.len();
+            wheres.push(format!(
+                "(s.title LIKE ?{i} ESCAPE '\\' OR p.display_name LIKE ?{i} ESCAPE '\\'
+                  OR s.uuid LIKE ?{i} ESCAPE '\\' OR s.git_branch LIKE ?{i} ESCAPE '\\')"
+            ));
+        }
+        if filter.live_only {
+            let start = args.len() + 1;
+            let marks: Vec<String> = (start..start + live.len())
+                .map(|i| format!("?{i}"))
+                .collect();
+            args.extend(live.iter().map(|u| Value::from(u.clone())));
+            wheres.push(format!("s.uuid IN ({})", marks.join(",")));
+        }
+        let b = if only.is_empty() {
+            super::bucket_col(from, to)
+        } else {
+            super::TREE_BUCKET
+        };
+        // Per session in key order first, then per tree: joining `sessions` for every bucket
+        // row costs more than the aggregation itself.
+        let ctes = format!(
+            "ps AS MATERIALIZED (
+               SELECT u.session_id AS sid, SUM(u.cost_micro_usd) AS cost,
+                      SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cache_read) AS cr,
+                      SUM(u.cache_w5m + u.cache_w1h) AS cw {family_col}
+               FROM usage_5m u
+               WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only}
+               GROUP BY u.session_id),
+             u AS MATERIALIZED (
+               SELECT COALESCE(s.root_id, s.id) AS root, SUM(ps.cost) AS cost,
+                      SUM(ps.input) AS input, SUM(ps.output) AS output, SUM(ps.cr) AS cr,
+                      SUM(ps.cw) AS cw, SUM(ps.input + ps.output + ps.cr + ps.cw) AS tokens
+               FROM ps JOIN sessions s ON s.id = ps.sid
+               GROUP BY root {family_having})"
+        );
+        let conditions = wheres.iter().flat_map(|w| [" AND ", w.as_str()]).collect();
+        Self {
+            ctes,
+            conditions,
+            args,
+        }
+    }
+}
+
+/// How many session trees the filter lists, and their cost and tokens in the range.
+pub fn session_totals(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    filter: &SessionFilter,
+    live: &[String],
+) -> Result<SessionTotals> {
+    if filter.live_only && live.is_empty() {
+        return Ok(SessionTotals {
+            sessions: 0,
+            cost: MicroUsd(0),
+            tokens: TokenSums::default(),
+            generated_at: ctx.now,
+        });
+    }
+    let TreeQuery {
+        ctes,
+        conditions,
+        args,
+    } = TreeQuery::new(ctx, filter, live);
+    let sql = format!(
+        "WITH {ctes}
+         SELECT COUNT(*), COALESCE(SUM(u.cost), 0), COALESCE(SUM(u.input), 0),
+                COALESCE(SUM(u.output), 0), COALESCE(SUM(u.cr), 0), COALESCE(SUM(u.cw), 0)
+         FROM u JOIN sessions s ON s.id = u.root
+         LEFT JOIN projects p ON p.id = s.project_id
+         WHERE 1 {conditions}"
+    );
+    store.read(|c| {
+        Ok(c.prepare_cached(&sql)?
+            .query_row(params_from_iter(args), |r| {
+                Ok(SessionTotals {
+                    sessions: u32::try_from(r.get::<_, i64>(0)?).unwrap_or(u32::MAX),
+                    cost: MicroUsd(r.get(1)?),
+                    tokens: TokenSums {
+                        input: r.get(2)?,
+                        output: r.get(3)?,
+                        cache_read: r.get(4)?,
+                        cache_write: r.get(5)?,
+                    },
+                    generated_at: ctx.now,
+                })
+            })?)
+    })
+}
+
+/// Session trees with usage in the range, one page after `cursor`, in `order` (then id).
+/// `live`: uuids of the running sessions.
 #[allow(clippy::too_many_lines)] // builds one statement from the filter, then reads it
 pub fn list_sessions(
     store: &Store,
     ctx: &QueryContext<'_>,
     filter: &SessionFilter,
-    sort: SessionSort,
+    order: impl Into<SessionOrder>,
     cursor: Option<&str>,
     limit: Option<u32>,
     live: &[String],
 ) -> Result<SessionPage> {
+    let order = order.into();
     if filter.live_only && live.is_empty() {
         return Ok(SessionPage {
             generated_at: ctx.now,
@@ -192,78 +369,19 @@ pub fn list_sessions(
         });
     }
     let n = page_size(limit);
-    let after = Cursor::decode(cursor).unwrap_or(Cursor::START);
+    let after = Cursor::decode(cursor).unwrap_or(order.dir.start());
     let (from, to) = super::bounds(filter.range);
-    let mut args: Vec<Value> = vec![ctx.account.0.into(), from.into(), to.into()];
-    let (family_col, family_having) = match filter.family {
-        Some(f) => {
-            args.push(f.as_str().to_owned().into());
-            (
-                format!(
-                    ", MAX(u.model_id IN (SELECT id FROM models WHERE family = ?{})) AS fam",
-                    args.len()
-                ),
-                "HAVING MAX(ps.fam) > 0",
-            )
-        }
-        None => (String::new(), ""),
-    };
-    let mut wheres = Vec::new();
-    let mut only = String::new();
-    if let Some(p) = filter.project {
-        args.push(p.0.into());
-        wheres.push(format!("s.project_id = ?{}", args.len()));
-        only = format!(
-            "AND u.session_id IN ({})",
-            super::project_sessions(args.len())
-        );
-    }
-    if let Some(q) = filter
-        .search
-        .as_deref()
-        .map(str::trim)
-        .filter(|q| !q.is_empty())
-    {
-        args.push(super::like_pattern(q).into());
-        let i = args.len();
-        wheres.push(format!(
-            "(s.title LIKE ?{i} ESCAPE '\\' OR p.display_name LIKE ?{i} ESCAPE '\\'
-              OR s.uuid LIKE ?{i} ESCAPE '\\')"
-        ));
-    }
-    if filter.live_only {
-        let start = args.len() + 1;
-        let marks: Vec<String> = (start..start + live.len())
-            .map(|i| format!("?{i}"))
-            .collect();
-        args.extend(live.iter().map(|u| Value::from(u.clone())));
-        wheres.push(format!("s.uuid IN ({})", marks.join(",")));
-    }
+    let TreeQuery {
+        ctes,
+        conditions,
+        mut args,
+    } = TreeQuery::new(ctx, filter, live);
     args.push(after.key.into());
     let k = args.len();
     args.push(after.id.into());
     let id = args.len();
-    let where_sql = if wheres.is_empty() {
-        String::new()
-    } else {
-        format!("AND {}", wheres.join(" AND "))
-    };
-    // Per session in key order first, then per tree: joining `sessions` for every bucket row
-    // costs more than the aggregation itself.
     let sql = format!(
-        "WITH ps AS MATERIALIZED (
-           SELECT u.session_id AS sid, SUM(u.cost_micro_usd) AS cost,
-                  SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cache_read) AS cr,
-                  SUM(u.cache_w5m + u.cache_w1h) AS cw {family_col}
-           FROM usage_5m u
-           WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only}
-           GROUP BY u.session_id),
-         u AS MATERIALIZED (
-           SELECT COALESCE(s.root_id, s.id) AS root, SUM(ps.cost) AS cost,
-                  SUM(ps.input) AS input, SUM(ps.output) AS output, SUM(ps.cr) AS cr,
-                  SUM(ps.cw) AS cw, SUM(ps.input + ps.output + ps.cr + ps.cw) AS tokens
-           FROM ps JOIN sessions s ON s.id = ps.sid
-           GROUP BY root {family_having}),
+        "WITH {ctes},
          i AS (
            SELECT a.root_session_id AS root,
                   SUM(CASE WHEN w.limit_kind = 'weekly_all' THEN a.est_percent END) AS weekly,
@@ -280,16 +398,13 @@ pub fn list_sessions(
            FROM u JOIN sessions s ON s.id = u.root
            LEFT JOIN projects p ON p.id = s.project_id
            LEFT JOIN i ON i.root = s.id
-           WHERE 1 {where_sql})
-         WHERE k < ?{k} OR (k = ?{k} AND id < ?{id})
-         ORDER BY k DESC, id DESC LIMIT {limit}",
-        key = sort_expr(sort),
+           WHERE 1 {conditions})
+         WHERE {after}
+         ORDER BY k {dir}, id {dir} LIMIT {limit}",
+        key = sort_expr(order),
+        after = order.dir.after(k, id),
+        dir = order.dir.sql(),
         limit = n + 1,
-        b = if only.is_empty() {
-            super::bucket_col(from, to)
-        } else {
-            super::TREE_BUCKET
-        },
     );
     let (mut items, keys) = store.read(|c| {
         let mut items = Vec::new();
@@ -521,10 +636,24 @@ pub fn get_session(
                 .filter(|a| a.0 == SessionAttrKind::Effort)
                 .collect();
             efforts.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.1.cmp(&b.1)));
+            let by_model = super::overview::model_slices(
+                c,
+                "WHERE u.account_id = (SELECT account_id FROM sessions WHERE id = ?1)
+                   AND u.session_id IN (SELECT id FROM sessions WHERE id = ?1 OR root_id = ?1)",
+                [root.0],
+            )?;
             Ok(SessionDetail {
                 generated_at: ctx.now,
                 cwds,
-                efforts: efforts.into_iter().map(|a| a.1.clone()).collect(),
+                by_model,
+                efforts: efforts
+                    .into_iter()
+                    .map(|a| EffortRow {
+                        level: a.1.clone(),
+                        first_ts: a.2,
+                        last_ts: a.3,
+                    })
+                    .collect(),
                 fast: attrs.iter().any(|a| a.0 == SessionAttrKind::Speed),
                 git_branch,
                 cc_version,
@@ -704,7 +833,8 @@ fn subagents(c: &Connection, root: SessionId) -> Result<Vec<SubagentRow>> {
         .prepare_cached(
             "SELECT s.id, s.uuid, s.title, COALESCE(SUM(u.cost_micro_usd), 0),
                     COALESCE(SUM(u.input), 0), COALESCE(SUM(u.output), 0),
-                    COALESCE(SUM(u.cache_read), 0), COALESCE(SUM(u.cache_w5m + u.cache_w1h), 0)
+                    COALESCE(SUM(u.cache_read), 0), COALESCE(SUM(u.cache_w5m + u.cache_w1h), 0),
+                    s.first_ts, s.last_ts
              FROM sessions s
              LEFT JOIN usage_5m u ON u.account_id = s.account_id AND u.session_id = s.id
              WHERE s.root_id = ?1 GROUP BY s.id ORDER BY 4 DESC, s.id",
@@ -714,6 +844,8 @@ fn subagents(c: &Connection, root: SessionId) -> Result<Vec<SubagentRow>> {
                 id: SessionId(r.get(0)?),
                 uuid: r.get(1)?,
                 title: r.get(2)?,
+                first_ts: r.get(8)?,
+                last_ts: r.get(9)?,
                 cost: MicroUsd(r.get(3)?),
                 tokens: TokenSums {
                     input: r.get(4)?,

@@ -6,15 +6,15 @@
 //! config's patterns as `LIKE` patterns ([`super::temp_like_patterns`]), matched against
 //! `path_norm`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{OptionalExtension, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
-    Cursor, QueryContext, Result, SessionFilter, SessionRow, SessionSort, TimeRange, WEEK_MS,
-    page_size,
+    Cursor, QueryContext, Result, SessionFilter, SessionRow, SessionSort, SortDir, TimeRange,
+    TokenSums, WEEK_MS, page_size,
 };
 use crate::domain::{MicroUsd, ProjectId, Timestamp};
 use crate::store::Store;
@@ -22,6 +22,8 @@ use crate::store::Store;
 /// Weeks in a project sparkline and in the detail's trend.
 pub const TREND_WEEKS: usize = 8;
 const TREND_WEEKS_I64: i64 = 8;
+/// Most expensive sessions in a project's detail.
+const TOP_SESSIONS: u32 = 5;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Type)]
 pub struct ProjectFilter {
@@ -44,6 +46,22 @@ pub enum ProjectSort {
     Sessions,
 }
 
+/// A project list's sort key and direction (Step 18h). A bare [`ProjectSort`] sorts descending.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ProjectOrder {
+    pub by: ProjectSort,
+    pub dir: SortDir,
+}
+
+impl From<ProjectSort> for ProjectOrder {
+    fn from(by: ProjectSort) -> Self {
+        Self {
+            by,
+            dir: SortDir::Desc,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct ProjectRow {
     pub id: ProjectId,
@@ -55,21 +73,37 @@ pub struct ProjectRow {
     pub sessions: u32,
     pub last_active: Option<Timestamp>,
     pub cost: MicroUsd,
+    /// Tokens in the range (Step 18h).
+    pub tokens: TokenSums,
     /// `≈` points per weekly window: the project's share of the weekly windows the range
     /// touches, summed over its sessions and divided by the number of those windows.
     pub weekly_percent: Option<f64>,
     /// Cost per 7 days over the last [`TREND_WEEKS`] weeks, oldest first.
     pub trend: Vec<MicroUsd>,
+    /// One of its sessions is running (Step 18h).
+    pub live: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct ProjectPage {
     pub items: Vec<ProjectRow>,
     pub next: Option<String>,
-    /// On the first page of a list that hides temporary folders: how many projects with usage
-    /// in the range it hides.
-    pub hidden: Option<u32>,
     /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
+    pub generated_at: Timestamp,
+}
+
+/// Totals of every project a filter lists, not just the pages loaded (Step 18h). Read with the
+/// list's own conditions, so the two cannot disagree.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
+pub struct ProjectTotals {
+    pub projects: u32,
+    /// Main sessions with usage in the range, over all listed projects.
+    pub sessions: u32,
+    pub cost: MicroUsd,
+    pub tokens: TokenSums,
+    /// When the filter hides temporary folders: how many projects with usage in the range it
+    /// hides. Read here rather than with a page, so every page and the tree agree.
+    pub hidden: Option<u32>,
     pub generated_at: Timestamp,
 }
 
@@ -99,10 +133,8 @@ pub struct ProjectNode {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct ProjectTree {
-    /// Depth first, each level in `sort` order, descending.
+    /// Depth first, each level in the requested order.
     pub nodes: Vec<ProjectNode>,
-    /// As in [`ProjectPage::hidden`].
-    pub hidden: Option<u32>,
     /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
     pub generated_at: Timestamp,
 }
@@ -120,27 +152,39 @@ pub struct ProjectWeek {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct ProjectDetail {
-    /// All-time totals.
+    /// Totals in the requested range (zero when it has no usage there).
     pub project: ProjectRow,
-    /// The last [`TREND_WEEKS`] weekly windows, oldest first.
+    /// The last [`TREND_WEEKS`] weekly windows, oldest first, whatever the range.
     pub weeks: Vec<ProjectWeek>,
+    /// Cost and tokens per model in the range.
     pub models: Vec<super::ModelSlice>,
+    /// The most expensive session trees in the range.
     pub top_sessions: Vec<SessionRow>,
     /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
     pub generated_at: Timestamp,
 }
 
-fn sort_expr(sort: ProjectSort) -> &'static str {
-    match sort {
-        ProjectSort::LastActive => "COALESCE(last, 0)",
-        ProjectSort::Cost => "cost",
-        ProjectSort::Impact => "COALESCE(weekly, -1.0)",
-        ProjectSort::Sessions => "sessions",
+/// A project the sessions list's picker offers (Step 18h).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ProjectChoice {
+    pub id: ProjectId,
+    pub name: String,
+    /// As in [`ProjectRow::path`].
+    pub path: String,
+}
+
+fn sort_expr(order: ProjectOrder) -> String {
+    match order.by {
+        ProjectSort::LastActive => "COALESCE(last, 0)".to_owned(),
+        ProjectSort::Cost => "cost".to_owned(),
+        ProjectSort::Impact => format!("COALESCE(weekly, {})", order.dir.missing()),
+        ProjectSort::Sessions => "sessions".to_owned(),
     }
 }
 
 /// Project rows over `[?2, ?3)`; `b` is [`super::bucket_col`] of that range. `only`: the
 /// parameter holding the one project to read, which then reads just its sessions' keys.
+/// Columns: id, name, path, sessions, last, cost, weekly, input, output, cr, cw.
 fn rows_sql(b: &str, only: Option<usize>) -> String {
     let only = only.map_or_else(String::new, |i| {
         format!("AND u.session_id IN ({})", super::project_sessions(i))
@@ -150,12 +194,16 @@ fn rows_sql(b: &str, only: Option<usize>) -> String {
     format!(
         "
     WITH ps AS MATERIALIZED (
-      SELECT u.session_id AS sid, SUM(u.cost_micro_usd) AS cost, MAX(u.bucket_ts) AS last
+      SELECT u.session_id AS sid, SUM(u.cost_micro_usd) AS cost, MAX(u.bucket_ts) AS last,
+             SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cache_read) AS cr,
+             SUM(u.cache_w5m + u.cache_w1h) AS cw
       FROM usage_5m u
       WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only}
       GROUP BY u.session_id),
     u AS MATERIALIZED (
-      SELECT t.project_id AS pid, t.id AS root, SUM(ps.cost) AS cost, MAX(ps.last) AS last
+      SELECT t.project_id AS pid, t.id AS root, SUM(ps.cost) AS cost, MAX(ps.last) AS last,
+             SUM(ps.input) AS input, SUM(ps.output) AS output, SUM(ps.cr) AS cr,
+             SUM(ps.cw) AS cw
       FROM ps JOIN sessions s ON s.id = ps.sid
       JOIN sessions t ON t.id = COALESCE(s.root_id, s.id)
       WHERE t.project_id IS NOT NULL
@@ -176,7 +224,8 @@ fn rows_sql(b: &str, only: Option<usize>) -> String {
       GROUP BY s.project_id)
     SELECT p.id AS id, p.display_name, COALESCE(p.display_path, p.path_norm),
            COUNT(DISTINCT u.root) AS sessions,
-           MAX(u.last) AS last, SUM(u.cost) AS cost, i.weekly AS weekly
+           MAX(u.last) AS last, SUM(u.cost) AS cost, i.weekly AS weekly,
+           SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cr) AS cr, SUM(u.cw) AS cw
     FROM u JOIN projects p ON p.id = u.pid LEFT JOIN i ON i.pid = p.id"
     )
 }
@@ -258,19 +307,23 @@ fn count_hidden(
     Ok(Some(u32::try_from(n).unwrap_or(u32::MAX)))
 }
 
-/// Projects with usage in the range, one page after `cursor`, in `sort` order, descending.
-/// `temp`: `LIKE` patterns of temporary folders, used when `filter.hide_temp`.
+/// Projects with usage in the range, one page after `cursor`, in `order` (then id). `temp`:
+/// `LIKE` patterns of temporary folders, used when `filter.hide_temp`. `live`: uuids of the
+/// running sessions.
+#[allow(clippy::too_many_arguments)] // the list's inputs; a struct would only rename them
 pub fn list_projects(
     store: &Store,
     ctx: &QueryContext<'_>,
     filter: &ProjectFilter,
-    sort: ProjectSort,
+    order: impl Into<ProjectOrder>,
     cursor: Option<&str>,
     limit: Option<u32>,
     temp: &[String],
+    live: &[String],
 ) -> Result<ProjectPage> {
+    let order = order.into();
     let n = page_size(limit);
-    let after = Cursor::decode(cursor).unwrap_or(Cursor::START);
+    let after = Cursor::decode(cursor).unwrap_or(order.dir.start());
     let (from, to) = super::bounds(filter.range);
     let mut args = base_args(ctx, from, to);
     let cond = conditions(filter, temp, false, &mut args);
@@ -281,9 +334,11 @@ pub fn list_projects(
     let sql = format!(
         "SELECT * FROM (
            SELECT *, {key} AS k FROM ({rows} {cond} GROUP BY p.id))
-         WHERE k < ?{k} OR (k = ?{k} AND id < ?{id})
-         ORDER BY k DESC, id DESC LIMIT {limit}",
-        key = sort_expr(sort),
+         WHERE {after}
+         ORDER BY k {dir}, id {dir} LIMIT {limit}",
+        key = sort_expr(order),
+        after = order.dir.after(k, id),
+        dir = order.dir.sql(),
         limit = n + 1,
         rows = rows_sql(super::bucket_col(from, to), None),
     );
@@ -294,7 +349,7 @@ pub fn list_projects(
         let mut rows = stmt.query(params_from_iter(args))?;
         while let Some(r) = rows.next()? {
             items.push(row_of(r)?);
-            keys.push(r.get::<_, f64>(7)?);
+            keys.push(r.get::<_, f64>(11)?);
         }
         Ok((items, keys))
     })?;
@@ -311,17 +366,52 @@ pub fn list_projects(
             .encode()
         });
     fill_trends(store, ctx, &mut items)?;
-    let hidden = if cursor.is_none() {
-        count_hidden(store, ctx, filter, temp)?
-    } else {
-        None
-    };
+    fill_live(store, ctx, &mut items, live)?;
     Ok(ProjectPage {
         generated_at: ctx.now,
         items,
         next,
-        hidden,
     })
+}
+
+/// How many projects the filter lists, with their sessions, cost and tokens in the range, and
+/// how many projects the temp patterns hide.
+pub fn project_totals(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    filter: &ProjectFilter,
+    temp: &[String],
+) -> Result<ProjectTotals> {
+    let (from, to) = super::bounds(filter.range);
+    let mut args = base_args(ctx, from, to);
+    let cond = conditions(filter, temp, false, &mut args);
+    let sql = format!(
+        "SELECT COUNT(*), COALESCE(SUM(sessions), 0), COALESCE(SUM(cost), 0),
+                COALESCE(SUM(input), 0), COALESCE(SUM(output), 0), COALESCE(SUM(cr), 0),
+                COALESCE(SUM(cw), 0)
+         FROM ({rows} {cond} GROUP BY p.id)",
+        rows = rows_sql(super::bucket_col(from, to), None),
+    );
+    let mut totals = store.read(|c| {
+        Ok(c.prepare_cached(&sql)?
+            .query_row(params_from_iter(args), |r| {
+                Ok(ProjectTotals {
+                    projects: u32::try_from(r.get::<_, i64>(0)?).unwrap_or(u32::MAX),
+                    sessions: u32::try_from(r.get::<_, i64>(1)?).unwrap_or(u32::MAX),
+                    cost: MicroUsd(r.get(2)?),
+                    tokens: TokenSums {
+                        input: r.get(3)?,
+                        output: r.get(4)?,
+                        cache_read: r.get(5)?,
+                        cache_write: r.get(6)?,
+                    },
+                    hidden: None,
+                    generated_at: ctx.now,
+                })
+            })?)
+    })?;
+    totals.hidden = count_hidden(store, ctx, filter, temp)?;
+    Ok(totals)
 }
 
 /// Every project of the list as a folder tree; see [`ProjectNode`].
@@ -329,8 +419,9 @@ pub fn project_tree(
     store: &Store,
     ctx: &QueryContext<'_>,
     filter: &ProjectFilter,
-    sort: ProjectSort,
+    order: impl Into<ProjectOrder>,
     temp: &[String],
+    live: &[String],
 ) -> Result<ProjectTree> {
     let (from, to) = super::bounds(filter.range);
     let mut args = base_args(ctx, from, to);
@@ -345,10 +436,10 @@ pub fn project_tree(
             .collect::<rusqlite::Result<Vec<_>>>()?)
     })?;
     fill_trends(store, ctx, &mut items)?;
+    fill_live(store, ctx, &mut items, live)?;
     Ok(ProjectTree {
         generated_at: ctx.now,
-        nodes: super::tree::build(items, sort),
-        hidden: count_hidden(store, ctx, filter, temp)?,
+        nodes: super::tree::build(items, order.into()),
     })
 }
 
@@ -361,8 +452,46 @@ fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRow> {
         last_active: r.get(4)?,
         cost: MicroUsd(r.get(5)?),
         weekly_percent: r.get(6)?,
+        tokens: TokenSums {
+            input: r.get(7)?,
+            output: r.get(8)?,
+            cache_read: r.get(9)?,
+            cache_write: r.get(10)?,
+        },
         trend: Vec::new(),
+        live: false,
     })
+}
+
+/// Marks the projects that have a running session: a running subagent counts for its main
+/// session's project.
+fn fill_live(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    items: &mut [ProjectRow],
+    live: &[String],
+) -> Result<()> {
+    if items.is_empty() || live.is_empty() {
+        return Ok(());
+    }
+    let marks: Vec<String> = (2..2 + live.len()).map(|i| format!("?{i}")).collect();
+    let sql = format!(
+        "SELECT DISTINCT t.project_id FROM sessions s
+         JOIN sessions t ON t.id = COALESCE(s.root_id, s.id)
+         WHERE s.account_id = ?1 AND s.uuid IN ({}) AND t.project_id IS NOT NULL",
+        marks.join(",")
+    );
+    let mut args: Vec<Value> = vec![ctx.account.0.into()];
+    args.extend(live.iter().map(|u| Value::from(u.clone())));
+    let running: HashSet<i64> = store.read(|c| {
+        Ok(c.prepare(&sql)?
+            .query_map(params_from_iter(args), |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    })?;
+    for p in items {
+        p.live = running.contains(&p.id.0);
+    }
+    Ok(())
 }
 
 /// Cost per 7 days ending at `now`, [`TREND_WEEKS`] of them, for the listed projects.
@@ -422,25 +551,54 @@ fn fill_trends(store: &Store, ctx: &QueryContext<'_>, items: &mut [ProjectRow]) 
     Ok(())
 }
 
-/// One project, all time; `None` for an unknown id.
+/// One project over `range` (all time when `None`); `None` for an unknown id. A project without
+/// usage in the range still opens, with zero totals. The weekly trend ignores the range.
 pub fn get_project(
     store: &Store,
     ctx: &QueryContext<'_>,
     id: ProjectId,
+    range: Option<TimeRange>,
+    live: &[String],
 ) -> Result<Option<ProjectDetail>> {
+    let (from, to) = super::bounds(range);
     let sql = format!(
         "{} WHERE p.id = ?4 GROUP BY p.id",
         rows_sql(super::TREE_BUCKET, Some(4))
     );
     let row = store.read(|c| {
-        Ok(c.prepare_cached(&sql)?
-            .query_row(params![ctx.account.0, 0i64, i64::MAX, id.0], row_of)
-            .optional()?)
+        let row = c
+            .prepare_cached(&sql)?
+            .query_row(params![ctx.account.0, from, to, id.0], row_of)
+            .optional()?;
+        if row.is_some() {
+            return Ok(row);
+        }
+        // Known, but nothing in the range.
+        Ok(c.prepare_cached(
+            "SELECT p.display_name, COALESCE(p.display_path, p.path_norm) FROM projects p
+             WHERE p.id = ?1 AND p.account_id = ?2",
+        )?
+        .query_row(params![id.0, ctx.account.0], |r| {
+            Ok(ProjectRow {
+                id,
+                name: r.get(0)?,
+                path: r.get(1)?,
+                sessions: 0,
+                last_active: None,
+                cost: MicroUsd(0),
+                tokens: TokenSums::default(),
+                weekly_percent: None,
+                trend: Vec::new(),
+                live: false,
+            })
+        })
+        .optional()?)
     })?;
     let Some(mut project) = row else {
         return Ok(None);
     };
     fill_trends(store, ctx, std::slice::from_mut(&mut project))?;
+    fill_live(store, ctx, std::slice::from_mut(&mut project), live)?;
     let weeks = store.read(|c| {
         let mut rows: Vec<ProjectWeek> = c
             .prepare_cached(
@@ -474,23 +632,25 @@ pub fn get_project(
         super::overview::model_slices(
             c,
             &format!(
-                "WHERE u.account_id = ?1 AND u.session_id IN ({})",
-                super::project_sessions(2)
+                "WHERE u.account_id = ?1 AND {b} >= ?3 AND {b} < ?4 AND u.session_id IN ({})",
+                super::project_sessions(2),
+                b = super::TREE_BUCKET,
             ),
-            params![ctx.account.0, id.0],
+            params![ctx.account.0, id.0, from, to],
         )
     })?;
     let top = super::list_sessions(
         store,
         ctx,
         &SessionFilter {
+            range,
             project: Some(id),
             ..SessionFilter::default()
         },
         SessionSort::Cost,
         None,
-        Some(5),
-        &[],
+        Some(TOP_SESSIONS),
+        live,
     )?;
     Ok(Some(ProjectDetail {
         generated_at: ctx.now,
@@ -499,4 +659,49 @@ pub fn get_project(
         models,
         top_sessions: top.items,
     }))
+}
+
+/// The folder "Open folder" may open for a project: its recorded path. `None` for an unknown
+/// project or one whose folder was never resolved, so the frontend cannot name a path.
+pub fn project_dir(store: &Store, ctx: &QueryContext<'_>, id: ProjectId) -> Result<Option<String>> {
+    let path: Option<String> = store.read(|c| {
+        Ok(c.prepare_cached(
+            "SELECT COALESCE(display_path, path_norm) FROM projects
+             WHERE id = ?1 AND account_id = ?2",
+        )?
+        .query_row(params![id.0, ctx.account.0], |r| r.get(0))
+        .optional()?)
+    })?;
+    Ok(path.filter(|p| !p.starts_with("unresolved:")))
+}
+
+/// Every project the sessions list's picker offers, most recently active first: all of them
+/// except those in temporary folders (`temp`, as in [`list_projects`]).
+pub fn project_choices(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    temp: &[String],
+) -> Result<Vec<ProjectChoice>> {
+    let mut args: Vec<Value> = vec![ctx.account.0.into()];
+    args.extend(temp.iter().map(|t| Value::from(t.clone())));
+    let keep = super::temp::like_any("p.path_norm", 2, temp.len())
+        .map_or_else(String::new, |any| format!("AND NOT {any}"));
+    let sql = format!(
+        "SELECT p.id, p.display_name, COALESCE(p.display_path, p.path_norm),
+                MAX(s.last_ts) AS last
+         FROM projects p LEFT JOIN sessions s ON s.project_id = p.id
+         WHERE p.account_id = ?1 {keep}
+         GROUP BY p.id ORDER BY last IS NULL, last DESC, p.id DESC"
+    );
+    store.read(|c| {
+        Ok(c.prepare_cached(&sql)?
+            .query_map(params_from_iter(args), |r| {
+                Ok(ProjectChoice {
+                    id: ProjectId(r.get(0)?),
+                    name: r.get(1)?,
+                    path: r.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    })
 }

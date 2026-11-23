@@ -71,6 +71,9 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
         hide_temp: true,
         ..ProjectFilter::default()
     };
+    let hide_temp_totals = hide_temp.clone();
+    let temp_totals = temp.clone();
+    let temp_choices = temp.clone();
     let busiest = queries::list_projects(
         store,
         ctx,
@@ -78,6 +81,7 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
         ProjectSort::Cost,
         None,
         Some(1),
+        &[],
         &[],
     )
     .expect("projects")
@@ -225,6 +229,7 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
                         None,
                         None,
                         &[],
+                        &[],
                     )
                     .expect("q"),
                 );
@@ -242,6 +247,7 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
                         None,
                         None,
                         &temp,
+                        &[],
                     )
                     .expect("q"),
                 );
@@ -257,6 +263,7 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
                         &ProjectFilter::default(),
                         ProjectSort::Cost,
                         &[],
+                        &[],
                     )
                     .expect("q"),
                 );
@@ -265,7 +272,68 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
         (
             "get_project",
             Box::new(move || {
-                black_box(queries::get_project(store, ctx, busiest).expect("q"));
+                black_box(queries::get_project(store, ctx, busiest, None, &[]).expect("q"));
+            }),
+        ),
+        (
+            "get_project/month",
+            Box::new(move || {
+                black_box(queries::get_project(store, ctx, busiest, Some(month), &[]).expect("q"));
+            }),
+        ),
+        (
+            "session_totals/all",
+            Box::new(move || {
+                black_box(
+                    queries::session_totals(store, ctx, &SessionFilter::default(), &[]).expect("q"),
+                );
+            }),
+        ),
+        (
+            "session_totals/month_search",
+            Box::new(move || {
+                let f = SessionFilter {
+                    range: Some(month),
+                    search: Some("task 1".into()),
+                    ..SessionFilter::default()
+                };
+                black_box(queries::session_totals(store, ctx, &f, &[]).expect("q"));
+            }),
+        ),
+        (
+            "list_sessions/duration_asc",
+            Box::new(move || {
+                let order = queries::SessionOrder {
+                    by: SessionSort::Duration,
+                    dir: queries::SortDir::Asc,
+                };
+                black_box(
+                    queries::list_sessions(
+                        store,
+                        ctx,
+                        &SessionFilter::default(),
+                        order,
+                        None,
+                        None,
+                        &[],
+                    )
+                    .expect("q"),
+                );
+            }),
+        ),
+        (
+            "project_totals/hide_temp",
+            Box::new(move || {
+                black_box(
+                    queries::project_totals(store, ctx, &hide_temp_totals, &temp_totals)
+                        .expect("q"),
+                );
+            }),
+        ),
+        (
+            "project_choices",
+            Box::new(move || {
+                black_box(queries::project_choices(store, ctx, &temp_choices).expect("q"));
             }),
         ),
         (
@@ -342,8 +410,19 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
             Box::new(move || {
                 let r = ExportRequest::Daily { range: year };
                 black_box(
-                    export::export(store, ctx, &r, ExportFormat::Csv, false, Locale::Tr)
-                        .expect("q"),
+                    export::export(
+                        store,
+                        ctx,
+                        &r,
+                        ExportFormat::Csv,
+                        &export::ExportOptions {
+                            hide_paths: false,
+                            locale: Locale::Tr,
+                            temp: &[],
+                            live: &[],
+                        },
+                    )
+                    .expect("q"),
                 );
             }),
         ),
