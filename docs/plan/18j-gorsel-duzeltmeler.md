@@ -16,6 +16,7 @@
 ## Kullanıcıyla kararlaştırılanlar (2026-11-24)
 
 - Güncellenen bulgu listesinin tamamı düzeltilir (G1–G5, O1–O13, P1–P7, R1–R4, A1–A3).
+- Terminal önizlemesinde yazının alt sınırı 10 px kalır; 900 px'lik pencerede 120 sütunun yatay kayması kabul edilir (A1).
 
 ## Önerilen kararlar (kullanıcı onayı bekliyor)
 
@@ -157,7 +158,7 @@ node scripts/audit-layout.mjs panel
 
 **Açık konular**
 
-- **A1 kısmen açık:** 900 px'lik pencerede 120 sütunluk önizleme hâlâ 92 px kayıyor. Kutu 637 px; sığması için yazının 8,7 px olması gerekir, alt sınır 10 px. 1180 px'te sığıyor. Karar gerekir: daha küçük alt sınır ya da olduğu gibi.
+- **A1, karara bağlandı:** 900 px'lik pencerede 120 sütunluk önizleme hâlâ 92 px kayıyor. Kutu 637 px; sığması için yazının 8,7 px olması gerekir, alt sınır 10 px. 1180 px'te sığıyor. Kullanıcı kararı (2026-11-24): alt sınır 10 px kalır, bu kayma kabul edilir.
 - **Örüntüler'de yükleme kayması** (1180 px ve büyütülmüş, skor 0,008): "Haftalık eşik günleri" kartının boyu hafta sayısına bağlı; iskelet 192 px, 11 haftada içerik yaklaşık 390 px, alttaki model karışımı kartı aşağı itiliyor. 18i'de de vardı. Satır sayısı yüklenmeden bilinmiyor.
 - Isı haritasının altında maliyet ve token ölçülerinde yaklaşık 24 px boş satır kalıyor (R4'ün bedeli).
 - Kartlar içerik boyunda olunca (O10, R1) kısa kartın **altında** sayfa zemini görünüyor; boşluk kartın içinden dışına taşındı.
