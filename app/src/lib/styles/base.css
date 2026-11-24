@@ -64,6 +64,47 @@ svg {
   border-radius: var(--radius-control);
 }
 
+/*
+ * Scrollbars (design-language.md section 4): one bar for every scroll area.
+ * - A pill thumb on a clear track, no arrow buttons. The thumb fills the whole gutter for the
+ *   pointer; a transparent border leaves 4 px of it visible, 6 px under the pointer.
+ * - No transition: the pseudo-elements do not animate, and ADR-019 would not want one.
+ * - Never set `scrollbar-width` or `scrollbar-color` on a scroller: either one turns these
+ *   pseudo-elements off for that element. Recolor through the `--scrollbar-*` tokens instead.
+ */
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-width: 32px;
+    min-height: 32px;
+    border: 4px solid transparent;
+    border-radius: var(--radius-pill);
+    background-color: var(--scrollbar-thumb);
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    border-width: 3px;
+    background-color: var(--scrollbar-thumb-hover);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    border-width: 3px;
+    background-color: var(--scrollbar-thumb-active);
+  }
+}
+/* An engine without the pseudo-elements still gets the colors. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
 /* Readouts: mono, tabular, so countdowns do not jitter. A mono space is as wide as a digit,
    which pulls "2 h 30 m" apart; the word gap is tightened to about a third of an em. */
 .readout {

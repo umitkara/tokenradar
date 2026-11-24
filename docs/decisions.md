@@ -2059,3 +2059,22 @@
 - **Sonuçlar:**
   - JSON dışa aktarmasını okuyan betikler `rows` alanına geçmelidir (CHANGELOG'da kırılma olarak yazıldı).
   - Sorgular 50 ms p95 bütçesinin içindedir; ilk yükleme 98,1 / 100 KB.
+
+### ADR-080 — Ortak kaydırma çubuğu
+
+**Durum:** Kabul edildi (2026-11-25). Kullanıcı kaydırma çubuklarının görsel dile uymasını istedi; ölçü ve renk seçimleri uygulama sırasında yapıldı ve kullanıcı galeri görüntülerinden sonra onayladı.
+
+- **Bağlam:**
+  - Panel dışındaki bütün kaydırma alanları Windows'un varsayılan çubuğunu kullanıyordu: oklu, köşeli, yaklaşık 17 px. Görsel dilin hiçbir token'ını taşımıyordu.
+  - Panel `scrollbar-width: thin` ve `--text-3` kullanıyordu (ADR-048); iki ayrı çubuk görünümü vardı.
+  - Standart `scrollbar-color` ve `scrollbar-width` yalnızca renk ve kalınlık verir; yuvarlak uç, iç boşluk ve imleç durumu veremez.
+- **Karar:**
+  - Bütün kaydırma alanları tek çubuğu kullanır. Stil `base.css` içinde `::-webkit-scrollbar` ile yazılır; Tauri'nin üç WebView'ı da bunu destekler.
+  - Pay 12 px, tutamak 4 px görünür (imleç üzerindeyken 6 px), ray şeffaf, ok düğmesi yok. Tıklanabilir alan 12 px kalır.
+  - Renkler metin tonlarıdır: `--text-3`, `--text-2`, `--text-1`. Yeni renk eklenmez.
+  - Paneldeki `scrollbar-width: thin` ve `scrollbar-color` kaldırılır. ADR-048'in "kaydırma çubuğu ince" maddesinin yerini bu karar alır.
+- **Sonuçlar:**
+  - Panelin çubuk payı incelikten 12 px'e çıktı. Panel payı ölçüp sağ iç boşluğundan geri verdiği için kenarlar eşit kalır.
+  - Ana pencerede pay yaklaşık 17 px'ten 12 px'e indi; içerik o kadar genişledi.
+  - Bir kaydırma alanına `scrollbar-width` ya da `scrollbar-color` yazmak ortak çubuğu o öğede kapatır.
+  - Kurulu WebView2'de, yüksek kontrastta ve %150 ölçekte elle görülmedi; galeride (Edge, açık ve koyu tema) görüldü.

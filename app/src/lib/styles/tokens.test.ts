@@ -53,6 +53,11 @@ describe("design tokens on Mica and Acrylic", () => {
     check("--text-3", 4.5, false);
   });
 
+  it("the scrollbar thumb reaches 3:1 on cards and on the bare backdrop", () => {
+    expect(css).toMatch(/--scrollbar-thumb:\s*var\(--text-3\)/);
+    check("--text-3", 3, true);
+  });
+
   it("signal colors reach 3:1 as data ink", () => {
     for (const s of ["ok", "warn", "crit", "other"]) check(`--signal-${s}`, 3, true);
     check("--series-2", 3, true);

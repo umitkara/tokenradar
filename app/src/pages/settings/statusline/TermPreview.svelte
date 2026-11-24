@@ -130,6 +130,10 @@ function over(e: MouseEvent) {
     color: var(--term-fg);
     font: 400 13px / 1.54 var(--font-term);
     user-select: text;
+    /* The terminal is dark in both themes, so its bar takes terminal tones. */
+    --scrollbar-thumb: var(--term-gray);
+    --scrollbar-thumb-hover: var(--term-fg);
+    --scrollbar-thumb-active: var(--term-bright-white);
   }
   /* Measures the face's advance at the base size; takes no room and never scrolls the box. */
   .probe-box {

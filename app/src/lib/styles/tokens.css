@@ -50,6 +50,14 @@
   --on-accent: light-dark(oklch(1 0 0), oklch(0.2 0.01 250));
   --focus-ring: var(--text-1);
 
+  /* Scrollbars (base.css). The gutter is as wide as the pointer target; the thumb is drawn
+     thinner inside it. The thumb sits on cards and on the bare backdrop, so its colors are
+     text tones: tokens.test.ts holds the resting one to 3:1 on both. */
+  --scrollbar-size: 12px;
+  --scrollbar-thumb: var(--text-3);
+  --scrollbar-thumb-hover: var(--text-2);
+  --scrollbar-thumb-active: var(--text-1);
+
   /* Type. UI text is the system face; the mono face is for readouts only. */
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", monospace;
@@ -105,6 +113,13 @@
   --dur-slow: 400ms;
   --dur-sweep: 600ms;
   --ease-out: cubic-bezier(0, 0, 0, 1);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --scrollbar-thumb: var(--text-1);
+    --scrollbar-thumb-hover: var(--text-1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -97,7 +97,7 @@ Küçük bir rozet: `canlı` (S1), `API` (S2) veya `tahmini`. Rozetin tooltip'i 
 
 ### Görünüm geçişi (panel)
 
-Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrıntı` (ADR-048). Seçili düğme `--track` zeminli ve kalındır. Klavye: ←/→, `Ctrl+Tab`. Limit verisi yokken gösterilmez. Pencereye sığmayan içerik (Ayrıntı, çok oturum) panelin içinde kayar; başlık ve geçiş de kayar. Kaydırma çubuğu ince ve oksuzdur (`scrollbar-width: thin`, `--text-3`).
+Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrıntı` (ADR-048). Seçili düğme `--track` zeminli ve kalındır. Klavye: ←/→, `Ctrl+Tab`. Limit verisi yokken gösterilmez. Pencereye sığmayan içerik (Ayrıntı, çok oturum) panelin içinde kayar; başlık ve geçiş de kayar. Kaydırma çubuğu ortak çubuktur (aşağıda "Kaydırma çubuğu").
 
 ### Zaman şeridi ve kullanım grafiği (panel, Ayrıntı)
 
@@ -295,6 +295,18 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **Çubuk ve sıfırlanma ayarları (Adım 12m, ADR-053):** Çubuk genişliği (4/8/12) ve stili yalnızca biçim `bar` iken görünür. Sıfırlanma biçimi (Geri sayım / Saat), sıfırlanma gösteriliyorsa limit pencerelerinde görünür. Stil örnekleri UI'da çizilmez; backend'in `bar_sample` çıktısıdır.
 - **Simgeler ve yeni çubuk stilleri (Adım 12p, ADR-056):** Simge seti seçici araç çubuğunda renk seçicinin ardından gelir. Nerd seti seçiliyken ya da tema Powerline iken ve bir Nerd Font kuruluyken açıklama satırı fontla ilgili notu ya da "Nerd Font simgelerini kullan" bağlantısını gösterir. Çubuk stili seçicisinin altındaki not, Powerline'da kapsül dışı stillerin çizilmediğini ya da kapsülün font ihtiyacını söyler. Dolgu örneği seçicide `--term-*` arka plan renkleriyle çizilir; renkler backend'in span'lerinden gelir. Düz temada öğe listesi de dolgu çubuğunun hücrelerini renkli çizer; diğer satırlar tek renktir. Araç çubuğu tek satırda kalsın diye "Şablonlar…" başlık satırında "Varsayılana dön…"ün yanındadır; Dışa aktar ve İçe aktar araç çubuğunun sonunda `IconButton`'dır (16 px yukarı ve aşağı ok, ipucu ve erişilebilir ad tam cümle). Bar stili seçicisi dar sütunda iki satıra kırılır (`flex-wrap`).
 - **Terminal fontu (Adım 12o, ADR-055):** Giriş, önizlemenin altındaki açıklama satırında bir bağlantıdır (araç çubuğu tek satırda kalsın diye). Diyalog dört bölümdür: Nerd Font (durum, onay kutusu, ilerleme), Terminal, Terminal ayarları (satır başına Fontu seç / Geri al), Hepsini geri al. İndirme onayı ayrı bir `--surface-1` kutuda aile, sürüm, boyut, lisans ve tam URL'yi gösterir; ilerleme çubuğu `accent-color: var(--accent)`'tir. Diff ve geri dönüş özeti aynı diyalogun ikinci görünümüdür. Kurulu Nerd Font `--font-term`'in başına geçer; pencere onu çizemiyorsa (yeni kurulduysa) açıklama yeniden başlatmayı söyler.
+
+### Kaydırma çubuğu (ADR-080)
+
+Bütün kaydırma alanları aynı çubuğu kullanır; stil `base.css` içinde tek yerdedir.
+
+- **Biçim:** şeffaf ray üzerinde hap biçimli tutamak. Ok düğmesi yoktur.
+- **Ölçü:** çubuğun payı 12 px (`--scrollbar-size`). Tutamak 4 px görünür; imleç üzerindeyken ve sürüklenirken 6 px. Tıklanabilir alan her durumda 12 px'tir. Tutamak en az 32 px uzundur.
+- **Renk:** dururken `--text-3`, imleç üzerindeyken `--text-2`, sürüklenirken `--text-1`. Dururken kartta ve çıplak zeminde en az 3:1 (`tokens.test.ts`).
+- **Terminal önizlemesi** iki temada da koyu olduğu için terminal tonlarını kullanır (`--term-gray`, `--term-fg`).
+- **Geçiş yoktur** (ADR-019): genişlik ve renk anında değişir.
+- **Erişilebilirlik:** `prefers-contrast: more` altında tutamak `--text-1`; `forced-colors` altında sistem renkleri.
+- **Kural:** bir kaydırma alanına `scrollbar-width` ya da `scrollbar-color` yazılmaz; ikisi de ortak çubuğu o öğede kapatır. Renk `--scrollbar-*` token'larıyla değiştirilir.
 
 ### Tray ikonu
 

@@ -297,10 +297,7 @@ $effect(() => {
     position: relative;
     height: 100%;
     overflow-y: auto;
-    /* Thin, without arrow buttons: the classic bar takes a tenth of a 360 px panel. */
-    scrollbar-width: thin;
-    scrollbar-color: var(--text-3) transparent;
-    /* The bar's place is kept in every view, so the header and the tabs stay put when a view
+    /* The bar itself is the shared one (base.css). The bar's place is kept in every view, so the header and the tabs stay put when a view
        is tall enough to scroll (Step 18d). The content gives that width back from its end
        padding, which keeps both margins equal. */
     scrollbar-gutter: stable;
