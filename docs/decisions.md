@@ -2023,7 +2023,7 @@
 
 ### ADR-079 — Grafikler ve keşif: kapsamlı seri, ısı haritasından oturumlara, çekmecede gezinme, sekmeyi izleyen dışa aktarma
 
-**Durum:** Önerildi (2026-11-24, Adım 18i). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı.
+**Durum:** Kabul edildi (2026-11-24, Adım 18i). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı. "Uygulamada seçilenler" maddeleri uygulama sırasında seçildi ve kullanıcı adımın sonunda onayladı.
 
 - **Bağlam:**
   - Grafikler yalnızca bakılan yüzeylerdi: ısı haritasından, bir pencereden ya da bir grafik noktasından ayrıntıya inilemiyordu.
@@ -2045,3 +2045,17 @@
   - **JSON zarfı (kullanıcı kararı):** bütün JSON dışa aktarmaları `{ "range", "generated_at", "version", "rows" }` zarfını kullanır. Bu bir biçim kırılmasıdır ve `CHANGELOG`'da belirtilir.
   - **Tek pencere dışa aktarması (kullanıcı kararı):** çekmeceden, o pencerenin payları (oturum, proje, pay, maliyet ve "Diğer").
   - **Pencereler listesinde limit filtresi (kullanıcı kararı):** "Liste" sekmesinde limite göre süzme; seçim adreste durur.
+- **Uygulamada seçilenler (kullanıcı 2026-11-24'te onayladı):**
+  - JSON zarfının anahtarları `kind`, `format`, `version`, `generated_at`, `range`, `rows`. `format` zarfın düzen sürümüdür (`JSON_FORMAT = 2`; 1 eski düz diziydi), `version` uygulamanın sürümü. Açık uçlu aralığın ucu `null` yazılır.
+  - Saat dilimli oturum dışa aktarması pay sütunlarını içermez; listedeki gizli etki sütunuyla aynı gerekçe.
+  - Model karışımında bir haftaya tıklama, o takvim haftasıyla en çok örtüşen haftalık pencereyi açar. Pencere sıfırlamadan sıfırlamaya koştuğu için okuma satırı pencerenin kendi tarihlerini söyler: sütunun maliyeti ile açılan pencereninki farklı olabilir.
+  - Model karışımına "pay / maliyet" ölçeği; seçim adreste (`mix=cost`).
+  - Kapsamlı çizgi `--series-3` token'ıyla çizilir (iki temada 3:1 denetimini zaten geçiyor) ve pencere bandı eklemez: bantlar hesabın limitine aittir. "Bu hafta" görünümünde de çizgi aynı anahtarla açılır; tıklama, imlece en yakın çizginin penceresini açar.
+  - Limit filtresinin seçenekleri aralıkta penceresi olan limitlerdir (`window_limits`); ikiden az seçenek varsa seçici görünmez.
+  - Çekmecenin eylem satırı altta sabittir; içerik yüklenirken düğmeler yer değiştirmez (Adım 18d'deki kaymayı da giderir).
+  - Çekmecede komşu pencereye her geçiş bir adres değişikliğidir; "Kapat" ise çekmeceyi ilk açan sayfaya döner, çünkü pencereden pencereye geçişte köken korunur.
+  - İlk yükleme bütçesi için çekmece ve Genel Bakış'ın 7/30 gün grafiği tembel yüklenir.
+  - Tepe cümlesi en büyük oturumun puanını da söyler: "≈31 puan aldı, kullanımdaki payı ≈%35". Pay tablosu puanı, cümle kullanımdaki payı ("Diğer" dahil) gösterdiği için yan yana çelişiyor gibi görünüyordu (kullanıcı kararı, galeri incelemesinden sonra). Maliyet birimli pencerede yalnızca maliyet payı söylenir.
+- **Sonuçlar:**
+  - JSON dışa aktarmasını okuyan betikler `rows` alanına geçmelidir (CHANGELOG'da kırılma olarak yazıldı).
+  - Sorgular 50 ms p95 bütçesinin içindedir; ilk yükleme 98,1 / 100 KB.

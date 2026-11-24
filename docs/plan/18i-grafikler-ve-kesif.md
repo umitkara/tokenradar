@@ -51,17 +51,17 @@ Grafikleri yalnızca bakılan şeyler olmaktan çıkarıp ayrıntıya inilen yü
 
 ## Görevler
 
-- [ ] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
-- [ ] Çekirdek: oturum filtresinde hafta günü ve saat (yerel saat dilimi), testler.
-- [ ] Çekirdek: `get_window`'da komşular ve tepe cümlesi alanları.
-- [ ] Çekirdek: döngü dışa aktarması, yeni alanlar, JSON zarfı; `export.ftl`.
-- [ ] Genel Bakış: kapsamlı seri ve açıklama anahtarı.
-- [ ] Isı haritası: odaklanabilir hücreler, gezinme, bağlantı.
-- [ ] Oturum listesi: hafta günü ve saat filtresi etiketi.
-- [ ] Çekmece: gezinme, cümle, dışa aktarma, yükleme kayması.
-- [ ] Model karışımı: mutlak görünüm; haftaya tıklama.
-- [ ] Pencereler listesi: limit filtresi.
-- [ ] Galeri, testler, `design-language.md`, ölçüm.
+- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
+- [x] Çekirdek: oturum filtresinde hafta günü ve saat (yerel saat dilimi), testler.
+- [x] Çekirdek: `get_window`'da komşular ve tepe cümlesi alanları.
+- [x] Çekirdek: döngü dışa aktarması, yeni alanlar, JSON zarfı; `export.ftl`.
+- [x] Genel Bakış: kapsamlı seri ve açıklama anahtarı.
+- [x] Isı haritası: odaklanabilir hücreler, gezinme, bağlantı.
+- [x] Oturum listesi: hafta günü ve saat filtresi etiketi.
+- [x] Çekmece: gezinme, cümle, dışa aktarma, yükleme kayması.
+- [x] Model karışımı: mutlak görünüm; haftaya tıklama.
+- [x] Pencereler listesi: limit filtresi.
+- [x] Galeri, testler, `design-language.md`, ölçüm.
 
 ## Teknik notlar ve tuzaklar
 
@@ -74,11 +74,11 @@ Grafikleri yalnızca bakılan şeyler olmaktan çıkarıp ayrıntıya inilen yü
 
 ## Kabul kriterleri
 
-- [ ] Isı haritası yalnızca klavyeyle okunur ve bir hücreden oturumlara inilir; açılan listedeki toplam, hücrenin değeriyle eşleşir.
-- [ ] Çekmecede önceki ve sonraki pencereye geçilir; içerik gelince düzen kaymaz.
-- [ ] Her sekmenin dışa aktardığı dosya, ekranda görünen satırları içerir.
-- [ ] Yeni grafik çizgisi iki temada kontrast denetiminden geçer.
-- [ ] Sorgular p95 ≤ 50 ms; paket bütçesi geçer.
+- [x] Isı haritası yalnızca klavyeyle okunur ve bir hücreden oturumlara inilir; açılan listedeki toplam, hücrenin değeriyle eşleşir.
+- [x] Çekmecede önceki ve sonraki pencereye geçilir; içerik gelince düzen kaymaz.
+- [x] Her sekmenin dışa aktardığı dosya, ekranda görünen satırları içerir.
+- [x] Yeni grafik çizgisi iki temada kontrast denetiminden geçer.
+- [x] Sorgular p95 ≤ 50 ms; paket bütçesi geçer.
 
 ## Doğrulama
 
@@ -91,4 +91,48 @@ node scripts/audit-layout.mjs main --only windows,patterns,overview
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+**Yapılanlar** (2026-11-24)
+
+- **Çekirdek:**
+  - Oturum filtresinde `slot` (yerel hafta günü + saat, `LocalZone`). Filtre açıkken maliyet ve token yalnızca o dilimi sayar; liste toplamı ısı haritası hücresini tutar (yaz saati geçişi dahil, testle).
+  - `get_window`: `previous`/`next`, `cause` (`PeakCause`: en büyük oturumun payı ve puanı, en büyük üç oturumun payı), `hit_at`.
+  - Dışa aktarma: `ExportRequest::Weeks` ve `::Window`, pencere dosyasına `confidence`/`stale`/`hit_at`, günlük dosyaya `≈` haftalık puan, bütün JSON'larda zarf (`JSON_FORMAT = 2`), `row_count` ve `export_rows` komutu.
+  - `week_pace` açık kapsamlı limitleri (`PaceScoped`) taşır; yeni `scoped_series` ve `window_limits` komutları.
+  - `MixWeek`: en çok örtüşen haftalık pencerenin kimliği ve kendi tarihleri.
+- **Arayüz:**
+  - Isı haritası ARIA ızgarası (tek sekme durağı, oklar, Home/End, Ctrl+Home/End); hücre oturumlara iner.
+  - Oturum listesi: saat dilimi etiketi (`FilterChip`, `SinceChip` de onu kullanır); etki sütunu ve sıralaması filtre açıkken gizli.
+  - Çekmece: önceki/sonraki (←/→), tepe cümlesi, tek pencere dışa aktarması, altta sabit eylem satırı; yeni pencere yerinde yüklenir. "Kapat" ilk açan sayfaya döner (`nav.svelte.ts`).
+  - Genel Bakış: kapsamlı çizgi her aralıkta, lejanttaki `LegendToggle` ile (`scoped=1`). Tempo grafiğine tıklama en yakın çizginin penceresini açar.
+  - Model karışımı: pay/maliyet ölçeği (`mix=cost`); haftaya tıklama pencereyi açar, okuma satırı pencerenin tarihlerini söyler.
+  - Pencereler: "Liste"de limit seçici; dışa aktarma açık sekmeyi izler; iletişim kutusu kapsamı ve satır sayısını söyler.
+  - Çekmece ve Genel Bakış'ın 7/30 gün grafiği tembel yüklenir (ilk yükleme bütçesi).
+- **Testler:** Rust `queries/tests/drilldown.rs` (saat dilimi, komşular, tepe cümlesi, zarf, satır sayısı, kapsamlı seriler, limit seçenekleri, karışım penceresi). vitest 313: filtreler, ısı haritası bağlantısı, `windowsExport`, nav kökeni, `chartOf` kapsamlı çizgi, tempo katmanları, Genel Bakış sorgusu.
+- **Galeri:** kapsamlı çizgi (tempo ve 7/30 gün), saat dilimli oturum listesi, çekmecede tepe cümlesi ve gezinme.
+- **Belgeler:** ADR-079 (kabul edildi), `design-language.md` ("Grafiklerden keşif", dışa aktarma, `--series-3` kullanımı), `CHANGELOG.md` (JSON zarfı kırılma olarak), `docs/perf/2026-11-24-charts-drilldown.md`.
+
+**Doğrulama**
+
+- `pnpm check:all` temiz. `cargo test --workspace`: core 658, app 109, CLI 29, i18n 16. vitest 313.
+- `cargo bench -p tokenradar-core --bench queries`: bütün sorgular 50 ms p95 içinde. Yeni: saat dilimli liste 14,9 ms, `window_limits` 0,02 ms, `scoped_series` 1,3 ms. En yavaşı `list_sessions/page2` 36,4 ms.
+- Paket: ilk yükleme 98,3 / 100 KB, toplam 209,2 / 240 KB, panel 46,7 / 60 KB.
+- Düzen denetimi: Pencereler, Örüntüler, Genel Bakış; 3 boyut × TR/EN × iki tema, 0 bulgu. Örüntüler'deki tek kayma `main`'de de var.
+
+**Sapmalar**
+
+- Doğrulamadaki `--only windows,patterns,overview` hiçbir durum seçmiyor: betik `--only`'yi tek metin olarak arıyor. Sayfalar ayrı ayrı koşuldu.
+- Taşınabilir kopyada limit okuması olmadığı için yeni durumlar uygulamada değil, galeride (Vite + Playwright, TR/EN) kontrol edildi.
+- Tepe cümlesine puan eklendi (kullanıcı kararı, ADR-079): "≈31 puan aldı, kullanımdaki payı ≈%35".
+
+**Açık konular**
+
+- Örüntüler'de ölçü değişiminde kartlar yeniden yerleşiyor (kayma skoru 0,16–0,24). Önceden vardı; 18j'ye aday.
+- Kapsamlı lejant düğmesi açıkken `--text-1`, diğer lejant öğeleri `--text-2`: açık/kapalıyı gösteriyor, ama yan yana daha kalın görünüyor. 18j'de bakılabilir.
+- Galeri kataloğunda `gallery-sessions` iki kez tanımlı (Adım 16a'dan beri); konsolda Fluent uyarısı.
+- Debug uygulaması açılışta `bindings.ts`'i yeniden yazıyor; başka dala geçip debug uygulamasını çalıştırınca dosya değişmiş kalıyor.
+- İlk yükleme payı 1,7 KB. Genel Bakış'a yeni şeyler tembel yüklenmeli.
+
+**Sonraki adıma notlar (18j)**
+
+- Kapsamlı çizgi `--series-3` ile çizilir; oturum maliyet grafiğinde Fable da aynı token'ı kullanıyor. İki grafik aynı sayfada yan yana gelirse anlam çakışmaz (ikisi de Fable), ama başka bir kapsamlı limit (yüzey) eklenirse renk yeniden düşünülmeli.
+- Model karışımında takvim haftası ile sıfırlamadan sıfırlamaya pencere farklıdır; tıklama en çok örtüşen pencereyi açar ve tarihlerini söyler.

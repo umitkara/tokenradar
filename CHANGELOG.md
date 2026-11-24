@@ -6,6 +6,18 @@ All notable changes to TokenRadar are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** JSON exports are now an object instead of a bare array: `{ "kind", "format": 2, "version", "generated_at", "range", "rows" }`. Scripts that read the array should read `rows`.
+- Export on the Windows page follows the open tab: weekly cycles give one row per week, the list gives its windows. The export dialog says what it writes and how many rows.
+
+### Added
+
+- Patterns: the heat map can be read with the keyboard (arrow keys, Home/End), and a cell opens the sessions of that weekday and hour. The model mix can show cost instead of share, and a week opens its weekly window.
+- Windows: the drawer steps to the previous or next window (also with ← and →), says which sessions caused the peak (≈), and exports that one window. The list can be filtered by limit.
+- Overview: scoped weekly limits (e.g. Fable) can be added to the chart from its legend. A click on the weekly chart opens that week's window.
+- Exports: windows gain `confidence`, `stale` and `hit_at`; daily totals gain an estimated weekly share.
+
 ## [0.2.0] - 2026-11-21
 
 Analytics: where your limits went, week by week and session by session. Every derived number is an estimate and is marked `≈`.

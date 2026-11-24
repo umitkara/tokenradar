@@ -30,7 +30,7 @@ OKLCH ile tanımlanır. Her token CSS `light-dark(açık, koyu)` çiftidir; etki
 | `--signal-est` | `--text-2` + kesikli çizgi | aynı | Tahmini değerler |
 | `--signal-other` | `oklch(0.74 0.07 300)` (soluk mor) | `oklch(0.50 0.09 300)` | "Diğer" kovası (claude.ai/Desktop) |
 | `--series-2` | `oklch(0.66 0.13 260)` (mavi) | `oklch(0.53 0.18 275)` | Ana pencere grafiklerinde haftalık limitin çizgisi (Adım 15a, ADR-066); oturum maliyet grafiğinde Opus |
-| `--series-3` | `oklch(0.66 0.13 170)` (camgöbeği) | `oklch(0.60 0.12 170)` | Oturum maliyet grafiğinde Fable (Adım 16a, ADR-068) |
+| `--series-3` | `oklch(0.66 0.13 170)` (camgöbeği) | `oklch(0.60 0.12 170)` | Oturum maliyet grafiğinde Fable (Adım 16a, ADR-068); limit grafiklerinde kapsamlı haftalık limit (Adım 18i, ADR-079) |
 | `--series-4` | `oklch(0.61 0.20 340)` (macenta) | `oklch(0.45 0.17 340)` | Oturum maliyet grafiğinde Sonnet |
 | `--series-5` | `oklch(0.67 0.15 60)` (turuncu) | `oklch(0.58 0.16 45)` | Oturum maliyet grafiğinde Haiku; diğer aileler `--text-3` |
 | `--on-accent` | `oklch(0.20 0.01 250)` | `oklch(1 0 0)` | Vurgu dolgusu üzerindeki metin (birincil düğme, toggle) |
@@ -237,9 +237,21 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **Haftalık eşik günleri** (Adım 18g-b, 5 saatlik penceresi olmayan hesapta limit riskinin yerine): üstte tipik gün cümleleri (en az 4 ölçülmüş hafta), altında her kapanmış hafta bir satır. Satırda 7 günlük iz ve 75 / 90 / 100 etiketli işaretler: `--signal-warn`, `--signal-crit` karışımı, `--signal-crit`. Okuma boşluğundan sonra fark edilen geçiş içi boş, kesikli işarettir ve metinde "en geç N. gün" yazar. Satırın sonunda aynı bilgi sözle; eşik geçilmediyse "%75'e ulaşılmadı (tepe %53)". Renk tek başına bilgi taşımaz.
 - **Model karışımı:** haftalık yığılı paylar, renk aileye bağlıdır (oturum maliyet grafiğindeki gibi), 2 px zemin rengi ayırıcı, lejantlı. Aralıkta tek hafta varsa alan yerine tek yığılı sütun, paylar lejantta.
 
+### Grafiklerden keşif (Adım 18i, ADR-079)
+
+- **Kapsamlı limit çizgisi:** Genel Bakış grafiğinin her aralığında kapsamlı haftalık limit (ör. Fable) isteğe bağlı bir çizgidir. Renk `--series-3`, 2 px, dolgusuz, bant eklemez. Açıklamada bir anahtar düğmesi (`aria-pressed`) açar ve kapatır: açıkken örnek işaret dolu, kapalıyken içi boş halkadır. Varsayılan kapalıdır, seçim adreste durur (`scoped=1`). Hesapta kapsamlı limit yoksa düğme görünmez.
+- **Tempo grafiğine tıklama:** imlece en yakın çizginin (bu hafta, önceki bir hafta ya da kapsamlı limit) penceresini açar. İpucunun son satırı neyin açılacağını söyler; imleç yalnızca o zaman el işaretine döner. Bant kenarları tıklanmaz.
+- **Isı haritası klavyeyle:** ARIA ızgarası, tek sekme durağı. Oklar hücreler arasında, Home/End satır başı ve sonuna, Ctrl+Home/End ilk ve son hücreye gider. Kenarda ok tuşu sayfayı kaydırmaz, olduğu yerde kalır. Odaklanan hücre üzerine gelinen gibi çerçevelenir ve okuma satırını günceller. Enter, boşluk ya da tıklama, kullanımı olan hücrede o gün ve saatin oturumlarını açar; boş hücre bağlantı değildir.
+- **Saat dilimi etiketi:** oturum listesinde filtre satırının altında kaldırılabilir bir etiket ("Çar 14:00–15:00", × ile; kısa gün adı). Filtre açıkken etki sütunu ve ona göre sıralama yoktur: pay saate bölünemez.
+- **Çekmecede gezinme:** eylem satırı panelin altında sabittir: Önceki · Sonraki · Dışa aktar… · Kapat. `←` `→` da aynı işi yapar; bir düğme, alan ya da iç içe iletişim kutusu odaktayken yapmaz. Yeni pencere yerinde yüklenir, içerik gelirken düzen kaymaz (`aria-busy`). Kenardaki pencerede ilgili düğme devre dışıdır.
+- **Tepe cümlesi:** çekmece başlığının altında tek satır, `≈` ile: en büyük payı alan oturum ya da proje ve en büyük üç oturumun toplamdaki payı. Atıf düşük güvenliyse soluk yazılır; tahmini pencerede yoktur.
+- **Model karışımı:** kartın köşesinde "Pay · Maliyet" seçici. Maliyette yığın dolar cinsindendir, sol üstte en yüksek haftanın değeri yazar. Bir haftaya tıklama o haftayla en çok örtüşen haftalık pencereyi açar; okuma satırı açılacak pencerenin kendi tarihlerini söyler, çünkü pencere sıfırlamadan sıfırlamaya koşar.
+- **Pencereler listesinde limit seçici:** "Liste" sekmesinde, aralıkta ikiden fazla seçenek varsa (Tümü, haftalık, kapsamlı limitler…).
+
 ### Dışa aktarma
 
 - "Dışa aktar…" düğmesi küçük bir iletişim kutusu açar: biçim (CSV · JSON), oturumlarda "Proje yollarını gizle", sayfanın aralığını ve filtrelerini kullandığını ve yalnızca kullanım ile meta veri içerdiğini söyleyen not. Kaydedince dosya yolu yazılır; vazgeçilirse bir şey yazılmaz.
+- Adım 18i (ADR-079): başlık neyin çıkacağını adlandırır (oturumlar, haftalar, tek pencere…). Altında kapsam satırı (saat dilimi, limit ya da pencerenin tarihleri) ve satır sayısı; sayı kendi satırında, bölünmeyen boşlukla yazılır. Pencereler sayfasında dosya açık sekmeyi izler.
 
 ### Oturum şeridi (zaman grafiği, Adım 15b)
 
