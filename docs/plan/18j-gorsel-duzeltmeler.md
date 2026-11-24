@@ -17,6 +17,7 @@
 
 - Güncellenen bulgu listesinin tamamı düzeltilir (G1–G5, O1–O13, P1–P7, R1–R4, A1–A3).
 - Terminal önizlemesinde yazının alt sınırı 10 px kalır; 900 px'lik pencerede 120 sütunun yatay kayması kabul edilir (A1).
+- Kullanıcı ekranları kendi gözüyle inceledi ve adımın sonucunu onayladı; ek gözlem bildirmedi.
 
 ## Önerilen kararlar (kullanıcı onayı bekliyor)
 
@@ -165,7 +166,7 @@ node scripts/audit-layout.mjs panel
 - Düz proje listesinde 900 px'te yol alt satırı sütun genişliğine (yaklaşık 20 karakter) kısalıyor.
 - Sentetik veride halkanın ortası `–` (veritabanının eksiği, gerçek veride doğru).
 - Bakılmayanlar: son koşunun 252 görüntüsünden yaklaşık 15'i tek tek incelendi (TR açık 900 ve 1180, TR koyu 1180, EN açık 900); gerisi yalnızca betikle denetlendi. O11–O13 son hâliyle gerçek veride yeniden görülmedi. Diyaloglar ve widget görülmedi.
-- Kullanıcı ekranları kendi gözüyle inceleyecek (2026-11-22 kararı).
+- Kullanıcı ekranları inceledi ve onayladı (2026-11-24).
 
 **Sonraki adıma notlar**
 
