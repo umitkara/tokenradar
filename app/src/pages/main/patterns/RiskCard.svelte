@@ -70,6 +70,8 @@ function tip(h: RiskHour): string {
     {/each}
   </div>
   <p class="readout" role="status">{hovered ? tip(hovered) : ""}</p>
+  <!-- The bars have no axis; the note gives their scale (Step 18j). -->
+  {#if max > 0}<p class="note">{t("patterns-risk-scale", { n: max })}</p>{/if}
 {/if}
 
 <style>
@@ -157,5 +159,7 @@ function tip(h: RiskHour): string {
     margin: var(--space-1) 0 0;
     min-height: 18px;
     font: var(--type-caption);
+    /* A sentence in the UI face, not a mono value: no tightened word gap (base.css). */
+    word-spacing: normal;
   }
 </style>

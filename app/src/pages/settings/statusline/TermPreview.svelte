@@ -1,7 +1,8 @@
 <!--
   The statusline as a terminal draws it: the core's painted spans on the `--term-*` palette,
-  never wrapped. `columns` sets the terminal's width (a dashed edge marks it); a wider line
-  scrolls sideways; `reserved` shades the columns at its right that the line keeps free (Claude
+  never wrapped. `columns` sets the terminal's width (a dashed edge marks it); the text shrinks
+  (13 px down to 10 px) until that many columns fit the box (Step 18j), and only a line wider
+  than the terminal, or a box too narrow even at 10 px, scrolls sideways; `reserved` shades the columns at its right that the line keeps free (Claude
   Code's and the user's margin, ADR-051). With `onpick`, a span selects its item, and hovering
   highlights the item's spans here and its row in the list (`hovered` comes back from the list
   the same way). Blank items (spaces, flexible spaces) get a tint so they can be seen.
@@ -33,6 +34,22 @@ let {
   onpick,
   onhover,
 }: Props = $props();
+
+// Fit `columns` to the box: the face's advance is measured from a hidden run of 100 zeros at
+// the base size (the user picks the face, so it is not a constant).
+const BASE_SIZE = 13;
+const MIN_SIZE = 10;
+const PROBE = "0".repeat(100);
+/** The box's inline padding (`--space-3` twice) and the 1 px edge. */
+const INSET = 25;
+let boxWidth = $state(0);
+let probeWidth = $state(0);
+const size = $derived.by(() => {
+  if (!columns || boxWidth === 0 || probeWidth === 0) return BASE_SIZE;
+  const advance = probeWidth / PROBE.length;
+  const fit = (BASE_SIZE * (boxWidth - INSET)) / (columns * advance);
+  return Math.min(BASE_SIZE, Math.max(MIN_SIZE, Math.floor(fit * 10) / 10));
+});
 
 function itemOf(e: Event): number | null {
   const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-item]");
@@ -75,10 +92,13 @@ function over(e: MouseEvent) {
   class:interactive={!!onpick}
   aria-label={label}
   role="group"
+  bind:clientWidth={boxWidth}
+  style:font-size="{size}px"
   onclick={click}
   onmouseover={over}
   onmouseleave={() => onhover?.(null)}
 >
+  <span class="probe-box" aria-hidden="true"><span class="probe" bind:clientWidth={probeWidth}>{PROBE}</span></span>
   <div class="screen" style:min-width={columns ? `${columns}ch` : null} class:edge={!!columns}>
     {#each lines as line, i (i)}
       <div class="line">
@@ -108,8 +128,21 @@ function over(e: MouseEvent) {
     border: 1px solid var(--stroke);
     background: var(--term-bg);
     color: var(--term-fg);
-    font: 400 13px / 20px var(--font-term);
+    font: 400 13px / 1.54 var(--font-term);
     user-select: text;
+  }
+  /* Measures the face's advance at the base size; takes no room and never scrolls the box. */
+  .probe-box {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .probe {
+    display: inline-block;
+    font-size: 13px;
+    white-space: pre;
   }
   /* Its own stacking context, so the shaded columns can sit under the text. */
   .screen {
@@ -117,7 +150,7 @@ function over(e: MouseEvent) {
     isolation: isolate;
     width: max-content;
     /* One line even before the preview arrives, so it does not push the page down. */
-    min-height: 20px;
+    min-height: 1lh;
     white-space: pre;
   }
   /* The columns kept free at the right: faint diagonal hatching up to the edge. */
@@ -142,7 +175,7 @@ function over(e: MouseEvent) {
   }
   .line {
     position: relative;
-    min-height: 20px;
+    min-height: 1lh;
   }
   .line span {
     color: var(--c, var(--term-fg));

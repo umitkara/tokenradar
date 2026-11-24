@@ -22,7 +22,7 @@
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import Chart from "../../../lib/chart/Chart.svelte";
-import type { ChartModel } from "../../../lib/chart/model";
+import { type ChartModel, tickLabel, timeTicks } from "../../../lib/chart/model";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { clock as clockText, estimateDigits, num } from "../../../lib/i18n/format";
 import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
@@ -47,7 +47,7 @@ import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
 import { middleEllipsis } from "../sessions/view";
 import { type DigestCardComponent, isLastWeek, loadDigestCard } from "./lazyDigest";
-import { contribColor, contribSeries, nearestIndex, stackMax, stackPaths } from "./view";
+import { contribColor, contribSeries, nearestValue, stackMax, stackPaths } from "./view";
 
 interface Props {
   id: number;
@@ -245,7 +245,24 @@ const model = $derived.by((): ChartModel | null => {
 
 const stack = $derived(detail ? contribSeries(detail.contrib.series.map((s) => s.values)) : []);
 const top = $derived(stackMax(stack));
-const paths = $derived(stackPaths(stack, W, H, top));
+// Step 18j: the contributions share the usage curve's time scale and plot box, so a moment is
+// at the same place in both; without a curve the axis gutter keeps its usual 44 px.
+let curveBox = $state<{ left: number; width: number } | null>(null);
+const fractions = $derived.by(() => {
+  if (!detail) return [];
+  const from = detail.window.starts_at;
+  const span = Math.max(1, detail.window.resets_at - from);
+  return detail.contrib.at.map((at) => Math.max(0, Math.min(1, (at - from) / span)));
+});
+const ticks = $derived.by(() => {
+  if (!detail) return [];
+  const { starts_at: from, resets_at: to } = detail.window;
+  return timeTicks(from, to).map((at) => ({
+    left: ((at - from) / Math.max(1, to - from)) * 100,
+    label: tickLabel(locale(), hour12(), at, to - from),
+  }));
+});
+const paths = $derived(stackPaths(stack, W, H, top, fractions));
 const percentUnit = $derived(detail?.contrib.unit === "percent");
 
 function contribValue(v: number): string {
@@ -260,10 +277,7 @@ function seriesName(i: number): string {
 
 function onmove(e: PointerEvent) {
   const box = (e.currentTarget as SVGElement).getBoundingClientRect();
-  hover = nearestIndex(
-    (e.clientX - box.left) / Math.max(1, box.width),
-    detail?.contrib.at.length ?? 0,
-  );
+  hover = nearestValue(fractions, (e.clientX - box.left) / Math.max(1, box.width));
 }
 
 function time(ms: number): string {
@@ -299,9 +313,10 @@ function time(ms: number): string {
         <Freshness state={live.state} onrefresh={() => void live.run()} />
       </div>
       <div class="facts">
-        <span class="readout" class:dim={peak.dim}>{t("windows-col-peak")}: {value(w.peak_percent, peak.approx)}<Stale on={peak.stale} /></span>
-        <span class="readout" title={t("main-cost-tip")}>{t("main-cost")}: {money(w.cost)}</span>
-        <span class="readout">{t("windows-col-sessions")}: {w.sessions}</span>
+        <!-- Labels in the UI face, values as readouts (Step 18j). -->
+        <span class="fact" class:dim={peak.dim}>{t("windows-col-peak")} <span class="readout">{value(w.peak_percent, peak.approx)}</span><Stale on={peak.stale} /></span>
+        <span class="fact" title={t("main-cost-tip")}>{t("main-cost")} <span class="readout">{money(w.cost)}</span></span>
+        <span class="fact">{t("windows-col-sessions")} <span class="readout">{w.sessions}</span></span>
         {#if w.estimated}<span class="tag">{t("windows-estimated")}</span>{/if}
       </div>
       {#if detail.cause}
@@ -318,7 +333,7 @@ function time(ms: number): string {
     <section>
       <h3>{t("window-curve")}</h3>
       {#if model}
-        <Chart {model} height={180} />
+        <Chart {model} height={180} bind:box={curveBox} />
       {:else}
         <p class="note">{t("window-curve-none")}</p>
       {/if}
@@ -332,12 +347,16 @@ function time(ms: number): string {
         <ul class="legend">
           {#each detail.contrib.series as s, i (s.session_id ?? "rest")}
             <li>
-              <span class="swatch" style:background={contribColor(i, s.session_id != null)}></span>
+              <span class="swatch" class:rest={s.session_id == null} style:background={contribColor(i, s.session_id != null)}></span>
               {seriesName(i)}
             </li>
           {/each}
         </ul>
-        <div class="plot">
+        <div
+          class="plot"
+          style:--gutter={curveBox ? `${curveBox.left}px` : undefined}
+          style:--plot-width={curveBox ? `${curveBox.width}px` : undefined}
+        >
           <span class="ymax readout dim">{contribValue(top)}</span>
           <svg
             viewBox="0 0 {W} {H}"
@@ -351,17 +370,22 @@ function time(ms: number): string {
               <path
                 {d}
                 fill={contribColor(i, detail.contrib.series[i]?.session_id != null)}
-                fill-opacity="0.85"
+                fill-opacity={detail.contrib.series[i]?.session_id != null ? 0.85 : 0.3}
                 stroke="var(--surface-0-solid)"
                 stroke-width="1"
                 vector-effect="non-scaling-stroke"
               />
             {/each}
             {#if hover != null && detail.contrib.at.length > 1}
-              {@const x = (hover / (detail.contrib.at.length - 1)) * W}
+              {@const x = (fractions[hover] ?? 0) * W}
               <line x1={x} x2={x} y1="0" y2={H} class="cross" vector-effect="non-scaling-stroke" />
             {/if}
           </svg>
+          <div class="ticks" aria-hidden="true">
+            {#each ticks as tick (tick.left)}
+              <span style:left="{tick.left}%">{tick.label}</span>
+            {/each}
+          </div>
           {#if hover != null}
             {@const at = detail.contrib.at[hover]}
             <div class="tooltip" role="status">
@@ -421,7 +445,7 @@ function time(ms: number): string {
       {:else}
         <ul class="alerts">
           {#each detail.alerts as a (`${a.rule}-${a.at}`)}
-            <li><span class="readout dim">{when(a.at)}</span> {t("window-alert", { rule: a.rule, threshold: a.threshold ?? 0 })}</li>
+            <li><span class="at dim">{when(a.at)}</span> {t("window-alert", { rule: a.rule, threshold: a.threshold ?? 0 })}</li>
           {/each}
         </ul>
       {/if}
@@ -503,6 +527,17 @@ function time(ms: number): string {
     gap: var(--space-1) var(--space-4);
     margin-top: var(--space-2);
   }
+  .fact {
+    font: var(--type-caption);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .fact .readout {
+    color: var(--text-1);
+  }
+  .fact.dim .readout {
+    color: var(--text-2);
+  }
   .readout {
     font-size: 12px;
     font-family: var(--font-mono);
@@ -550,19 +585,41 @@ function time(ms: number): string {
     border-radius: 2px;
   }
   .plot {
+    --gutter: 44px;
     position: relative;
+    padding-inline-start: var(--gutter);
   }
   svg {
     display: block;
-    width: 100%;
+    width: var(--plot-width, 100%);
     height: 160px;
     border-bottom: 1px solid var(--stroke);
   }
+  /* The axis's top label, in the gutter like the curve's "100%". */
   .ymax {
     position: absolute;
-    top: 0;
+    top: -6px;
     left: 0;
+    width: calc(var(--gutter) - 6px);
+    text-align: right;
+    font-size: 11px;
     pointer-events: none;
+  }
+  .swatch.rest {
+    opacity: 0.4;
+  }
+  .ticks {
+    position: relative;
+    width: var(--plot-width, 100%);
+    height: 20px;
+    font: var(--type-caption);
+    line-height: 20px;
+    color: var(--text-2);
+  }
+  .ticks span {
+    position: absolute;
+    translate: -50% 0;
+    white-space: nowrap;
   }
   .cross {
     stroke: var(--text-2);
@@ -591,8 +648,14 @@ function time(ms: number): string {
     padding: var(--space-1) 0;
     border-bottom: 1px solid var(--stroke);
   }
+  /* The name takes the row; the two numbers stay as wide as their text, side by side. */
   td.name {
+    width: 100%;
     overflow-wrap: anywhere;
+  }
+  .at {
+    font: var(--type-caption);
+    font-variant-numeric: tabular-nums;
   }
   /* A session's name, like every other row link: text color, underlined on hover. */
   td a {

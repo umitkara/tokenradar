@@ -50,6 +50,7 @@ OKLCH ile tanımlanır. Her token CSS `light-dark(açık, koyu)` çiftidir; etki
 
 - **UI metni:** `"Segoe UI Variable Text", "Segoe UI", system-ui` (Windows); macOS'ta `-apple-system`. Ek font yüklenmez.
 - **Okuma değerleri (enstrüman rakamları):** **Geist Mono** (OFL, v1.8.2), `wght` ekseni korunarak alt kümesi alınmış variable woff2: **12,8 KB** (bütçe ≤ 25 KB). Kapsam: yazdırılabilir ASCII, Türkçe harfler (`çğıöşüÇĞİÖŞÜ`), `NBSP ≈ ▲ ▼ · − …`. Korunan OpenType özellikleri: `kern`, `tnum`, `zero`, `case`. Üretim: `scripts/subset-font.py`; lisans `app/src/lib/fonts/OFL.txt`. Mono yüz yalnızca okuma değerlerinde (`.readout`) kullanılır, etiket ve cümlelerde kullanılmaz.
+- Mono yüzde boşluk bir rakam kadar geniştir ve "2 sa 30 dk" gibi değerleri dağıtır. Bu yüzden `.readout` kelime aralığını 0,25 em daraltır (Adım 18j). Bir bileşen `.readout` sınıfını arayüz yüzüyle yazılmış bir cümlede kullanıyorsa `word-spacing: normal` vermek zorundadır; yoksa cümlenin boşlukları kaybolur (Örüntüler'deki okuma satırları böyledir).
 - Tüm sayılarda `font-variant-numeric: tabular-nums` kullanılır, böylece geri sayım sırasında metin titremez.
 
 **Ölçek:**
@@ -128,8 +129,8 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - Çizgiler 2 px; düz serinin altı %14 dolgulu, tahmin kesikli (`5 4`) ve dolgusuz.
 - **Renk limite bağlıdır, sıraya değil** (ADR-066): 5 saatlik `--signal-ok`, haftalık `--series-2`, "Diğer" `--signal-other`. Tek çizgi kaldığında da haftalık mavi kalır.
 - Bantlar: limit pencereleri dönüşümlü olarak `--text-1` %4 ile, limitine ulaşmış pencere `--signal-crit` %14 ile, tahmini pencere `--text-2` %8 ile boyanır.
-- 75/90 eşikleri `--signal-warn` / `--signal-crit` %60, kesikli. Izgara `--stroke`, eksen yazısı `--text-2`, 11 px.
-- İmleç dikey kesikli çizgi (`--text-3`) ve ortak ipucu: başlıkta zaman (`Per 19 Kas 14:05`), her çizgi için 12 px'lik örnek işaret + ad + değer (tahminde `≈`). Sağ kenara yaklaşınca ipucu sola döner.
+- 75/90 eşikleri kesikli: 75 `--chart-warn` %75, 90 `--signal-crit` %60. `--chart-warn` yalnızca bu çizgi içindir (Adım 18j): açık temada `--signal-warn` beyazın üstünde seyrelince zeytin rengine dönüyordu; ince çizgi metin kontrastı gerektirmediği için daha açık ve doygun bir turuncu kullanır. Koyu temada `--signal-warn` ile aynıdır. Izgara `--stroke`, eksen yazısı `--text-2`, 11 px.
+- İmleç dikey kesikli çizgi (`--text-3`) ve ortak ipucu: başlıkta zaman (`Per 19 Kas 14:05`), her çizgi için 12 px'lik örnek işaret + ad + değer (tahminde `≈`). Sağ kenara yaklaşınca ipucu sola döner. İpucu imleci yalnızca yatayda izler (Adım 18j): dikeyde çizim alanının üstüne, o andaki değerlerin çoğu oradaysa altına sabitlenir; böylece okunan çizgiyi örtmez (`chart/tooltip.ts`).
 - İki ve daha fazla çizgide grafiğin altında açıklama (legend) bulunur; tek çizgide kartın başlığı adı verir.
 - Grafik yalnızca ekrandayken kurulur. Tema ya da dil değişince yeniden kurulur; genişlik değişince yalnızca boyutlanır. Animasyon yoktur.
 
@@ -150,14 +151,17 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - 5 dakikalık kovalarda maliyet, model **ailesine** göre yığılmış çubuk. Kova sayısı 1.500'ü geçerse çekirdek kovaları genişletir; altta "Bir çubuk 5 dk" yazar.
 - **Renk aileye bağlıdır, sıraya değil:** Opus `--series-2`, Fable `--series-3`, Sonnet `--series-4`, Haiku `--series-5`, geri kalanlar `--text-3` ("Diğer modeller"). Yığın sırası alttan bu sıradır. Dört renk dataviz doğrulayıcısından tüm çiftlerle, iki temada, en zor kart zemininde (açık `#eeeff1`, koyu `#282d33`) geçti: CVD ΔE ≥ 8, normal görüş ≥ 18, kontrast ≥ 3:1.
 - Komşu çubuklar ve yığın parçaları arasında, çubuk 4 px'ten genişse 1 px zemin boşluğu bırakılır.
-- Arka planda oturumun dokunduğu 5 saatlik pencereler (yoksa haftalık) zaman grafiğindeki bantlarla aynı renklerle boyanır.
+- Arka planda oturumun dokunduğu 5 saatlik pencereler (yoksa haftalık) zaman grafiğindeki bantlarla aynı renklerle boyanır. Limitine ulaşmış pencere bant olarak boyanmaz (Adım 18j): bir haftalık pencere bütün grafiği kırmızıya boyuyordu. Yerine pencerenin üst kenarında 3 px'lik `--signal-crit` %75 çizgi çizilir; açıklamadaki örnek de aynı çizgidir.
 - İpucu: kovanın zamanı ve aile başına maliyet. Grafiğin altındaki açıklama aileleri toplam maliyetleriyle adlandırır; aile içindeki modeller açıklamanın ipucundadır.
 - uPlot değil canvas: yığılmış çubuk için ayrı bir eklenti gerekirdi.
 
 ### Oturum listesi (Adım 16a)
 
 - Sabit 44 px satır, yalnızca görünen satırlar ve her yanda 6 satır tampon çizilir. Kart içinde kendi kaydırma alanı; başlık satırı sabittir.
-- Sütunlar: durum noktası · ad (ortadan kısaltılır, tam ad ipucunda) + proje + "Transcript silindi" rozeti · son etkinlik (göreli; başlangıç ve son etkinlik ipucunda, Adım 18h) · süre · ilk iki model rozeti (+N) · maliyet · token (dört türün kırılımı ipucunda) · etki · alt ajan sayısı.
+- Sütunlar: durum noktası · ad (ortadan kısaltılır, tam ad ipucunda) + proje + "Transcript silindi" rozeti · son etkinlik (göreli; başlangıç ve son etkinlik ipucunda, Adım 18h) · süre · ilk iki model rozeti (+N) · maliyet · token (dört türün kırılımı ipucunda) · etki · alt ajan sayısı (başlığı "Ajan"; Adım 18j'den önce yalnızca `↳` idi).
+- Claude Code'un API çağrısı olmadan yazdığı `<synthetic>` kaydı model sayılmaz (Adım 18j): rozetlerde, model tablosunda ve model karışımında gösterilmez.
+- **Filtre satırı iki sıraya bölünür** (Adım 18j), sayfa genişliği bir sıraya yetmediğinde: üst sırada arama (kalan genişliği alır), aralık ve varsa "… beri" çipi, sağda "Dışa aktar…"; alt sırada seçiciler, anahtarlar ve sıralama. Öğeler tek tek alt satıra düşmez. Eşik: oturumlarda 1.140 px (projeye kilitli listede 700 px), projelerde 950 px (ağaçta 1.140 px). Dar düzende açılır kutular 140 px'e, proje seçici 150 px'e iner.
+- **Açılır kutu (`Select`)** proje seçiciyle aynı görünür (Adım 18j): tarayıcının oku yerine `▾`. Ok sarmalayıcının `::after` öğesidir, ayrı bir DOM öğesi değildir.
 - Etki: haftalık pay her zaman `≈`; haftalık yoksa 5 saatlik payların toplamı. Düşük güven soluk.
 - Klavye: ızgara tek odak noktasıdır, etkin satırı `aria-activedescendant` gösterir. ↑↓, Page Up/Down, Home/End, Enter. Etkin satır `--surface-2` zemin ve solda 2 px vurgu.
 - Rozetler: 1 px `--stroke` çerçeve, `--text-2` metin; proje rozeti vurgu çerçeveli, silinmiş transcript kesik çerçeveli ve `--text-3`.
@@ -186,7 +190,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Proje listesi ve klasör ağacı (Adım 16b)
 
 - Oturum listesiyle aynı sanal liste: 44 px satır, kart içinde kaydırma, sabit başlık, aynı klavye modeli.
-- Sütunlar: ad · yol (mono, sondan kısaltılır) · oturum · son etkinlik (göreli) · maliyet · haftalık ortalama (`≈%4,5/hafta`, soluk) · 8 haftalık maliyet kıvılcımı.
+- Sütunlar: ad · yol (mono, ortadan kısaltılır; dar düzende adın altında, sütunun ölçülen genişliğine sığan karakter sayısıyla, Adım 18j) · oturum · son etkinlik (göreli) · maliyet · haftalık ortalama (`≈%4,5/hafta`, soluk) · 8 haftalık maliyet kıvılcımı.
 - İlk sütun durum noktasıdır: çalışan oturumu olan proje (Adım 18h). Ağaçta yalnızca proje satırlarında görünür.
 - Filtre satırı: arama (Ctrl+F) · zaman aralığı (varsayılan 30 gün) · "Klasöre göre grupla" · "Geçici dizinleri gizle" (varsayılan açık) · sıralama (yalnızca dar düzende; geniş düzende başlıktan) · "Dışa aktar…". Altında özet satırı. Gizli proje varsa sayısı, özet satırının son parçası olarak "Göster" bağlantısıyla birlikte yazılır ("geçici dizinlerde 3 gizli · Göster"). Ayrı satır olsaydı özetle birlikte, satırlardan sonra gelir ve listeyi iterdi. Liste boşsa tam cümleli not ayrı satırda durur. Gizli sayısı özet sorgusundan gelir; bu yüzden her sayfada ve ağaçta aynıdır.
 - Ağaç görünümü:
@@ -194,20 +198,24 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
   - Klasör adı `--text-2`, proje adı `--text-1`.
   - Klavyede → klasörü açar ya da ilk çocuğa iner; ← klasörü kapatır ya da üst klasöre çıkar. Enter projeyi açar.
   - Projesi olmayan tek çocuklu klasörler tek satırda birleşir (`Clients\Orbit`).
+  - Kökünde dallanan sürücü ayırıcısıyla yazılır: `D:\` (Adım 18j).
+  - Dar düzende klasörün proje sayısı adın yanında değil altındadır; ad satırın tamamını kullanır (Adım 18j).
 
 ### Proje ayrıntısı (Adım 16b)
 
 - Üstte "← Geri" bağlantısı (Adım 18e): geldiği sayfaya, yoksa listenin son filtreleriyle döner.
 - Başlık: ad (çalışıyorsa önünde nokta), tam yol (mono) ve yanında "Klasörü aç" ile "Yolu kopyala" metin düğmeleri (çözülmemiş yolda gösterilmez), altında aralık seçici, sonra dört okuma: maliyet, oturum, son etkinlik, haftalık ortalama (`≈`, soluk).
 - Aralık seçici (Adım 18h, ADR-078) sayfanın tek seçicisidir: başlık, model karışımı, token kırılımı, en pahalı oturumlar ve liste onu izler; 8 haftalık çubuklar izlemez. Listeden açılan sayfa listenin aralığıyla gelir, varsayılan 30 gündür.
-- "Haftalık etki" kartı son 8 haftalık pencereyi çubuklarla gösterir. Rengi `--series-2`'dir, çünkü haftalık limit (ADR-066). Tahmini pencereler kesikli çerçeveli ve içi boştur; değerleri soluktur. 8'den az hafta varsa çubuklar sağa yaslanır, en yeni hafta hep sağ kenarda kalır. Hiçbir haftada pay yoksa çubuklar maliyeti gösterir ve not bunu söyler.
-- Yan yana iki kart: model karışımı (Genel Bakış'taki büyüklük listesi; değer "maliyet · token") ve token kırılımı. Altında tam genişlikte en pahalı 5 oturum: başlıklar uzun olduğu için üçüncü sütuna sıkıştırılmaz. Oturumlar tek ızgarada durur, böylece sayı sütunları hizalı kalır.
+- "Haftalık etki" kartı son 8 haftalık pencereyi çubuklarla gösterir. Rengi `--series-2`'dir, çünkü haftalık limit (ADR-066). Tahmini pencereler kesikli çerçeveli ve içi boştur; değerleri soluktur. 8'den az hafta varsa çubuklar kartın genişliğini paylaşır (Adım 18j; önceden sağa yaslanıyor, kartın solu boş kalıyordu). Ölçek en az 1 puandır (maliyette 1 $): tek haftası `≈%0` olan projede çubuk tam boy çizilmez. Hiçbir haftada pay yoksa çubuklar maliyeti gösterir ve not bunu söyler.
+- Yan yana iki kart: model karışımı (Genel Bakış'taki büyüklük listesi; değer "maliyet · token") ve token kırılımı. Altında tam genişlikte en pahalı 5 oturum: başlıklar uzun olduğu için üçüncü sütuna sıkıştırılmaz. Oturumlar tek ızgarada durur, böylece sayı sütunları hizalı kalır. Payı olmayan oturumda sütun boş kalmaz, `–` yazar (Adım 18j).
+- Yan yana kartlar kendi içeriklerinin boyundadır (`align-items: start`, Adım 18j); kısa olan komşusunun boyuna uzayıp yarısı boş kalmaz. Oturum ayrıntısı ve Örüntüler'deki kart çiftleri de böyledir.
 - Altta projeye kilitli oturum listesi: proje seçici, satırlardaki proje adı ve aralık seçicisi gizlidir (aralık sayfanın üstündekidir), filtreler bu sayfanın URL parçasında durur.
 
 ### Oturum ayrıntısı (Adım 18h, ADR-078)
 
 - Başlığın altında `--type-caption` iki satır: "Başlangıç … · son etkinlik …" ve oturum kimliği (mono) ile "Kimliği kopyala" ve "Devam komutunu kopyala" metin düğmeleri. Komut yalnızca kimliği taşır (`claude --resume <kimlik>`); ipucu oturumun klasöründe çalıştırılması gerektiğini söyler. Sonuç düğmenin yanında 3 saniye görünür (`role="status"`).
 - Yan yana iki kart: token kırılımı (büyüklük listesi, altında tam toplam) ve model tablosu (model · maliyet · token, en pahalı önce).
+- Tablolarda ad sütunu boş genişliği alır; sayı sütunları metinleri kadardır ve satırın sonunda yan yana durur (Adım 18j).
 - Alt ajanlar maliyete göre sıralıdır; her satırın sonunda başlangıç saati ve süre (`01:22 · 31 dk`) vardır, tam zamanlar ipucundadır.
 - Efor rozetlerinin ipucunda ilk ve son görülme vardır. "Ayrıntılar" kartında efor ve klasör satırları ilk ve son görülmeyi `--text-2` ile yazar.
 
@@ -215,27 +223,29 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 - Filtre satırı: görünüm (Haftalık döngüler · 5 saatlik pencereler · Liste), aralık (Bu hafta · 4 hafta · 12 hafta · Tümü · Özel; ilk üçü limit haftalarına hizalı, Adım 18g-b) ve sağda "Dışa aktar…". 5 saatlik sekme yalnızca hesapta 5 saatlik pencere varsa görünür.
 - **Haftalık döngüler** tablosu, her haftalık pencere için bir satır:
-  - Yedi gün mini çubuklarla çizilir, tüm tablo için tek ölçek. Renk `--series-2`'dir (haftalık, ADR-066). Gelecek günlerin taban çizgisi noktalıdır.
+  - Yedi gün mini çubuklarla çizilir, tüm tablo için tek ölçek. Bütün haftalar aynı günde başlıyorsa başlıkta günlerin baş harfleri yazar; tablonun altındaki not ölçeği verir ("En yüksek çubuk ≈%16.", Adım 18j). Renk `--series-2`'dir (haftalık, ADR-066). Gelecek günlerin taban çizgisi noktalıdır.
   - Limite takılan günün çerçevesi `--signal-crit`'tir. "Limite takıldı" sütunu aynı bilgiyi simge ve metinle verir (gün ve saat); renk tek başına taşımaz.
   - Tahmini haftanın çubukları kesikli çerçeveli ve içi boştur, tepe `≈` ile ve soluk yazılır, "Tahmini" etiketi kesikli kenarlıklıdır.
   - Tablonun altındaki not günlerin `≈` tahmin olduğunu, "Diğer"i içermediğini ve toplamlarının tepenin altında kalabileceğini söyler.
-  - **Fark** sütunu (Adım 18g-b): önceki haftaya göre tepe puanı ve altında soluk maliyet yüzdesi, işaretli (`+12 puan`, `−18%`; eksi işareti U+2212). Tahmine dayanan fark `≈` taşır. Açık haftada `–`. Sütun en az 72 px'tir, yer varsa tek satıra genişler; yoksa maliyet satırı "maliyet" ile değerin arasından kırılır (Türkçe metin daha uzun). Geniş düzenin en küçük sütun toplamı, bir kapsamlı limitle, dar düzene geçiş eşiği olan 900 px'tir.
+  - **Fark** sütunu (Adım 18g-b): önceki haftaya göre tepe puanı ve altında soluk maliyet yüzdesi, işaretli (`+12 puan`, `−18%`; eksi işareti U+2212). Tahmine dayanan fark `≈` taşır. Açık haftada `–`. Sütun en az 72 px'tir, yer varsa tek satıra genişler; yoksa maliyet satırı "maliyet" ile değerin arasından kırılır (Türkçe metin daha uzun). Dar düzene geçiş eşiği 1.000 px'tir (Adım 18j; 900 px'te Türkçe metin sütunları sıkıştırıyordu). Dar düzende kapsamlı limitin başlığı kısa adıdır ("Fable"), tam ad ipucunda. Projesi olmayan pay satırı ("Proje yok") soluk ve eğiktir.
 - **Haftalık özet kartı** (Adım 18g-b): tablonun üstünde son kapanan haftanın özeti. Bildirimdeki satırların aynısı, başlıkta tarih aralığı ve kaynağı: "Saklandı: tarih" düz kenarlıklı etiket, "Sonradan hesaplandı" kesikli kenarlıklı etiket. "Haftayı aç" çekmeceyi açar, × kartı o hafta için kapatır. Hafta bir haftadan eskiyse kart gösterilmez.
 - **5 saatlik şerit:** her yerel gün bir satır, en yenisi üstte, 24 saat soldan sağa. Pencere bloğunun dolgusu tepeyle koyulaşır (`--signal-ok` karışımı, ADR-066). Limite takılan blok `--signal-crit` çerçevelidir, tahmini blok kesikli. Lejant cümlesi bunu söyler; satırlar sanal kaydırılır.
 - **Pencere çekmecesi** sağdan açılan modal bir paneldir (Escape ya da "Kapat" açıldığı sayfaya, yoksa listeye döner):
   - Kapanmış haftalık pencerede önce o haftanın özet kartı (kapatma düğmesi ve bağlantı olmadan).
   - Kullanım eğrisi (zaman grafiği, 75 ve 90 eşikleri). Tahmini pencerede yerine not vardır.
-  - Oturum katkıları: en büyük dört oturum `--series-2…5` sırasıyla, "Diğer oturumlar" `--text-3`; yığılı alan, 1 px zemin rengi ayırıcı. Lejant her zaman vardır, sol üstte yığının tepe değeri yazar, üzerine gelince dikey çizgi ve değerler çıkar.
+  - Oturum katkıları: en büyük dört oturum `--series-2…5` sırasıyla, "Diğer oturumlar" `--text-3`; yığılı alan, 1 px zemin rengi ayırıcı. Lejant her zaman vardır, üzerine gelince dikey çizgi ve değerler çıkar. Yığın, üstündeki kullanım eğrisiyle aynı çizim alanını ve zaman eksenini kullanır (Adım 18j): sol kenarı eğrinin `bbox`'ından okunur, tepe değeri eksen boşluğunda yazar, altında aynı gün etiketleri vardır ve sütunlar kendi zamanlarına yerleşir. "Diğer oturumlar" %30 opaklıkla çizilir.
+  - Başlığın altındaki özet satırında etiketler `--type-caption`, yalnızca değerler mono'dur (Adım 18j). Bildirim saatleri de mono değildir.
   - Pay tablosu oturumlara bağlantı verir; "Diğer (claude.ai, Desktop)" ayrı satırdır.
   - Bildirimler listesi; boşsa kaydın 30 gün tutulduğunu söyler.
 
 ### Örüntüler sayfası (Adım 17a, ADR-070)
 
 - **Isı haritası (gün × saat):** satırlar yerelin hafta düzeninde (TR Pazartesi, EN Pazar), sütunlar yerel saat. Tek renk tonu, açıktan koyuya: vurgu rengi zemin rengine beş adımda karışır; kullanım yoksa hücre zemin rengindedir. Altta "Az … Çok" lejantı. Üzerine gelinen hücre çerçevelenir, okuma satırı gün, saat, toplam ve etkin gün ortalamasını yazar. Ölçü seçici kartın köşesindedir.
-- **Gün içi dağılım:** saat başına iki çubuk, hafta içi `--series-2` ve hafta sonu `--series-3`, lejantlı, tek ölçek.
+- **Gün içi dağılım:** saat başına iki çubuk, hafta içi `--series-2` ve hafta sonu `--series-3`, lejantlı, tek ölçek. Eksen yoktur; alttaki not ölçeği verir ("En yüksek çubuk $0,85.", Adım 18j). Limit riski grafiği de aynı notu taşır ("En yüksek çubuk 7 pencere.").
+- Isı haritasının altındaki `≈` notunun satırı her ölçüde yer tutar (Adım 18j); ölçü değişince alttaki kartlar kaymaz.
 - **Limit riski:** her başlangıç saati için tüm pencereler `--stroke`, %90'a ulaşanlar açık kırmızı, takılanlar `--signal-crit`. Üst cümle i18n şablonundan gelir. 5 saatlik penceresi olmayan hesapta boş durum, az veride "yeterli veri yok".
-- **Haftalık eşik günleri** (Adım 18g-b, 5 saatlik penceresi olmayan hesapta limit riskinin yerine): üstte tipik gün cümleleri (en az 4 ölçülmüş hafta), altında her kapanmış hafta bir satır. Satırda 7 günlük iz ve 75 / 90 / 100 etiketli işaretler: `--signal-warn`, `--signal-crit` karışımı, `--signal-crit`. Okuma boşluğundan sonra fark edilen geçiş içi boş, kesikli işarettir ve metinde "en geç N. gün" yazar. Satırın sonunda aynı bilgi sözle; eşik geçilmediyse "%75'e ulaşılmadı (tepe %53)". Renk tek başına bilgi taşımaz.
-- **Model karışımı:** haftalık yığılı paylar, renk aileye bağlıdır (oturum maliyet grafiğindeki gibi), 2 px zemin rengi ayırıcı, lejantlı. Aralıkta tek hafta varsa alan yerine tek yığılı sütun, paylar lejantta.
+- **Haftalık eşik günleri** (Adım 18g-b, 5 saatlik penceresi olmayan hesapta limit riskinin yerine): üstte tipik gün cümleleri (en az 4 ölçülmüş hafta), altında her kapanmış hafta bir satır. Satırda 7 günlük iz ve 75 / 90 / 100 etiketli işaretler: `--signal-warn`, `--signal-crit` karışımı, `--signal-crit`. Okuma boşluğundan sonra fark edilen geçiş içi boş, kesikli işarettir ve metinde "en geç N. gün" yazar. Satırın sonunda aynı bilgi sözle; eşik geçilmediyse "%75'e ulaşılmadı (tepe %53)" ve iz üç şerit yerine tek şerit yüksekliğindedir (Adım 18j). Renk tek başına bilgi taşımaz.
+- **Model karışımı:** haftalık yığılı paylar, renk aileye bağlıdır (oturum maliyet grafiğindeki gibi), 2 px zemin rengi ayırıcı, lejantlı. Aralıkta tek hafta varsa alan yerine kart genişliğinde tek yatay yığılı çubuk, paylar lejantta (Adım 18j; önceden 56 px'lik dikey sütundu). Çok haftada her haftanın altında tarihi yazar; 8'den fazlaysa en yeniden geriye eşit aralıkla.
 
 ### Grafiklerden keşif (Adım 18i, ADR-079)
 
@@ -255,7 +265,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 ### Oturum şeridi (zaman grafiği, Adım 15b)
 
-- Grafiğin altında, aynı zaman ekseninde 10 px'lik bir şerit. Haftalık limitte payı en büyük 5 oturum (5 saatlik pencere yalnızca haftalık yoksa) 4 px'lik `--text-2` çubuklarla çizilir; payı bilinmeyen oturum daha soluktur.
+- Grafiğin altında, aynı zaman ekseninde, oturum başına 16 px'lik bir satır (Adım 18j; önceden 10 px ve adsızdı). Her çubuğun yanında, hangi yanında daha çok yer varsa orada, oturumun adı ve payı `--type-caption` ile yazar. Haftalık limitte payı en büyük 5 oturum (5 saatlik pencere yalnızca haftalık yoksa) 4 px'lik `--text-2` çubuklarla çizilir; payı bilinmeyen oturum daha soluktur.
 - Konum ve genişlik uPlot'un çizim alanından (`bbox`) okunur; çok kısa oturum en az 6 px'tir.
 - Her çubuk oturumun sayfasına bir bağlantıdır (Adım 18e): imleç ya da klavye odağı ortak ipucunu açar (oturum adı, zaman aralığı, `≈` pay). Renk taşımaz; kimliği ad verir.
 
@@ -276,7 +286,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 ### Statusline düzenleyicisi (ayarlar, Adım 12j)
 
-- **Terminal önizlemesi:** Uygulama temasından bağımsız olarak koyudur. `--term-*` paleti Windows Terminal'in varsayılan 16 ANSI rengini kullanır, font `--font-term`'dir (Cascadia, varsa Nerd Font ya da PL yapısı). Satır sarmaz; seçilen genişlik kesikli bir sağ kenarla gösterilir ve taşan satır yatay kayar. Seçili öğenin span'lerinin altı çizilir; üzerine gelinen öğe 1 px çerçeveyle vurgulanır. Powerline bloklarında da görünsün diye arka plan değil çerçeve kullanılır.
+- **Terminal önizlemesi:** Uygulama temasından bağımsız olarak koyudur. `--term-*` paleti Windows Terminal'in varsayılan 16 ANSI rengini kullanır, font `--font-term`'dir (Cascadia, varsa Nerd Font ya da PL yapısı). Satır sarmaz; seçilen genişlik kesikli bir sağ kenarla gösterilir. Yazı, seçilen sütun sayısı kutuya sığana kadar 13 px'ten 10 px'e küçülür (Adım 18j; yüzün harf genişliği gizli bir örnekten ölçülür). Yalnızca terminalden geniş satır ya da 10 px'te bile sığmayan kutu yatay kayar: 900 px'lik pencerede 120 sütun hâlâ kayar. Seçili öğenin span'lerinin altı çizilir; üzerine gelinen öğe 1 px çerçeveyle vurgulanır. Powerline bloklarında da görünsün diye arka plan değil çerçeve kullanılır.
 - **Liste:** Seçili satır `--surface-2` zeminli ve kenarlıklıdır. Üzerine gelinen satır, metin renginin %7'siyle tonlanır, çünkü açık temada yüzeyler beyaz üstüne beyazdır. Sürüklemede bırakılacak yer 2 px `--accent` çizgiyle gösterilir; hareket yoktur (ADR-019). Gizli ve hesapta olmayan öğeler `--text-3` ile yazılır.
 - **Renk örnekleri:** Terminal zemininde 22 px kareler. Seçili örneğin çevresinde `--term-fg` halka vardır.
 - **Satır kartları (Adım 12l, ADR-052):** Her çıktı satırı `--surface-1` zeminli, `--radius-card` köşeli ve kenarlıklı bir karttır. Başlıkta "Satır N" (`--type-caption`, kalın) ve satırı silme düğmesi, altta kenarlıksız "+ Öğe ekle" bulunur. Kartların altında kesikli kenarlıklı "+ Satır ekle" yer alır. Boş kart, kesikli kenarlıklı bir yer tutucu gösterir ve sürüklenen öğeyi kabul eder.
@@ -341,6 +351,8 @@ Native çizilir (`tiny-skia` + layered window, ADR-058). Üst çubuk haftalık, 
 - **Panel:** 360 px genişlik, yükseklik içeriğe göre ve en fazla 600 px. Tray'e hizalanır (görev çubuğu konumu ve çoklu monitör DPI'ı hesaba katılır).
 - **Ana pencere (v0.2):** Sol tarafta dar bir navigasyon (ikon + etiket) ve içerik alanı bulunur. Minimum boyut 900×600'dür.
 - **Genel Bakış (Adım 15b, ADR-067):** yukarıdan aşağı okunur ve pencere genişliğini doldurur (sınır yok). Kartlar arası `--space-4`; ızgara sütunları dar pencerede taşmaz (`minmax(min(300px, 100%), 1fr)`). 640 px'ten dar içerikte "Bu hafta" tek sütuna iner; alt sıra 320 px'in altında alt alta dizilir.
+  - Adım 18j: "Şimdi" kartında halka, yanında bir ya da iki limit satırı varsa 120 px'tir (panelin boyu), üç ve üstünde 168 px; kart içeriği kadar yüksektir. "Bu hafta" kartında maliyet sütunu metni kadardır; token ve model karışımı, her birine 260 px kaldıkça yan yana durur, maliyetin altı boş kalmaz. Aşağıdaki çizim bu iki değişiklikten önceki yerleşimi gösterir.
+  - Açıklamadaki göster/gizle düğmesi (kapsamlı limit) öteki girdilerle aynı mürekkeptedir (`--text-2`); açık ya da kapalı olduğunu örnek çizginin dolu ya da içi boş olması söyler (Adım 18j).
 
 ```
 ┌ Şimdi ───────────────────────────────────── [Canlı · 2 dk önce] ┐

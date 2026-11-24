@@ -195,6 +195,10 @@ fn emit(arena: &[Folder], mut at: usize, depth: u32, parent: &str, out: &mut Vec
     }
     let f = &arena[at];
     let path = join(parent, &label, sep);
+    // A drive that branches at its root reads `D:\`, not a bare `D:` (Step 18j).
+    if depth == 0 && label.len() == 2 && label.ends_with(':') {
+        label.push(sep);
+    }
     out.push(ProjectNode {
         depth,
         label,
@@ -305,6 +309,17 @@ mod tests {
             ]
         );
         assert_eq!(nodes[3].path, r"\\srv\share\b");
+    }
+
+    #[test]
+    fn a_branching_drive_root_keeps_its_separator() {
+        let nodes = build(
+            vec![row(1, r"D:\a", "a", 2), row(2, r"D:\b\c", "c", 1)],
+            ProjectSort::Cost.into(),
+        );
+        assert_eq!(shape(&nodes), [r"D:\ =3", "  a * =2", r"  b\c * =1"]);
+        assert_eq!(nodes[0].path, "D:");
+        assert_eq!(nodes[2].path, r"D:\b\c");
     }
 
     #[test]

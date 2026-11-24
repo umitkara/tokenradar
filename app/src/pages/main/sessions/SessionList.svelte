@@ -68,7 +68,7 @@ import {
   toQuery,
 } from "./filter";
 import ProjectPicker from "./ProjectPicker.svelte";
-import { durationOf, familyLabel, impactOf, middleEllipsis, modelLabel } from "./view";
+import { durationOf, familyLabel, impactOf, middleEllipsis, modelLabel, realModels } from "./view";
 
 interface Props {
   query: string;
@@ -98,15 +98,19 @@ let {
 const PAGE = 100;
 const RELEVANT = new Set<CoreEvent["type"]>(["live_sessions_changed", "usage_appended"]);
 // The name takes what the fixed columns leave. Compact: the last activity moves under the name.
-const WIDE = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 4.5em 2em";
-const COMPACT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 4em 1.5em";
+// The last column is as wide as its header ("Agents", Step 18j), not just a digit.
+const WIDE = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 4.5em 3.5em";
+const COMPACT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 4em 3.5em";
 // With a heat map slot the impact column is gone (Step 18i): its weekly share is the session's.
-const WIDE_SLOT = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 2em";
-const COMPACT_SLOT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 1.5em";
+const WIDE_SLOT = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 3.5em";
+const COMPACT_SLOT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 3.5em";
 
 // Seeded once; the effect below follows later fragment changes.
 let pageWidth = $state(0);
 const compact = $derived(pageWidth > 0 && pageWidth < COMPACT_LIST_WIDTH);
+// Below this the filters do not fit one row (Step 18j): the search's 220 px, the range, both
+// drop-downs, the toggle and the export button; a project's embedded list has fewer.
+const split = $derived(pageWidth > 0 && pageWidth < (untrack(() => locked) == null ? 1140 : 700));
 let current = $state<SessionQuery>(untrack(() => parseQuery(query)));
 let searchText = $state(untrack(() => current.q));
 let items = $state<SessionRow[]>(untrack(() => preset) ?? []);
@@ -349,7 +353,8 @@ onMount(() => {
 <svelte:window {onkeydown} />
 
 <div class="page" bind:clientWidth={pageWidth}>
-  <search class="filters" aria-label={t("sessions-filters")}>
+  <search class="filters" class:split class:tight={compact} aria-label={t("sessions-filters")}>
+    <div class="lead">
     <input
       bind:this={search}
       bind:value={searchText}
@@ -375,6 +380,8 @@ onMount(() => {
         onclear={() => apply({ slot: null })}
       />
     {/if}
+    </div>
+    <div class="rest">
     {#if locked == null}
       <ProjectPicker
         value={current.project}
@@ -398,6 +405,7 @@ onMount(() => {
         onchange={(sort: SessionSort) => apply({ sort, dir: "desc" })}
       />
     {/if}
+    </div>
     <ExportButton
       kind="sessions"
       request={() => ({ kind: "sessions", filter: toFilter(current, new Date(), locked) })}
@@ -498,7 +506,7 @@ onMount(() => {
             onsort={() => sortBy("impact")}
           />
         {/if}
-        <span role="columnheader" class="num" title={t("sessions-col-subagents")}>↳</span>
+        <span role="columnheader" class="num" title={t("sessions-col-subagents")}>{t("sessions-col-subagents-short")}</span>
       {/snippet}
       {#snippet row(r: SessionRow)}
         {@const impact = impactOf(r)}
@@ -535,9 +543,10 @@ onMount(() => {
           </span>
         {/if}
         <span role="gridcell" class="num readout">{duration != null ? dur(locale(), duration) : t("value-none")}</span>
-        <span role="gridcell" class="models" title={r.models.map(modelLabel).join(", ")}>
-          {#each r.models.slice(0, shown) as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
-          {#if r.models.length > shown}<span class="more">+{r.models.length - shown}</span>{/if}
+        {@const models = realModels(r.models)}
+        <span role="gridcell" class="models" title={models.map(modelLabel).join(", ")}>
+          {#each models.slice(0, shown) as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
+          {#if models.length > shown}<span class="more">+{models.length - shown}</span>{/if}
         </span>
         <span role="gridcell" class="num readout">{money(r.cost)}</span>
         <span role="gridcell" class="num readout" title={tokenTip(r.tokens)}>{tokensOf(r)}</span>
@@ -577,6 +586,40 @@ onMount(() => {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2) var(--space-3);
+  }
+  /* Step 18j: when one row cannot hold every filter, two deliberate rows instead of a ragged
+     wrap: the search (as wide as the row allows), the range and the export button first, the
+     narrowing filters below. */
+  .lead,
+  .rest {
+    display: contents;
+  }
+  .filters.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .split .lead,
+  .split .rest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .split .rest {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .split .search {
+    max-width: none;
+  }
+  /* Compact: narrower drop-downs, so the second row stays one row at 900 px. */
+  .split.tight .rest :global(select) {
+    width: 140px;
+    min-width: 0;
+  }
+  .split.tight .rest :global(.picker) {
+    width: 150px;
   }
   .search {
     flex: 1 1 220px;

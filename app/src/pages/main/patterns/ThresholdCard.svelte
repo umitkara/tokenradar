@@ -93,7 +93,8 @@ function rowText(w: ThresholdWeek): string {
         <span role="cell" class="week">
           <a href={hrefFor("windows", String(w.window_id))}>{shortDate(locale(), w.starts_at)}</a>
         </span>
-        <span role="cell" class="track" aria-hidden="true">
+        <!-- A week that crossed nothing has one lane, not three empty ones (Step 18j). -->
+        <span role="cell" class="track" class:none={w.crossings.length === 0} aria-hidden="true">
           {#each THRESHOLDS as level (level)}
             {@const c = w.crossings.find((x) => x.threshold === level)}
             <span class="lane">
@@ -160,8 +161,8 @@ function rowText(w: ThresholdWeek): string {
   .week a {
     color: var(--text-2);
     text-decoration: none;
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font: var(--type-caption);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .week a:hover {
@@ -179,6 +180,12 @@ function rowText(w: ThresholdWeek): string {
       transparent 1px calc(100% / 7)
     );
     border-inline-end: 1px solid var(--stroke);
+  }
+  .track.none {
+    grid-template-rows: 12px;
+  }
+  .track.none .lane:not(:first-child) {
+    display: none;
   }
   .lane {
     position: relative;

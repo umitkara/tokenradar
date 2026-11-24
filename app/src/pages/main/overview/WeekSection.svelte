@@ -10,7 +10,7 @@ import { hour12, locale, t } from "../../../lib/i18n/i18n.svelte";
 import type { Overview } from "../../../lib/ipc/bindings";
 import { hrefFor } from "../router";
 import { DEFAULT_QUERY, toQuery } from "../sessions/filter";
-import { modelLabel } from "../sessions/view";
+import { modelLabel, realModelRows } from "../sessions/view";
 import BarList, { type BarItem } from "./BarList.svelte";
 import { changeOf, countOf, linkedFamily, modelRows, tokenRows, usd } from "./view";
 
@@ -42,7 +42,7 @@ const tokens = $derived<BarItem[]>(
   })),
 );
 const models = $derived<BarItem[]>(
-  modelRows(overview.models).map((r) => {
+  modelRows(realModelRows(overview.models)).map((r) => {
     // A model leads to this week's sessions of its family, from the exact week start.
     const family = linkedFamily(r.family);
     const query = {
@@ -122,10 +122,12 @@ const empty = $derived(overview.cost === 0 && tokenTotal === 0);
     color: var(--text-1);
     text-decoration: underline;
   }
+  /* The cost is as wide as its text; tokens and models share the rest side by side while
+     each has room (Step 18j), so nothing is left empty under the cost. */
   .week {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: var(--space-5);
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-5) 40px;
   }
   .cost p {
     margin: 0;
@@ -164,7 +166,9 @@ const empty = $derived(overview.cost === 0 && tokenTotal === 0);
   }
   .mix {
     display: grid;
-    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    align-items: start;
+    gap: var(--space-4) var(--space-5);
     min-width: 0;
   }
   @container (max-width: 640px) {

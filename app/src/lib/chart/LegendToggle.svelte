@@ -46,9 +46,6 @@ let { item }: { item: LegendToggleItem } = $props();
     font: var(--type-caption);
     cursor: pointer;
   }
-  .toggle[aria-pressed="true"] {
-    color: var(--text-1);
-  }
   .toggle:hover {
     border-color: var(--stroke);
   }

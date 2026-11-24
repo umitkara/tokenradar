@@ -226,6 +226,8 @@ function shade(step: number): string {
   .readout {
     margin: 0;
     font: var(--type-caption);
+    /* A sentence in the UI face, not a mono value: no tightened word gap (base.css). */
+    word-spacing: normal;
     color: var(--text-1);
   }
   .legend {

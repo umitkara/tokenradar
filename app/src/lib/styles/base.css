@@ -64,10 +64,12 @@ svg {
   border-radius: var(--radius-control);
 }
 
-/* Readouts: mono, tabular, so countdowns do not jitter. */
+/* Readouts: mono, tabular, so countdowns do not jitter. A mono space is as wide as a digit,
+   which pulls "2 h 30 m" apart; the word gap is tightened to about a third of an em. */
 .readout {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  word-spacing: -0.25em;
 }
 
 .visually-hidden {

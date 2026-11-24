@@ -77,7 +77,14 @@ const COMPACT = "10px minmax(0, 1fr) 3.5em 7em 6em 7em 64px";
 let pageWidth = $state(0);
 const compact = $derived(pageWidth > 0 && pageWidth < COMPACT_LIST_WIDTH);
 const columns = $derived(compact ? COMPACT : WIDE);
+// The stacked path under a name is cut to what its column holds (Step 18j), not to a fixed
+// count: the name column's width, in the mono face's 12 px advance.
+const MONO_ADVANCE = 7.3;
+let nameWidth = $state(0);
+const pathChars = $derived(Math.max(16, Math.floor(nameWidth / MONO_ADVANCE)));
 let current = $state<ProjectQuery>(untrack(() => parseProjectQuery(query)));
+// Below this the filters do not fit one row (Step 18j); the tree adds its two fold buttons.
+const split = $derived(pageWidth > 0 && pageWidth < (current.view === "tree" ? 1140 : 950));
 let searchText = $state(untrack(() => current.q));
 let rows = $state<ProjectRow[]>(untrack(() => preset?.rows) ?? []);
 let nodes = $state<ProjectNode[]>(untrack(() => preset?.nodes) ?? []);
@@ -356,7 +363,7 @@ onMount(() => {
 
 {#snippet header()}
   <span role="columnheader"><span class="visually-hidden">{t("sessions-running")}</span></span>
-  <span role="columnheader">{t("projects-col-name")}</span>
+  <span role="columnheader" bind:clientWidth={nameWidth}>{t("projects-col-name")}</span>
   {#if !compact}<span role="columnheader">{t("projects-col-path")}</span>{/if}
   <SortHeader
     num
@@ -412,7 +419,8 @@ onMount(() => {
 {/snippet}
 
 <div class="page" bind:clientWidth={pageWidth}>
-  <search class="filters" aria-label={t("sessions-filters")}>
+  <search class="filters" class:split class:tight={compact} aria-label={t("sessions-filters")}>
+    <div class="lead">
     <input
       bind:this={search}
       bind:value={searchText}
@@ -428,6 +436,8 @@ onMount(() => {
       fallback={DEFAULT_PROJECT_QUERY.range}
       onchange={(range: RangeQuery) => apply(range)}
     />
+    </div>
+    <div class="rest">
     <Toggle
       checked={current.view === "tree"}
       label={t("projects-group")}
@@ -446,16 +456,17 @@ onMount(() => {
         onchange={(sort: ProjectSort) => apply({ sort, dir: "desc" })}
       />
     {/if}
-    <ExportButton
-      kind="projects"
-      request={() => ({ kind: "projects", filter: toProjectFilter(current, new Date()) })}
-    />
     {#if current.view === "tree" && nodes.some((n) => n.children > 0)}
       <span class="fold">
         <button type="button" class="link" onclick={() => setAll(true)}>{t("projects-open-all")}</button>
         <button type="button" class="link" onclick={() => setAll(false)}>{t("projects-close-all")}</button>
       </span>
     {/if}
+    </div>
+    <ExportButton
+      kind="projects"
+      request={() => ({ kind: "projects", filter: toProjectFilter(current, new Date()) })}
+    />
   </search>
 
   {#snippet hiddenPart()}
@@ -530,14 +541,17 @@ onMount(() => {
           {#if folder}
             <span class="visually-hidden">{t(open ? "projects-expanded" : "projects-collapsed")}</span>
           {/if}
-          {#if n.project}
-            <a class="title" href={projectHref(n.project.id)} title={n.path} tabindex="-1">
-              {n.label}
-            </a>
-          {:else}
-            <span class="title folder" title={n.path}>{n.label}</span>
-          {/if}
-          {#if compact && folder}<span class="muted tally">{count}</span>{/if}
+          <!-- Narrow: the folder's project count sits under its name, so the name keeps the row. -->
+          <span class="stack">
+            {#if n.project}
+              <a class="title" href={projectHref(n.project.id)} title={n.path} tabindex="-1">
+                {n.label}
+              </a>
+            {:else}
+              <span class="title folder" title={n.path}>{n.label}</span>
+            {/if}
+            {#if compact && folder}<span class="muted tally">{count}</span>{/if}
+          </span>
         </span>
         {#if !compact}<span role="gridcell" class="muted path count">{count}</span>{/if}
         {@render numbers(n.sessions, n.last_active, n.cost, n.weekly_percent, n.trend)}
@@ -575,7 +589,7 @@ onMount(() => {
         {@render dot(r.live)}
         <span role="gridcell" class="name" class:stacked={compact}>
           <span class="title" title={r.name}>{middleEllipsis(r.name, 48)}</span>
-          {#if compact}<span class="muted path" title={r.path}>{middleEllipsis(r.path, 24)}</span>{/if}
+          {#if compact}<span class="muted path" title={r.path}>{middleEllipsis(r.path, pathChars)}</span>{/if}
         </span>
         {#if !compact}
           <span role="gridcell" class="muted path" title={r.path}>{middleEllipsis(r.path, 60)}</span>
@@ -602,6 +616,45 @@ onMount(() => {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2) var(--space-3);
+  }
+  /* Step 18j: when one row cannot hold every filter, two deliberate rows instead of a ragged
+     wrap: the search (as wide as the row allows), the range and the export button first, the
+     narrowing filters below. */
+  .lead,
+  .rest {
+    display: contents;
+  }
+  /* On one row the tree's links come after the export button, as before Step 18j: they arrive
+     with the tree and would push the button otherwise. */
+  .filters:not(.split) .fold {
+    order: 1;
+  }
+  .filters.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .split .lead,
+  .split .rest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .split .rest {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .split .search {
+    max-width: none;
+  }
+  /* Compact: narrower drop-downs, so the second row stays one row at 900 px. */
+  .split.tight .rest :global(select) {
+    width: 140px;
+    min-width: 0;
+  }
+  .split.tight .rest :global(.picker) {
+    width: 150px;
   }
   .search {
     flex: 1 1 220px;
@@ -676,8 +729,10 @@ onMount(() => {
     align-items: stretch;
     gap: 0;
   }
-  .tally {
-    flex: none;
+  .stack {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
   .twisty {
     flex: none;

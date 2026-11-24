@@ -47,7 +47,7 @@ import {
   toQuery,
 } from "../sessions/filter";
 import SessionList from "../sessions/SessionList.svelte";
-import { impactOf, modelLabel } from "../sessions/view";
+import { impactOf, modelLabel, realModelRows } from "../sessions/view";
 import TokenBreakdown from "../TokenBreakdown.svelte";
 import { detailQuery, projectListMemory } from "./filter";
 import { weekBars } from "./view";
@@ -80,7 +80,7 @@ let generation = 0;
 const weeks = $derived(detail ? weekBars(detail.weeks) : { bars: [], byCost: false });
 const models = $derived<BarItem[]>(
   detail
-    ? modelRows(detail.models).map((r) => {
+    ? modelRows(realModelRows(detail.models)).map((r) => {
         // The mix follows the page's range, so its link lists this range's sessions of the family.
         const family = linkedFamily(r.family);
         const name = r.key ? modelLabel(r.key) : t("overview-model-rest");
@@ -234,11 +234,11 @@ function span(from: number, to: number): string {
     {#if weeks.bars.length === 0}
       <p class="note">{t("project-weeks-empty")}</p>
     {:else}
-      <ol class="weeks" aria-label={t("project-weeks")}>
-        {#each weeks.bars as w, i (w.key)}
-          <!-- Fewer than 8 weeks: the newest still sits at the right edge. -->
+      <!-- Fewer than 8 weeks share the card's width (Step 18j) instead of leaving its left empty. -->
+      <ol class="weeks" aria-label={t("project-weeks")} style:--weeks={weeks.bars.length}>
+        {#each weeks.bars as w (w.key)}
           <!-- A week opens its window's drawer (Step 18e). -->
-          <li style:grid-column-start={i === 0 ? 9 - weeks.bars.length : undefined}>
+          <li>
             <a href={hrefFor("windows", String(w.key))} title="{span(w.starts, w.resets)} · {weekly(w.percent)} · {money(w.cost)}{w.estimated ? ` · ${t('project-week-estimated')}` : ''}">
               <span class="value readout" class:dim={w.estimated}>
                 {weeks.byCost ? money(w.cost) : weekly(w.percent)}
@@ -290,7 +290,7 @@ function span(from: number, to: number): string {
               <span class="readout dim" class:faint={impact?.dim} title={impact?.dim ? t("main-dim-tip") : undefined}>
                 {impact
                   ? percentText(impact.percent, impact.kind === "weekly" || (s.impact_basis?.approx ?? true))
-                  : ""}<Stale on={impact != null && (s.impact_basis?.stale ?? false)} />
+                  : t("value-none")}<Stale on={impact != null && (s.impact_basis?.stale ?? false)} />
               </span>
               <span class="readout">{money(s.cost)}</span>
               <span class="readout dim">{t("overview-count", countOf(s.tokens.input + s.tokens.output + s.tokens.cache_read + s.tokens.cache_write))}</span>
@@ -399,7 +399,7 @@ function span(from: number, to: number): string {
   }
   .weeks {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--weeks, 8), minmax(0, 1fr));
     gap: var(--space-3);
     margin: 0;
     padding: 0;
@@ -461,9 +461,12 @@ function span(from: number, to: number): string {
   .dim {
     color: var(--text-2);
   }
+  /* Each card is as tall as its own content (Step 18j): stretched to its neighbour, the
+     shorter one showed an empty lower half. */
   .pair {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    align-items: start;
     gap: var(--space-4);
   }
   /* One grid for the whole list, so the number columns line up across rows. */

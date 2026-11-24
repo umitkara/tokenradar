@@ -76,10 +76,12 @@ export function stackPaths(
   width: number,
   height: number,
   yMax: number,
+  /** Each column's place across the plot, 0–1 (Step 18j); evenly spaced without it. */
+  xs?: readonly number[],
 ): string[] {
   const n = series[0]?.length ?? 0;
   if (n === 0 || yMax <= 0) return series.map(() => "");
-  const x = (i: number) => (n === 1 ? width : (i / (n - 1)) * width);
+  const x = (i: number) => (xs ? (xs[i] ?? 1) * width : n === 1 ? width : (i / (n - 1)) * width);
   const y = (v: number) => height - (Math.min(v, yMax) / yMax) * height;
   const base = new Array<number>(n).fill(0);
   return series.map((values) => {
@@ -159,6 +161,28 @@ export const CONTRIB_COLORS = [
 
 export function contribColor(index: number, named: boolean): string {
   return named ? (CONTRIB_COLORS[index] ?? "var(--text-3)") : "var(--text-3)";
+}
+
+/**
+ * Which of `count` evenly spaced points get a label when at most `max` fit: all of them, or
+ * every n-th counted back from the last, so the labels keep one distance and the newest point
+ * always has one (Step 18j).
+ */
+export function tickIndexes(count: number, max: number): number[] {
+  if (count <= 0 || max <= 0) return [];
+  const step = Math.ceil(count / max);
+  const out: number[] = [];
+  for (let i = count - 1; i >= 0; i -= step) out.unshift(i);
+  return out;
+}
+
+/** The index of the value nearest to `x` in ascending `values`; 0 when there are none. */
+export function nearestValue(values: readonly number[], x: number): number {
+  let best = 0;
+  for (let i = 1; i < values.length; i++) {
+    if (Math.abs((values[i] ?? 0) - x) < Math.abs((values[best] ?? 0) - x)) best = i;
+  }
+  return best;
 }
 
 /** The point nearest to `x` (0–1 across the plot) among `n` evenly spaced ones. */

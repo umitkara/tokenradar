@@ -286,9 +286,13 @@ function pageScan() {
   // Overlaps between texts and controls on the same layer.
   const layer = (el) => {
     const overlay = el.closest("dialog, [role=dialog], [popover], [role=tooltip], [role=menu], [role=listbox]");
-    if (overlay) return overlay;
-    for (let e = el; e && e !== document.body; e = e.parentElement) if (cs(e).position === "fixed") return e;
-    return document.body;
+    // A sticky bar (the drawer's actions) is a layer inside its overlay: content scrolls under
+    // it by design.
+    for (let e = el; e && e !== overlay && e !== document.body; e = e.parentElement) {
+      const position = cs(e).position;
+      if (position === "sticky" || (!overlay && position === "fixed")) return e;
+    }
+    return overlay ?? document.body;
   };
   const layers = new Map();
   const layerOf = (el) => {

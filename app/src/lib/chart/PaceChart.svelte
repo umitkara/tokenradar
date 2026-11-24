@@ -34,6 +34,7 @@ import {
   previousAlpha,
 } from "./pace";
 import { chartColors, resolver } from "./theme";
+import { tipTop } from "./tooltip";
 
 interface Props {
   pace: WeekPace;
@@ -133,11 +134,14 @@ function updateTip(u: uPlot, stroke: (l: PaceLayer) => string) {
   const near = nearestLayer(layout.layers, idx, u.posToVal(top, "y"));
   link = near ? layerWindow(near) : null;
   const rows: TooltipRow[] = [];
+  /** Where the hovered values are drawn, px from the plot's top: the tooltip keeps off them. */
+  const ys: number[] = [];
   // Scoped limits, this week, then the weeks before it, then the band.
   for (const layer of [...layout.layers].reverse()) {
     if (layer.role === "low" || layer.role === "high") continue;
     const v = layer.values[idx];
     if (v == null) continue;
+    ys.push(u.valToPos(v, "y"));
     rows.push({ label: weekLabel(layer), value: percentText(v, false), color: stroke(layer) });
   }
   const low = layout.layers.find((l) => l.role === "low")?.values[idx];
@@ -168,7 +172,7 @@ function updateTip(u: uPlot, stroke: (l: PaceLayer) => string) {
     title: offsetTitle(at),
     rows,
     x: x + TIP_WIDTH > width ? plotLeft + left - TIP_WIDTH - 12 : x,
-    y: plotTop + Math.max(0, top - 16),
+    y: tipTop(plotTop, u.bbox.height / devicePixelRatio, rows.length, ys),
   };
 }
 

@@ -75,9 +75,15 @@ describe("weekBars", () => {
   });
 
   it("falls back to cost when no week has a share", () => {
-    const { bars, byCost } = weekBars([week(1, null, 200), week(2, null, 800)]);
+    const { bars, byCost } = weekBars([week(1, null, 2_000_000), week(2, null, 8_000_000)]);
     expect(byCost).toBe(true);
     expect(bars.map((b) => b.height)).toEqual([25, 100]);
+  });
+
+  it("keeps a scale of at least one point or one dollar", () => {
+    // A lone week that reads "≈0%" is a sliver, not a full bar.
+    expect(weekBars([week(1, 0.04, 470_000)]).bars[0]?.height).toBeCloseTo(4);
+    expect(weekBars([week(1, null, 470_000)]).bars[0]?.height).toBeCloseTo(47);
   });
 
   it("draws nothing for all-zero weeks", () => {

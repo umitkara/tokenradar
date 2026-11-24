@@ -202,6 +202,8 @@ onMount(() => {
       <div class="pending" aria-hidden="true">
         <HeatGrid cells={[]} max={0} {first} format={String} />
       </div>
+      <!-- The note's line, as below: what loads is as tall as what it replaces. -->
+      <p class="note after"></p>
     {:else if noPercent}
       <p class="note">{t("patterns-percent-none")}</p>
     {:else if emptyHeat}
@@ -211,9 +213,11 @@ onMount(() => {
       <div class:faint={heatmap.basis?.dim} title={heatmap.basis?.dim ? t("main-dim-tip") : undefined}>
         <HeatGrid cells={heatmap.cells} max={heatmap.max_total ?? 0} {first} format={format(heatmap.metric)} href={cellHref} />
       </div>
-      {#if heatmap.basis}
-        <p class="note after">{t("patterns-percent-note")}<Stale on={heatmap.basis.stale} /></p>
-      {/if}
+      <!-- The line is kept for every metric (Step 18j), so switching to the percentage does
+           not push the cards below. -->
+      <p class="note after">
+        {#if heatmap.basis}{t("patterns-percent-note")}<Stale on={heatmap.basis.stale} />{/if}
+      </p>
     {/if}
   </Card>
 
@@ -280,9 +284,12 @@ onMount(() => {
   .grow {
     flex: 1 1 0;
   }
+  /* Each card is as tall as its own content (Step 18j): stretched to its neighbour, the
+     shorter one showed an empty lower half. */
   .pair {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    align-items: start;
     gap: var(--space-3);
   }
   .pending {
@@ -291,6 +298,7 @@ onMount(() => {
   }
   .note.after {
     margin-top: var(--space-2);
+    min-height: 16px;
   }
   .note {
     margin: 0;

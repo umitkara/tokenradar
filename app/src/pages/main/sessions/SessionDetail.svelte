@@ -41,7 +41,16 @@ import TokenBreakdown from "../TokenBreakdown.svelte";
 import Badge from "./Badge.svelte";
 import CostBars from "./CostBars.svelte";
 import { listMemory } from "./filter";
-import { costChart, durationOf, impactRows, modelLabel, resumeCommand, windowBands } from "./view";
+import {
+  costChart,
+  durationOf,
+  impactRows,
+  modelLabel,
+  realModelRows,
+  realModels,
+  resumeCommand,
+  windowBands,
+} from "./view";
 
 interface Props {
   id: number;
@@ -157,7 +166,7 @@ async function openDir(path: string) {
           <Badge tone="accent">{s.project.name}</Badge>
         </a>
       {/if}
-      {#each s.models as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
+      {#each realModels(s.models) as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
       {#each detail.efforts as e (e.level)}
         <span title={seen(e.first_ts, e.last_ts)}><Badge>{t("session-effort", { level: e.level })}</Badge></span>
       {/each}
@@ -249,7 +258,7 @@ async function openDir(path: string) {
       <TokenBreakdown tokens={s.tokens} />
     </Card>
     <Card title={t("session-models")}>
-      {#if detail.by_model.length === 0}
+      {#if realModelRows(detail.by_model).length === 0}
         <p class="note">{t("project-models-empty")}</p>
       {:else}
         <table>
@@ -261,7 +270,7 @@ async function openDir(path: string) {
             </tr>
           </thead>
           <tbody>
-            {#each detail.by_model as m (m.model)}
+            {#each realModelRows(detail.by_model) as m (m.model)}
               <tr>
                 <th scope="row">{modelLabel(m.model)}</th>
                 <td class="num readout">{money(m.cost)}</td>
@@ -470,6 +479,16 @@ async function openDir(path: string) {
     font: var(--type-caption);
     color: var(--text-2);
   }
+  /* Step 18j: the name column takes the spare width; the value columns are as wide as their
+     text and sit together at the row's end, instead of spreading over the card. */
+  th:first-child {
+    width: 100%;
+  }
+  th:not(:first-child),
+  td {
+    white-space: nowrap;
+    padding-inline-start: var(--space-5);
+  }
   tbody th {
     font-weight: 400;
   }
@@ -495,9 +514,12 @@ async function openDir(path: string) {
   .dim {
     color: var(--text-3);
   }
+  /* Each card is as tall as its own content (Step 18j): stretched to its neighbour, the
+     shorter one showed an empty lower half. */
   .pair {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    align-items: start;
     gap: var(--space-4);
   }
   .tree {

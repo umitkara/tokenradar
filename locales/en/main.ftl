@@ -86,7 +86,7 @@ overview-calibration-drift = { $dir ->
     }
 overview-estimates-only = Only estimates so far. Install the statusline bridge or allow API access for measured values.
 # Explains the session lane under the chart.
-overview-spans-note = The lines below are the 5 sessions with the largest share of the weekly limit. Hover one for its name and share; click it to open the session.
+overview-spans-note = The lines below are the 5 sessions with the largest share of the weekly limit: when they ran and their share. Click one to open the session.
 
 overview-week = This week
 # $at is the local day and time the weekly window started ("Wed 11:00").
@@ -207,6 +207,7 @@ sessions-col-cost = Cost
 sessions-col-tokens = Tokens
 sessions-col-impact = Impact
 sessions-col-subagents = Subagents
+sessions-col-subagents-short = Agents
 sessions-running = Running
 sessions-ago = { DUR($ms) } ago
 sessions-just-now = Just now
@@ -395,6 +396,7 @@ windows-open = Current
 windows-limit-five = 5-hour window
 windows-days-note = Days are 24-hour slices from the reset. Their values are ≈ estimates of this computer's Claude Code use and leave out "Other", so they can add up to less than the peak.
 windows-days-by-cost = There is no reliable calibration yet, so the days show cost.
+windows-days-scale = The tallest bar is { $value }.
 windows-day-tip = { $when } · { $value } · { $cost }
 windows-day-future = { $when } · not yet
 windows-project-none = No project
@@ -479,6 +481,10 @@ patterns-risk-hit = Hit the limit
 patterns-risk-high = Reached 90 %
 patterns-risk-windows = All windows
 patterns-risk-tip = { $hour } · { $n } windows · { $hit } hit · { $high } at 90 % or more
+patterns-risk-scale = { $n ->
+        [one] The tallest bar is 1 window.
+       *[other] The tallest bar is { NUM($n, 0) } windows.
+    }
 patterns-mix = Model mix by week
 patterns-mix-note = Share of each week's API-equivalent cost.
 patterns-mix-scale = Mix scale
@@ -591,4 +597,4 @@ patterns-threshold-unmeasured = { $n ->
     [one] 1 estimated week without readings is left out.
    *[other] { $n } estimated weeks without readings are left out.
 }
-patterns-mix-single = One week in this range: its shares in a single column.
+patterns-mix-single = One week in this range ({ $week }): its shares in a single bar.

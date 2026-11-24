@@ -91,6 +91,8 @@ let weeks = $state<WeekData | null>(untrack(() => preset?.weeks) ?? null);
 let strip = $state<StripData | null>(untrack(() => preset?.strip) ?? null);
 let rows = $state<WindowRow[]>(untrack(() => preset?.rows) ?? []);
 let limits = $state<LimitRef[]>(untrack(() => preset?.limits) ?? []);
+/** Whether the list's limits were asked yet: until then the filter keeps its place (Step 18j). */
+let limitsKnown = $state(untrack(() => preset != null));
 let digest = $state<WeeklySummary | null>(null);
 let DigestCard = $state<DigestCardComponent | null>(null);
 let dismissed = $state<number | null>(dismissedDigest());
@@ -136,10 +138,13 @@ async function load(q: WindowsQuery): Promise<number | null | undefined> {
     commands.latestDigest(),
     q.tab === "list" ? commands.windowLimits(span) : Promise.resolve(null),
   ]);
-  if (choices?.status === "ok") limits = choices.data;
   // The card's code comes with its data, so it appears with the rest instead of moving it.
   if (latest.status === "ok" && latest.data) await showDigest(latest.data);
   if (mine !== generation) return undefined;
+  if (choices) {
+    if (choices.status === "ok") limits = choices.data;
+    limitsKnown = true;
+  }
   loading = false;
   fetched = true;
   const stamps: number[] = [];
@@ -247,7 +252,9 @@ const missing = $derived(
   <search class="filters" aria-label={t("windows-filters")}>
     <Segmented value={current.tab} options={tabs} label={t("windows-tabs")} onchange={(tab: WindowsTab) => apply({ tab })} />
     <SpanFilter value={current} onchange={apply} />
-    {#if current.tab === "list" && limitOptions.length > 2}
+    <!-- Shown before its choices are known too: nearly every account has them, and a filter
+         that arrives late pushes the row (and at narrow widths everything under it). -->
+    {#if current.tab === "list" && (limitOptions.length > 2 || !limitsKnown)}
       <Select
         value={current.limit ?? ""}
         options={limitOptions}
@@ -294,6 +301,10 @@ const missing = $derived(
     {/if}
   {:else if rows.length === 0 && !loading && (preset || fetched)}
     <EmptyState title={t("windows-empty")} />
+  {:else if rows.length === 0 && !preset && !fetched}
+    <!-- First load: a placeholder like the other tabs', so the summary card that arrives with
+         the rows does not push an empty table (Step 18j). -->
+    <Skeleton width="100%" height="320px" />
   {:else}
     <WindowList
       {rows}

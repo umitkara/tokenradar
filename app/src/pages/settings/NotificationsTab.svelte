@@ -31,14 +31,20 @@ let testSent = $state(false);
 // The account has no 5-hour window (ADR-041): its threshold row is hidden, the setting kept so
 // it applies again if the window comes back (Step 18f).
 let fiveAbsent = $state(false);
+// The tab is drawn once that is known (Step 18j): drawn before, the row showed and then left,
+// pulling everything under it up.
+let known = $state(!inTauri());
 
 onMount(() => {
   if (!inTauri()) return;
   void commands.getPanelSnapshot().then(
     (snap) => {
       fiveAbsent = snap?.absent.some((r) => r.kind === "session" && r.scope == null) ?? false;
+      known = true;
     },
-    () => {},
+    () => {
+      known = true;
+    },
   );
 });
 /** "Show now": `shown`, `none` (no week has reset yet) or `failed`. */
@@ -106,7 +112,7 @@ async function test() {
 }
 </script>
 
-{#if prefs}
+{#if prefs && known}
   <Card>
     <Field label={t("notify-enabled")}>
       <Toggle

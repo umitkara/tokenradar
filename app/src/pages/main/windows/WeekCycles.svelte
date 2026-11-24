@@ -10,13 +10,13 @@
     weekly summary's own numbers (`WeekDelta`); `≈` when either week is estimated. The open week
     has none: its peak is not final.
   - Scoped limits (Fable) get a column each; Anthropic's breakdown comes last.
-  - Narrow (Step 18d): below 900 px (the wide minimums with one scope; Step 18g-b) the
+  - Narrow (Step 18d): below 1000 px (the wide minimums with one scope; Step 18j) the
     table would scroll sideways, with its scrollbar far
     below the fold. Instead the tracks tighten and the breakdown moves to a second line of its
     row; its header stays for screen readers only.
 -->
 <script lang="ts">
-import { pct, signed, weekdayClock } from "../../../lib/i18n/format";
+import { pct, signed, weekdayClock, weekdayName } from "../../../lib/i18n/format";
 import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import type { CycleRow, Scope, WeekCycles, WeekDelta } from "../../../lib/ipc/bindings";
 import { usd } from "../../panel/detail";
@@ -38,11 +38,26 @@ const scale = $derived(dayMax(data.items));
 // Day values are `≈` local use; with a low-confidence calibration they are drawn faint. Costs
 // (no calibration) are exact and stay as they are.
 const lowDays = $derived(!scale.byCost && data.day_basis.dim);
+// Step 18j: "Change" is as wide as its text (`max-content`), so "cost" never parts from its
+// value, and the breakdown gets room for one line; the wide form needs about 1000 px.
 const columns = $derived(
-  `minmax(150px, auto) minmax(126px, 150px) 72px minmax(72px, auto) minmax(96px, auto) minmax(150px, 1fr)${" 84px".repeat(data.scopes.length)} minmax(150px, 0.7fr)`,
+  `minmax(150px, auto) minmax(126px, 150px) 72px max-content minmax(96px, auto) minmax(150px, 1fr)${" 84px".repeat(data.scopes.length)} minmax(200px, 0.7fr)`,
 );
 const narrow = $derived(
-  `minmax(96px, auto) minmax(96px, 1fr) 56px 72px minmax(64px, auto) minmax(140px, 1.4fr)${" 56px".repeat(data.scopes.length)}`,
+  `minmax(96px, auto) minmax(72px, 150px) 52px max-content minmax(64px, auto) minmax(132px, 1fr)${" 52px".repeat(data.scopes.length)}`,
+);
+
+// Step 18j: the weekday initials over the bars, when every week starts on the same weekday
+// (a moved reset would make one header row wrong for some rows; the bar's tip still names it).
+const dayLetters = $derived.by(() => {
+  const first = data.items[0]?.days.map((d) => new Date(d.starts_at).getDay()) ?? [];
+  const same = data.items.every((r) =>
+    r.days.every((d, i) => new Date(d.starts_at).getDay() === first[i]),
+  );
+  return same ? first.map((d) => weekdayName(locale(), d).slice(0, 1)) : [];
+});
+const scaleText = $derived(
+  scale.max > 0 ? (scale.byCost ? money(scale.max) : percentText(scale.max, true)) : null,
 );
 
 function money(micro: number): string {
@@ -61,9 +76,12 @@ function weekSpan(from: number, to: number): string {
   return `${new Date(from).toLocaleDateString(locale(), f)} – ${new Date(to).toLocaleDateString(locale(), f)}`;
 }
 
+function scopeShort(s: Scope): string {
+  return s.model ?? s.surface ?? "";
+}
+
 function scopeName(s: Scope): string {
-  const name = s.model ?? s.surface ?? "";
-  return t("limit-weekly-scoped", { name });
+  return t("limit-weekly-scoped", { name: scopeShort(s) });
 }
 
 function hitText(r: CycleRow): string {
@@ -112,13 +130,23 @@ function surfaces(r: CycleRow): string {
 <div class="table" role="table" aria-label={t("windows-tab-weeks")} style:--cols={columns} style:--cols-narrow={narrow}>
   <div class="head" role="row">
     <span role="columnheader">{t("windows-col-week")}</span>
-    <span role="columnheader">{t("windows-col-days")}</span>
+    <span role="columnheader" class="days-head">
+      {#if dayLetters.length > 0}
+        <span class="sr">{t("windows-col-days")}</span>
+        <span class="letters" aria-hidden="true">{#each dayLetters as l, i (i)}<span>{l}</span>{/each}</span>
+      {:else}
+        {t("windows-col-days")}
+      {/if}
+    </span>
     <span role="columnheader" class="num">{t("windows-col-peak")}</span>
     <span role="columnheader" class="num" title={t("windows-col-delta-tip")}>{t("windows-col-delta")}</span>
     <span role="columnheader">{t("windows-col-hit")}</span>
     <span role="columnheader">{t("windows-col-projects")}</span>
     {#each data.scopes as s (JSON.stringify(s))}
-      <span role="columnheader" class="num">{scopeName(s)}</span>
+      <!-- Narrow: the name alone fits the 52 px track; the full name stays for screen readers. -->
+      <span role="columnheader" class="num scope-head" aria-label={scopeName(s)} title={scopeName(s)}>
+        <span class="full">{scopeName(s)}</span><span class="short">{scopeShort(s)}</span>
+      </span>
     {/each}
     <span role="columnheader" class="surfaces-head">{t("windows-col-surfaces")}</span>
   </div>
@@ -162,7 +190,7 @@ function surfaces(r: CycleRow): string {
         {#each r.projects as p, i (p.project?.id ?? `none-${i}`)}
           {@const name = p.project?.name ?? t("windows-project-none")}
           <span class="project">
-            <span class="name" title={name}>{name}</span>
+            <span class="name" class:none={p.project == null} title={name}>{name}</span>
             <span class="readout dim" class:faint={p.percent != null && share.dim}>
               {p.percent != null ? value(p.percent, true) : money(p.cost)}<Stale on={p.percent != null && share.stale} />
             </span>
@@ -188,7 +216,10 @@ function surfaces(r: CycleRow): string {
   {/each}
 </div>
 </div>
-<p class="note">{t(scale.byCost ? "windows-days-by-cost" : "windows-days-note")}</p>
+<p class="note">
+  {t(scale.byCost ? "windows-days-by-cost" : "windows-days-note")}
+  {#if scaleText}{t("windows-days-scale", { value: scaleText })}{/if}
+</p>
 
 <style>
   .fit {
@@ -283,6 +314,20 @@ function surfaces(r: CycleRow): string {
     gap: 3px;
     height: 36px;
   }
+  .letters {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 3px;
+    text-align: center;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .day {
     display: flex;
     align-items: flex-end;
@@ -316,12 +361,8 @@ function surfaces(r: CycleRow): string {
     min-width: 0;
     line-height: 16px;
   }
-  /* The column grows to one line when there is room; otherwise "cost" and its value wrap
-     (Turkish "maliyet ≈+%107" is wider than the 72 px minimum) instead of running into the
-     peak beside it. */
-  .delta .readout {
-    white-space: normal;
-    text-align: right;
+  .short {
+    display: none;
   }
   .readout {
     font-size: 12px;
@@ -374,6 +415,11 @@ function surfaces(r: CycleRow): string {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Sessions without a project: a remainder, not a project's name. */
+  .name.none {
+    color: var(--text-2);
+    font-style: italic;
+  }
   .surfaces {
     font: var(--type-caption);
     color: var(--text-2);
@@ -383,13 +429,19 @@ function surfaces(r: CycleRow): string {
     font: var(--type-caption);
     color: var(--text-2);
   }
-  @container (width < 900px) {
+  @container (width < 1000px) {
     .table {
       grid-template-columns: var(--cols-narrow);
     }
     .head,
     .row {
-      row-gap: var(--space-1);
+      gap: var(--space-1) var(--space-2);
+    }
+    .full {
+      display: none;
+    }
+    .short {
+      display: inline;
     }
     /* Off screen but still read out: the header, and a cell with nothing to show. */
     .surfaces-head,

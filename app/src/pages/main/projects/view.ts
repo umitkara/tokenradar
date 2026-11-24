@@ -49,11 +49,17 @@ export interface WeekBar {
  * The detail's weekly trend: one bar per weekly window, scaled to the largest share. Weeks
  * without a share (no attribution yet) are drawn by cost instead, so an empty trend still
  * shows when the project was used; `byCost` says which.
+ *
+ * The scale never ends below one point (or one dollar): a project whose only week reads "≈0%"
+ * would otherwise get a full-height bar (Step 18j).
  */
+const MIN_SHARE_SCALE = 1;
+const MIN_COST_SCALE = 1_000_000;
+
 export function weekBars(weeks: readonly ProjectWeek[]): { bars: WeekBar[]; byCost: boolean } {
   const byCost = weeks.every((w) => w.percent == null);
   const value = (w: ProjectWeek) => (byCost ? w.cost : (w.percent ?? 0));
-  const max = Math.max(0, ...weeks.map(value));
+  const max = Math.max(byCost ? MIN_COST_SCALE : MIN_SHARE_SCALE, ...weeks.map(value));
   return {
     byCost,
     bars: weeks.map((w) => ({
@@ -63,7 +69,7 @@ export function weekBars(weeks: readonly ProjectWeek[]): { bars: WeekBar[]; byCo
       percent: w.percent,
       cost: w.cost,
       estimated: w.estimated,
-      height: max > 0 ? (value(w) / max) * 100 : 0,
+      height: (value(w) / max) * 100,
     })),
   };
 }

@@ -87,7 +87,7 @@ Doğrulanmış Ultra hesaplarında 5 saatlik pencere kalktı (ADR-041). Bu adım
 | 18g | [Haftalık odak: tempo, karşılaştırma, özetler](18g-haftalik-odak.md) | 18f | ✅ 18g-a (2026-11-22, çekirdek, şema v6) · 18g-b (2026-11-23, arayüz; ADR-077 eki onaylandı) |
 | 18h | [Listeler ve ayrıntılar](18h-listeler-ve-ayrintilar.md) | 18e | ✅ (2026-11-24; ADR-078 kabul edildi) |
 | 18i | [Grafikler ve keşif](18i-grafikler-ve-kesif.md) | 18g | ✅ (2026-11-24; ADR-079 kabul edildi) |
-| 18j | [Görsel düzeltmeler](18j-gorsel-duzeltmeler.md) | 18h, 18i | ⬜ |
+| 18j | [Görsel düzeltmeler](18j-gorsel-duzeltmeler.md) | 18h, 18i | ✅ (2026-11-24; iki bulgu kısmen açık, devir notunda) |
 | 19 | [Çoklu hesap ve WSL](19-coklu-hesap-ve-wsl.md) | 12 | ⬜ |
 
 ### v0.4 — Codex

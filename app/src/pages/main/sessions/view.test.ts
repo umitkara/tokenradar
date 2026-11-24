@@ -9,6 +9,8 @@ import {
   impactRows,
   middleEllipsis,
   modelLabel,
+  realModelRows,
+  realModels,
   stackMax,
   stackOf,
   windowBands,
@@ -48,6 +50,15 @@ describe("middleEllipsis", () => {
 
   it("does not split surrogate pairs", () => {
     expect(middleEllipsis("😀😀😀😀😀😀😀😀", 5)).toBe("😀😀…😀😀");
+  });
+});
+
+describe("realModels", () => {
+  it("leaves out Claude Code's placeholder model", () => {
+    expect(realModels(["claude-opus-5-5", "<synthetic>"])).toEqual(["claude-opus-5-5"]);
+    expect(realModelRows([{ model: "<synthetic>" }, { model: "claude-haiku-5-5" }])).toEqual([
+      { model: "claude-haiku-5-5" },
+    ]);
   });
 });
 

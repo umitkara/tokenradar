@@ -60,7 +60,7 @@ export function chartColors(host: HTMLElement): ChartColors {
     text: read("var(--text-2)"),
     muted: read("var(--text-3)"),
     grid: read("var(--stroke)"),
-    warn: read(mix("--signal-warn", 60)),
+    warn: read(mix("--chart-warn", 75)),
     crit: read(mix("--signal-crit", 60)),
     bandWindow: read(mix("--text-1", 4)),
     bandHit: read(mix("--signal-crit", 14)),

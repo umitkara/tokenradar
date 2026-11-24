@@ -10,8 +10,10 @@ import {
   heatStep,
   mixShares,
   nearestIndex,
+  nearestValue,
   stackMax,
   stackPaths,
+  tickIndexes,
   toJsDay,
   weekOrder,
 } from "./view";
@@ -155,6 +157,18 @@ describe("placement", () => {
     expect(nearestIndex(-1, 3)).toBe(0);
     expect(nearestIndex(2, 3)).toBe(2);
     expect(nearestIndex(0.5, 1)).toBe(0);
+    expect(nearestValue([0, 0.2, 0.9], 0.5)).toBe(1);
+    expect(nearestValue([0, 0.2, 0.9], 0.6)).toBe(2);
+    expect(nearestValue([], 0.6)).toBe(0);
+    // Axis labels: all while they fit, else every n-th back from the newest.
+    expect(tickIndexes(3, 8)).toEqual([0, 1, 2]);
+    expect(tickIndexes(12, 8)).toEqual([1, 3, 5, 7, 9, 11]);
+    expect(tickIndexes(17, 8)).toEqual([1, 4, 7, 10, 13, 16]);
+    expect(tickIndexes(0, 8)).toEqual([]);
+    // Columns placed by their own fractions, not evenly.
+    expect(stackPaths([[1, 1]], 100, 40, 1, [0, 0.25])[0]).toBe(
+      "M0.0,0.0L25.0,0.0L25.0,40.0L0.0,40.0Z",
+    );
   });
 
   it("colours by family, not rank", () => {

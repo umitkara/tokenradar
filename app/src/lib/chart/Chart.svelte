@@ -34,6 +34,7 @@ import {
   valueAt,
 } from "./model";
 import { type ChartColors, chartColors } from "./theme";
+import { tipTop } from "./tooltip";
 
 interface Props {
   model: ChartModel;
@@ -43,9 +44,12 @@ interface Props {
   label?: string;
   /** Lines the legend shows or hides (Step 18i); a shown one is also in `model.lines`. */
   toggles?: LegendToggleItem[];
+  /** The plot area inside the canvas, CSS px: where the span lane lines up. A page binds it
+   * to line another plot up with this one (Step 18j). */
+  box?: { left: number; width: number } | null;
 }
 
-let { model, height = 200, label, toggles = [] }: Props = $props();
+let { model, height = 200, label, toggles = [], box = $bindable(null) }: Props = $props();
 const toggled = $derived(new Set(toggles.map((t) => t.id)));
 const fixedLines = $derived(model.lines.filter((l) => !toggled.has(l.id)));
 
@@ -56,8 +60,6 @@ let width = $state(0);
 /** Bumped when the page theme changes: rebuild with the new colors. */
 let themeEpoch = $state(0);
 let tip = $state<{ title: string; rows: TooltipRow[]; x: number; y: number } | null>(null);
-/** The plot area inside the canvas, CSS px: where the span lane lines up. */
-let box = $state<{ left: number; width: number } | null>(null);
 /** The band link under the pointer (a window's drawer); a click follows it. */
 let link = $state<string | null>(null);
 
@@ -69,7 +71,9 @@ const FONT = '11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 const Y_SPLITS = [0, 25, 50, 75, 100];
 const TIP_WIDTH = 180;
 /** Height of one span row in the lane, px. */
-const SPAN_ROW = 10;
+const SPAN_ROW = 16;
+/** Gap between a span's bar and its name, px. */
+const SPAN_GAP = 6;
 
 const aligned = $derived(align(model.lines));
 const empty = $derived(aligned.xs.length === 0);
@@ -135,9 +139,12 @@ function updateTip(u: uPlot, colors: ChartColors) {
   const at = aligned.xs[idx];
   if (at === undefined) return;
   const rows: TooltipRow[] = [];
+  /** Where the hovered values are drawn, px from the plot's top: the tooltip keeps off them. */
+  const ys: number[] = [];
   for (const line of model.lines) {
     const p = valueAt(line, at);
     if (!p) continue;
+    ys.push(u.valToPos(p.value, "y"));
     rows.push({
       label: line.label,
       value: valueText(p.value, Boolean(p.estimated)),
@@ -169,7 +176,7 @@ function updateTip(u: uPlot, colors: ChartColors) {
     rows,
     // Flip to the left of the cursor near the right edge.
     x: x + TIP_WIDTH > width ? plotLeft + left - TIP_WIDTH - 12 : x,
-    y: plotTop + Math.max(0, top - 16),
+    y: tipTop(plotTop, u.bbox.height / devicePixelRatio, rows.length, ys),
   };
 }
 
@@ -348,7 +355,20 @@ onMount(() => {
     >
       {#each spans as span, i (span.id)}
         {@const at = spanBox(span, model.from, model.to, box.width)}
+        {@const after = at ? box.width - at.left - at.width - SPAN_GAP : 0}
+        {@const before = at ? at.left - SPAN_GAP : 0}
         <li style:height="{SPAN_ROW}px">
+          {#if at}
+            <!-- The session's name and share beside its bar (Step 18j), on the side with more
+                 room; the bar carries the accessible name. -->
+            <span
+              class="span-name"
+              class:before={before > after}
+              aria-hidden="true"
+              style:left={before > after ? "0" : `${at.left + at.width + SPAN_GAP}px`}
+              style:width="{Math.max(0, before > after ? before : after)}px"
+            >{span.label} · {spanText(span.percent)}</span>
+          {/if}
           {#if at && span.href}
             <!-- A session's span opens the session (Step 18e). -->
             <a
@@ -417,12 +437,26 @@ onMount(() => {
   .spans li {
     position: relative;
   }
+  .span-name {
+    position: absolute;
+    top: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--type-caption);
+    line-height: 16px;
+    color: var(--text-2);
+    pointer-events: none;
+  }
+  .span-name.before {
+    text-align: end;
+  }
   /* A session from its start to its end: a 4 px bar with round ends, in muted ink (not a
-     series color: identity is in the tooltip). Hit target is the whole 10 px row. */
+     series color: identity is the name beside it). Hit target is the whole 16 px row. */
   .span {
     position: absolute;
     top: 0;
-    height: 10px;
+    height: 16px;
     padding: 0;
     border: 0;
     background: none;
@@ -437,7 +471,7 @@ onMount(() => {
     position: absolute;
     left: 0;
     right: 0;
-    top: 3px;
+    top: 6px;
     height: 4px;
     border-radius: var(--radius-pill);
     background: var(--text-2);

@@ -86,7 +86,7 @@ overview-calibration-drift = { $dir ->
     }
 overview-estimates-only = Yalnızca tahmini değerler var. Ölçülen değerler için statusline köprüsünü kurun ya da API erişimine izin verin.
 # Grafiğin altındaki oturum şeridinin açıklaması.
-overview-spans-note = Alttaki çizgiler haftalık limitte en büyük paya sahip 5 oturum. Üzerine gelince adı ve payı görünür, tıklayınca oturum açılır.
+overview-spans-note = Alttaki çizgiler haftalık limitte en büyük paya sahip 5 oturum: ne zaman çalıştıkları ve payları. Tıklayınca oturum açılır.
 
 overview-week = Bu hafta
 # $at hafta penceresinin başladığı yerel gün ve saattir ("Çar 11:00").
@@ -207,6 +207,7 @@ sessions-col-cost = Maliyet
 sessions-col-tokens = Token
 sessions-col-impact = Etki
 sessions-col-subagents = Alt ajanlar
+sessions-col-subagents-short = Ajan
 sessions-running = Çalışıyor
 sessions-ago = { DUR($ms) } önce
 sessions-just-now = Az önce
@@ -383,6 +384,7 @@ windows-open = Sürüyor
 windows-limit-five = 5 saatlik pencere
 windows-days-note = Günler, sıfırlanmadan başlayan 24 saatlik dilimlerdir. Değerleri bu bilgisayardaki Claude Code kullanımının ≈ tahminidir ve "Diğer"i içermez; bu yüzden toplamları tepe değerin altında kalabilir.
 windows-days-by-cost = Henüz güvenilir bir kalibrasyon yok, bu yüzden günler maliyeti gösteriyor.
+windows-days-scale = En yüksek çubuk { $value }.
 windows-day-tip = { $when } · { $value } · { $cost }
 windows-day-future = { $when } · henüz gelmedi
 windows-project-none = Proje yok
@@ -466,6 +468,7 @@ patterns-risk-hit = Limite takıldı
 patterns-risk-high = %90'a ulaştı
 patterns-risk-windows = Tüm pencereler
 patterns-risk-tip = { $hour } · { $n } pencere · { $hit } takıldı · { $high } tanesi %90 ve üstü
+patterns-risk-scale = En yüksek çubuk { NUM($n, 0) } pencere.
 patterns-mix = Haftalara göre model karışımı
 patterns-mix-note = Her haftanın API karşılığı maliyetindeki pay.
 patterns-mix-scale = Karışım ölçeği
@@ -569,4 +572,4 @@ patterns-threshold-typical = { TR_SUFFIX($pct, "acc") } çoğunlukla { $day }. g
 patterns-threshold-legend = Geçilen eşik
 patterns-threshold-legend-gap = Boşlukta geçildi
 patterns-threshold-unmeasured = Okuması olmayan { $n } tahmini hafta dahil edilmedi.
-patterns-mix-single = Bu aralıkta tek hafta var: payları tek sütunda.
+patterns-mix-single = Bu aralıkta tek hafta var ({ $week }): payları tek çubukta.

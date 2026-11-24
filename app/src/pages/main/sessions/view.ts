@@ -22,6 +22,22 @@ export function middleEllipsis(text: string, max = 64): string {
     .trimStart()}`;
 }
 
+/** Claude Code's placeholder "model" for records written without an API call. */
+const SYNTHETIC = "<synthetic>";
+
+/**
+ * Model ids without the placeholder (Step 18j): it costs nothing and is not a model anyone
+ * chose, so lists of models leave it out.
+ */
+export function realModels(ids: readonly string[]): string[] {
+  return ids.filter((id) => id !== SYNTHETIC);
+}
+
+/** The same for rows that carry a model id. */
+export function realModelRows<T extends { model: string }>(rows: readonly T[]): T[] {
+  return rows.filter((r) => r.model !== SYNTHETIC);
+}
+
 /** A model family as text: `opus` → `Opus` (the same word `modelLabel` starts with). */
 export function familyLabel(family: string): string {
   return family.charAt(0).toUpperCase() + family.slice(1);

@@ -37,6 +37,12 @@ const projectionText = $derived.by(() => {
   });
 });
 const calibration = $derived(overview.calibration);
+// The ring is as tall as what stands beside it (Step 18j): one or two limit rows leave a
+// full-size ring's card half empty, so it takes the panel's size there.
+const rowCount = $derived(
+  (limits.fiveHour ? 1 : 0) + (limits.weekly ? 1 : 0) + limits.scoped.length,
+);
+const ringSize = $derived(rowCount <= 2 ? 120 : 168);
 
 function open(section: SettingsSection) {
   if (inTauri()) void commands.openSettings(section);
@@ -69,7 +75,12 @@ function open(section: SettingsSection) {
     </EmptyState>
   {:else}
     <div class="now">
-      <RingGauge outer={limits.weekly} inner={limits.fiveHour} single={limits.fiveHourAbsent} />
+      <RingGauge
+        outer={limits.weekly}
+        inner={limits.fiveHour}
+        single={limits.fiveHourAbsent}
+        size={ringSize}
+      />
       <div class="side">
         <div class="rows">
           {#if limits.fiveHour}<LimitBar limit={limits.fiveHour} />{/if}

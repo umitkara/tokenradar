@@ -50,7 +50,11 @@ function tip(h: HourSplit): string {
   {/each}
 </div>
 <p class="readout" role="status">{hovered ? tip(hovered) : ""}</p>
-<p class="note">{t("patterns-hours-note")}</p>
+<!-- The bars have no axis; the note gives their scale (Step 18j). -->
+<p class="note">
+  {t("patterns-hours-note")}
+  {#if max > 0}{t("windows-days-scale", { value: format(max) })}{/if}
+</p>
 
 <style>
   .legend {
@@ -110,6 +114,8 @@ function tip(h: HourSplit): string {
     margin: var(--space-1) 0 0;
     min-height: 18px;
     font: var(--type-caption);
+    /* A sentence in the UI face, not a mono value: no tightened word gap (base.css). */
+    word-spacing: normal;
   }
   .note {
     margin: 0;

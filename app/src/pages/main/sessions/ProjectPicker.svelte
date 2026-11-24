@@ -168,7 +168,6 @@ function oninput() {
     {onkeydown}
     {oninput}
   />
-  <span class="chevron" aria-hidden="true">▾</span>
   <ul
     bind:this={listbox}
     id="{id}-list"
@@ -226,7 +225,9 @@ function oninput() {
   .field:focus::placeholder {
     color: var(--text-3);
   }
-  .chevron {
+  /* Drawn by the wrapper, like `Select`: no element sits over the field. */
+  .picker::after {
+    content: "▾";
     position: absolute;
     inset-inline-end: var(--space-2);
     top: 50%;

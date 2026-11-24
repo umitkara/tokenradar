@@ -1,6 +1,8 @@
 <!--
   The session detail's cost chart (Step 16a): cost per bucket as bars stacked by model family,
-  over the limit windows the session touched (faint bands, a window that hit its limit tinted).
+  over the limit windows the session touched (faint bands; a window that hit its limit has a
+  critical rule along its top instead of a tint, which over a week-long window would paint the
+  whole plot, Step 18j).
 
   - Canvas, because a long session has up to 1,500 buckets. Colors come from the design tokens
     through a probe (`lib/chart/theme.ts`), read again on a theme change.
@@ -40,6 +42,8 @@ const AXIS_H = 20;
 const PAD_TOP = 8;
 const FONT = '11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 const TIP_WIDTH = 200;
+/** Height of the rule that marks a window which hit its limit, px. */
+const HIT_RULE = 3;
 
 let host: HTMLDivElement;
 let canvas: HTMLCanvasElement;
@@ -86,7 +90,7 @@ function draw() {
     surface: read("var(--surface-1)"),
     hover: read("color-mix(in oklch, var(--text-1) 6%, transparent)"),
     window: read("color-mix(in oklch, var(--text-1) 4%, transparent)"),
-    hit: read("color-mix(in oklch, var(--signal-crit) 14%, transparent)"),
+    hit: read("color-mix(in oklab, var(--signal-crit) 75%, transparent)"),
     estimated: read("color-mix(in oklch, var(--text-2) 8%, transparent)"),
     stacks: chart.stacks.map((s) => read(`var(${s.token})`)),
   };
@@ -106,8 +110,12 @@ function draw() {
       alt = !alt;
       if (!alt) continue;
     }
-    ctx.fillStyle =
-      band.kind === "hit" ? color.hit : band.kind === "estimated" ? color.estimated : color.window;
+    if (band.kind === "hit") {
+      ctx.fillStyle = color.hit;
+      ctx.fillRect(x0, PAD_TOP, x1 - x0, HIT_RULE);
+      continue;
+    }
+    ctx.fillStyle = band.kind === "estimated" ? color.estimated : color.window;
     ctx.fillRect(x0, PAD_TOP, x1 - x0, plotH);
   }
 
@@ -292,8 +300,11 @@ onMount(() => {
     border-radius: 2px;
     background: var(--swatch);
   }
+  /* The rule along the top of a window that hit its limit. */
   .swatch.hit {
-    background: color-mix(in oklch, var(--signal-crit) 30%, transparent);
+    height: 3px;
+    border-radius: 0;
+    background: color-mix(in oklab, var(--signal-crit) 75%, transparent);
   }
   @media (forced-colors: active) {
     .swatch {

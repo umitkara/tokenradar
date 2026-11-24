@@ -29,6 +29,10 @@
   --signal-ok: light-dark(oklch(0.5 0.11 200), oklch(0.82 0.13 190));
   --signal-warn: light-dark(oklch(0.53 0.13 65), oklch(0.84 0.15 80));
   --signal-crit: light-dark(oklch(0.52 0.19 25), oklch(0.72 0.18 25));
+  /* The 75 % rule on charts (Step 18j): a thin dashed line needs no text contrast, and the
+     light theme's --signal-warn thinned over white reads olive, so the line is a lighter,
+     fuller orange there. */
+  --chart-warn: light-dark(oklch(0.68 0.17 60), oklch(0.84 0.15 80));
   --signal-other: light-dark(oklch(0.5 0.09 300), oklch(0.74 0.07 300));
   --signal-est: var(--text-2);
   /* The second chart series (the weekly limit beside the 5-hour window's --signal-ok, Step 15).

@@ -17,7 +17,14 @@ import { usd } from "../../panel/detail";
 import { hrefFor } from "../router";
 import { familyLabel } from "../sessions/view";
 import type { MixScale } from "../windows/filter";
-import { familyColor, mixShares, nearestIndex, stackMax, stackPaths } from "../windows/view";
+import {
+  familyColor,
+  mixShares,
+  nearestIndex,
+  stackMax,
+  stackPaths,
+  tickIndexes,
+} from "../windows/view";
 
 let { trend, scale = "share" }: { trend: MixTrend; scale?: MixScale } = $props();
 
@@ -32,6 +39,9 @@ const top = $derived(byCost ? stackMax(costs) : 100);
 const paths = $derived(stackPaths(byCost ? costs : shares, W, H, top));
 const hoverWeek = $derived(hover != null ? (trend.weeks[hover] ?? null) : null);
 const single = $derived(trend.weeks.length === 1);
+/** The weeks that get a date under the plot: all up to this many, else evenly spaced. */
+const MAX_LABELS = 8;
+const labelled = $derived(tickIndexes(trend.weeks.length, MAX_LABELS));
 
 function name(f: ModelFamily | null): string {
   return f == null ? t("session-chart-other") : familyLabel(f);
@@ -86,19 +96,17 @@ function onmove(e: PointerEvent) {
   {/each}
 </ul>
 {#if single}
-  <!-- One week: a column of its shares, bottom to top in the stack's order. -->
+  <!-- One week: no trend to draw, so one bar across the card with its shares in the legend's
+       order (Step 18j; a lone 56 px column looked like a broken chart). -->
   <div class="single" role="img" aria-label={tip(0)}>
-    <div class="column">
-      {#each trend.families as f, i (f ?? `other-${i}`)}
-        {@const v = shares[i]?.[0] ?? 0}
-        {#if v > 0}<span style:flex-grow={v} style:background={familyColor(f)}></span>{/if}
-      {/each}
-    </div>
+    {#each trend.families as f, i (f ?? `other-${i}`)}
+      {@const v = shares[i]?.[0] ?? 0}
+      {#if v > 0}<span style:flex-grow={v} style:background={familyColor(f)}></span>{/if}
+    {/each}
   </div>
-  <div class="axis" aria-hidden="true">
-    <span>{trend.weeks[0] ? week(trend.weeks[0].starts_at) : ""}</span>
-  </div>
-  <p class="readout">{t("patterns-mix-single")}</p>
+  <p class="readout">
+    {t("patterns-mix-single", { week: trend.weeks[0] ? week(trend.weeks[0].starts_at) : "" })}
+  </p>
 {:else}
 <div class="plot">
 {#if byCost}<span class="ymax readout-dim">{money(top)}</span>{/if}
@@ -129,9 +137,15 @@ function onmove(e: PointerEvent) {
   {/if}
 </svg>
 </div>
+<!-- A date under each week while they fit, else under every n-th (Step 18j). -->
 <div class="axis" aria-hidden="true">
-  <span>{trend.weeks[0] ? week(trend.weeks[0].starts_at) : ""}</span>
-  <span>{trend.weeks.at(-1) ? week(trend.weeks.at(-1)?.starts_at ?? 0) : ""}</span>
+  {#each labelled as i (i)}
+    <span
+      class:first={i === 0}
+      class:last={i === trend.weeks.length - 1}
+      style:left="{(i / (trend.weeks.length - 1)) * 100}%"
+    >{week(trend.weeks[i]?.starts_at ?? 0)}</span>
+  {/each}
 </div>
 <p class="readout" role="status">
   {hover != null ? tip(hover) : ""}{hoverWeek ? openText(hoverWeek) : ""}
@@ -185,18 +199,13 @@ function onmove(e: PointerEvent) {
     font-family: var(--font-mono);
   }
   .single {
-    height: 140px;
-  }
-  .column {
     display: flex;
-    flex-direction: column-reverse;
-    width: 56px;
-    height: 100%;
+    height: 24px;
     gap: 2px;
   }
-  .column span {
+  .single span {
     flex: 0 1 0;
-    min-height: 2px;
+    min-width: 2px;
     border-radius: 2px;
   }
   .cross {
@@ -204,15 +213,30 @@ function onmove(e: PointerEvent) {
     stroke-width: 1;
   }
   .axis {
-    display: flex;
-    justify-content: space-between;
-    font: 400 10px / 14px var(--font-mono);
+    position: relative;
+    height: 16px;
+    font: var(--type-caption);
+    font-variant-numeric: tabular-nums;
     color: var(--text-3);
+  }
+  .axis span {
+    position: absolute;
+    top: 0;
+    translate: -50% 0;
+    white-space: nowrap;
+  }
+  .axis span.first {
+    translate: 0 0;
+  }
+  .axis span.last {
+    translate: -100% 0;
   }
   .readout {
     margin: var(--space-1) 0 0;
     min-height: 18px;
     font: var(--type-caption);
+    /* A sentence in the UI face, not a mono value: no tightened word gap (base.css). */
+    word-spacing: normal;
   }
   .note {
     margin: 0;

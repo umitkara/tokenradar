@@ -1,4 +1,8 @@
-<!-- A native drop-down. `options` carry their own labels; the value keeps its type. -->
+<!--
+  A native drop-down. `options` carry their own labels; the value keeps its type.
+  The arrow is drawn here (Step 18j) so the control matches the project picker beside it; the
+  list itself stays the system's.
+-->
 <script lang="ts" generics="T extends string | number">
 interface Option {
   value: T;
@@ -23,18 +27,38 @@ function change(e: Event & { currentTarget: HTMLSelectElement }) {
 }
 </script>
 
-<select {id} {disabled} aria-label={label} onchange={change}>
-  {#each options as option (option.value)}
-    <option value={String(option.value)} selected={option.value === value}>{option.label}</option>
-  {/each}
-</select>
+<span class="select">
+  <select {id} {disabled} aria-label={label} onchange={change}>
+    {#each options as option (option.value)}
+      <option value={String(option.value)} selected={option.value === value}>{option.label}</option>
+    {/each}
+  </select>
+</span>
 
 <style>
+  .select {
+    position: relative;
+    display: inline-block;
+  }
+  /* The arrow is drawn by the wrapper, not an element of its own: nothing sits over the control
+     for assistive tech or the layout audit to trip on. */
+  .select::after {
+    content: "▾";
+    position: absolute;
+    inset-inline-end: var(--space-2);
+    top: 50%;
+    translate: 0 -50%;
+    font-size: 10px;
+    color: var(--text-2);
+    pointer-events: none;
+  }
   select {
+    appearance: none;
     font: var(--type-body);
     min-height: 28px;
     min-width: 160px;
-    padding: 0 var(--space-2);
+    padding: 0 calc(var(--space-2) + 14px) 0 var(--space-2);
+    text-overflow: ellipsis;
     border-radius: var(--radius-control);
     border: 1px solid var(--stroke);
     background: var(--surface-2);
@@ -50,6 +74,9 @@ function change(e: Event & { currentTarget: HTMLSelectElement }) {
   @media (forced-colors: active) {
     select {
       border-color: ButtonText;
+    }
+    .select::after {
+      color: ButtonText;
     }
   }
 </style>
