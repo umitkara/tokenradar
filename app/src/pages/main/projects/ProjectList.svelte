@@ -458,11 +458,21 @@ onMount(() => {
     {/if}
   </search>
 
-  {#if loaded && !failed && (!empty || loading)}
-    <ListSummary parts={summary} title={t("main-summary-tip")} />
-  {/if}
+  {#snippet hiddenPart()}
+    {t("projects-hidden-part", { n: hidden ?? 0 })}
+    <a class="show" href={hrefFor("projects", null, toProjectQuery({ ...current, showTemp: true }))}>{t("projects-show-temp")}</a>
+  {/snippet}
 
-  {#if hidden != null && hidden > 0}
+  <!-- The hidden count rides in the summary line, which keeps its height while it loads: as a
+       line of its own it arrived after the rows and pushed them down (Step 18h audit). -->
+  {#if loaded && !failed && (!empty || loading)}
+    <ListSummary
+      parts={summary}
+      title={t("main-summary-tip")}
+      extra={hidden != null && hidden > 0 ? hiddenPart : undefined}
+    />
+  {:else if hidden != null && hidden > 0}
+    <!-- Nothing listed: no rows to move, so the full sentence says why. -->
     <p class="note">
       {t("projects-hidden", { n: hidden })}
       <a href={hrefFor("projects", null, toProjectQuery({ ...current, showTemp: true }))}>{t("projects-show-temp")}</a>
@@ -636,6 +646,10 @@ onMount(() => {
   }
   .note a,
   .clear {
+    color: var(--text-1);
+  }
+  /* The summary line's link (the snippet renders in this component's scope). */
+  .show {
     color: var(--text-1);
   }
   .num {

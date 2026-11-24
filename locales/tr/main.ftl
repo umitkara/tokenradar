@@ -304,6 +304,8 @@ projects-sort-cost = Maliyet
 projects-sort-impact = Haftalık etki
 projects-sort-sessions = Oturum sayısı
 projects-hidden = Geçici dizinlerdeki { NUM($n, 0) } proje gizli.
+# Özet satırının bir parçası; ardından "Göster" bağlantısı gelir.
+projects-hidden-part = geçici dizinlerde { NUM($n, 0) } gizli
 projects-show-temp = Göster
 projects-list = Projeler
 projects-tree = Klasöre göre projeler

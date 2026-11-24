@@ -310,6 +310,11 @@ projects-hidden = { $n ->
         [one] 1 project in a temporary folder is hidden.
        *[other] { NUM($n, 0) } projects in temporary folders are hidden.
     }
+# A part of the summary line, followed by the "Show them" link.
+projects-hidden-part = { $n ->
+        [one] 1 hidden in a temporary folder
+       *[other] { NUM($n, 0) } hidden in temporary folders
+    }
 projects-show-temp = Show them
 projects-list = Projects
 projects-tree = Projects by folder

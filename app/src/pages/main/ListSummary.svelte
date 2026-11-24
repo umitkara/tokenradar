@@ -3,16 +3,22 @@
   tokens, over every page rather than the ones loaded. It comes from its own query after the
   list has painted, so it keeps its height while it loads (`parts` null) and the list does not
   move when it arrives. The figures are the export's: the same filter, the same conditions.
+  `extra` is a last part with its own markup (the projects' hidden count and its link): it
+  arrives with the figures, inside the reserved line, so it cannot push the list down either.
 -->
 <script lang="ts">
+import type { Snippet } from "svelte";
+
 interface Props {
   /** The figures, in order; `null` while they load. */
   parts: string[] | null;
   /** Whole-row tooltip (what the figures count). */
   title?: string;
+  /** A last part after the figures, shown with them. */
+  extra?: Snippet;
 }
 
-let { parts, title }: Props = $props();
+let { parts, title, extra }: Props = $props();
 </script>
 
 <p class="summary" {title} aria-busy={parts == null}>
@@ -20,6 +26,7 @@ let { parts, title }: Props = $props();
     {#each parts as part, i (i)}
       {#if i > 0}<span class="sep" aria-hidden="true">·</span>{/if}<span class="part">{part}</span>
     {/each}
+    {#if extra}<span class="sep" aria-hidden="true">·</span><span class="part">{@render extra()}</span>{/if}
   {/if}
 </p>
 
