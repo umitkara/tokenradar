@@ -10,8 +10,50 @@
 !define TR_AUTOSTART_VALUE "TokenRadar"
 ; Paths::platform() in tokenradar-core; the install directory is kept apart from it.
 !define TR_DATA_DIR "$LOCALAPPDATA\TokenRadar"
+!define TR_CLI "$INSTDIR\bin\tokenradar.exe"
+
+; Set when the old CLI could not be moved aside, so the installer reports a failure.
+Var TrCliStuck
+
+; Old CLIs moved aside by earlier installs. A copy that is still running stays until the next run.
+!macro TR_SWEEP_OLD_CLIS
+  Delete "${TR_CLI}.*.old"
+!macroend
+
+; Claude Code starts the CLI for every statusline refresh, so an update often finds it running.
+; Windows refuses to overwrite a running exe, and a silent installer skips files it cannot write,
+; which used to leave a stale CLI behind with exit code 0. A running exe can still be renamed,
+; so move it aside and let the File command write a fresh copy under the original name.
+!macro NSIS_HOOK_PREINSTALL
+  StrCpy $TrCliStuck 0
+  !insertmacro TR_SWEEP_OLD_CLIS
+  ${If} ${FileExists} "${TR_CLI}"
+    ClearErrors
+    Delete "${TR_CLI}"
+    ${If} ${Errors}
+      ; Retry briefly: a scanner can hold the file without delete sharing for a moment.
+      ${For} $1 1 10
+        System::Call 'kernel32::GetTickCount() i .r0'
+        ClearErrors
+        Rename "${TR_CLI}" "${TR_CLI}.$0.old"
+        ${IfNot} ${Errors}
+          ${ExitFor}
+        ${EndIf}
+        Sleep 300
+      ${Next}
+      ${If} ${FileExists} "${TR_CLI}"
+        StrCpy $TrCliStuck 1
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ${If} $TrCliStuck = 1
+    ; The interactive installer already offered Retry on the file; a silent one skipped it.
+    SetErrorLevel 2
+  ${EndIf}
+
   ; Idempotent, so updates run it too: the CLI skips a directory that is already on PATH.
   nsExec::ExecToLog '"$INSTDIR\bin\tokenradar.exe" path add'
   Pop $0
@@ -27,6 +69,8 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ; Otherwise the leftovers keep bin\ from being removed.
+  !insertmacro TR_SWEEP_OLD_CLIS
   ; An update (and, with our template, every uninstall the installer starts) keeps everything.
   ${If} $UpdateMode <> 1
     ; Close the app first, so cancelling here leaves Claude Code's settings and PATH untouched.
