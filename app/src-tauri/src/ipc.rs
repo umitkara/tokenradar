@@ -136,6 +136,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             open_project_dir,
             project_choices,
             get_timeseries,
+            scoped_series,
             get_heatmap,
             list_weeks,
             window_strip,
@@ -148,6 +149,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             get_digest,
             latest_digest,
             export_data,
+            export_rows,
             get_overview,
             get_muted,
             toggle_mute,
@@ -650,6 +652,14 @@ async fn get_timeseries(
     .await
 }
 
+/// Every scoped weekly limit's series in `range` (Step 18i): the overview chart's third line.
+#[tauri::command]
+#[specta::specta]
+async fn scoped_series(app: AppHandle, range: TimeRange) -> Result<Vec<TimeSeries>, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::scoped_series(&q.store, ctx, range)))
+        .await
+}
+
 /// Usage per local week-day and hour in `range`.
 #[tauri::command]
 #[specta::specta]
@@ -759,6 +769,13 @@ async fn export_data(
     hide_paths: bool,
 ) -> Result<Option<String>, String> {
     blocking(move || history::export(&app, &request, format, hide_paths)).await
+}
+
+/// How many rows `export_data` would write for `request` (Step 18i).
+#[tauri::command]
+#[specta::specta]
+async fn export_rows(app: AppHandle, request: ExportRequest) -> Result<u32, String> {
+    blocking(move || history::export_rows(&app, &request)).await
 }
 
 /// The overview page: this week against the last, top sessions and projects, plan value.

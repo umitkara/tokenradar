@@ -2020,3 +2020,28 @@
   - Özet satırı ile aynı filtrenin dışa aktarımı aynı toplamı verir (testle denetlenir).
   - Liste ve toplam sorguları 50 ms p95 bütçesinin içindedir; liste sorguları tabanla aynı hızdadır.
   - İlk yükleme 98,2 / 100 KB'a çıktı. Genel Bakış'a sonraki eklemeler tembel yüklenmeli.
+
+### ADR-079 — Grafikler ve keşif: kapsamlı seri, ısı haritasından oturumlara, çekmecede gezinme, sekmeyi izleyen dışa aktarma
+
+**Durum:** Önerildi (2026-11-24, Adım 18i). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı.
+
+- **Bağlam:**
+  - Grafikler yalnızca bakılan yüzeylerdi: ısı haritasından, bir pencereden ya da bir grafik noktasından ayrıntıya inilemiyordu.
+  - Isı haritası fareyle okunuyordu; klavyeyle okunamıyordu.
+  - Pencereler sayfasında dışa aktarma hangi sekme açık olursa olsun pencere listesini veriyordu.
+  - JSON dışa aktarması düz bir diziydi: dosya hangi aralığı, hangi anı ve hangi sürümü anlattığını söylemiyordu.
+- **Karar:**
+  - **Kapsamlı limit serisi (kullanıcı kararı):** Genel Bakış grafiğinde kapsamlı haftalık limit (ör. Fable) üçüncü bir çizgidir. Açıklamadan açılıp kapanır, varsayılan kapalıdır, seçim adreste durur. Yeni bir renk değil, var olan seri token'larından biridir. Hesapta kapsamlı limit yoksa anahtar görünmez.
+  - **Isı haritası (kullanıcı kararı):**
+    - Tek sekme durağı, ok tuşlarıyla gezinme. Okuma satırı odakla da güncellenir.
+    - Enter ya da tıklama, o hafta günü ve saatteki oturumları açar. Oturum listesi "hafta günü + saat" filtresi kazanır; filtre kaldırılabilir bir etiket olarak görünür.
+    - Filtre "o dilimde kullanımı olan oturumlar"dır ve ısı haritasının yerel saatini (`LocalZone`) kullanır.
+    - Filtre açıkken maliyet ve token sütunları yalnızca o dilimin kullanımını sayar; böylece liste toplamı hücreyi tutar.
+    - Filtre açıkken etki (haftalık pay) sütunu ve ona göre sıralama gizlenir: pay saate bölünemez (kullanıcı kararı).
+  - **Çekmecede gezinme (kullanıcı kararı):** aynı limitin önceki ve sonraki penceresine düğmeler ve `←` `→` kısayolları. Komşu kimlikleri `get_window`'dan gelir.
+  - **Tepe cümlesi (kullanıcı kararı):** çekmecede tek satır: en büyük pay ve en büyük üç oturumun toplamdaki payı, `≈` ile. Değerler arka uçtan gelir. Atıf yoksa ya da pencere tahminiyse gösterilmez.
+  - **Dışa aktarma etkin sekmeyi izler (kullanıcı kararı):** "Haftalık döngüler"de hafta satırları (gün dilimleri, en çok etkileyen projeler, kapsamlı tepeler metin sütunlarında), "Liste"de pencere satırları. İletişim kutusu neyin çıkacağını ve satır sayısını söyler.
+  - **Yeni alanlar (kullanıcı kararı):** pencere dosyasına `confidence`, `stale`, `hit_at`; günlük dosyaya `≈` haftalık puan.
+  - **JSON zarfı (kullanıcı kararı):** bütün JSON dışa aktarmaları `{ "range", "generated_at", "version", "rows" }` zarfını kullanır. Bu bir biçim kırılmasıdır ve `CHANGELOG`'da belirtilir.
+  - **Tek pencere dışa aktarması (kullanıcı kararı):** çekmeceden, o pencerenin payları (oturum, proje, pay, maliyet ve "Diğer").
+  - **Pencereler listesinde limit filtresi (kullanıcı kararı):** "Liste" sekmesinde limite göre süzme; seçim adreste durur.

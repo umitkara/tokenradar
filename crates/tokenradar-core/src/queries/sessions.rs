@@ -2,6 +2,7 @@
 //! every window it touched.
 
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
 
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
@@ -30,7 +31,74 @@ pub struct SessionFilter {
     pub live_only: bool,
     /// Matches title, project name, uuid and git branch.
     pub search: Option<String>,
+    /// Only the usage in this local week day and hour, as the heat map counts it (Step 18i):
+    /// the sessions with usage in that hour of the range, their cost and tokens there only.
+    pub slot: Option<WeekSlot>,
 }
+
+/// A heat map cell: a local week day (Monday = 0) and hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WeekSlot {
+    pub weekday: u8,
+    pub hour: u8,
+}
+
+/// A [`WeekSlot`] over a range, as SQL on a bucket column: the zone's offsets are fixed per
+/// span ([`super::zone::spans`]), so the condition matches the heat map's local hours across
+/// DST changes.
+pub(crate) struct SlotSql {
+    /// `(end, offset)` of each span, oldest first; empty when the range holds no usage.
+    spans: Vec<(i64, i64)>,
+    /// Week hour, Monday 00:00 = 0; `None` for a slot outside the week.
+    target: Option<i64>,
+}
+
+impl SlotSql {
+    /// The range is clamped to the account's usage and the core's clock, as in
+    /// [`super::get_heatmap`], so an open range does not probe the zone for decades.
+    pub(crate) fn new(
+        store: &Store,
+        ctx: &QueryContext<'_>,
+        range: Option<TimeRange>,
+        slot: WeekSlot,
+    ) -> Result<Self> {
+        let (from, to) = super::bounds(range);
+        let to = to.min(ctx.now.as_millis());
+        let from = match store.earliest_bucket(ctx.account)? {
+            Some(e) => from.max(e.as_millis()),
+            None => to,
+        };
+        let spans = super::zone::spans(ctx.zone, from, to)
+            .into_iter()
+            .map(|(_, end, offset)| (end, offset))
+            .collect();
+        let target = (slot.weekday < 7 && slot.hour < 24)
+            .then(|| i64::from(slot.weekday) * 24 + i64::from(slot.hour));
+        Ok(Self { spans, target })
+    }
+
+    /// `AND …` keeping the buckets of `col` in the slot. 1970-01-01 was a Thursday, so the
+    /// local hour count plus 72 is a Monday-zero week hour.
+    pub(crate) fn condition(&self, col: &str) -> String {
+        let Some(target) = self.target.filter(|_| !self.spans.is_empty()) else {
+            return "AND 0".to_owned();
+        };
+        let offset = match self.spans.as_slice() {
+            [(_, o)] => o.to_string(),
+            spans => {
+                let mut case = String::from("CASE");
+                for (end, o) in &spans[..spans.len() - 1] {
+                    let _ = write!(case, " WHEN {col} < {end} THEN {o}");
+                }
+                let _ = write!(case, " ELSE {} END", spans[spans.len() - 1].1);
+                case
+            }
+        };
+        format!("AND (({col} + {offset}) / {HOUR_MS} + 72) % 168 = {target}")
+    }
+}
+
+const HOUR_MS: i64 = 3_600_000;
 
 /// What a session list sorts by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -224,7 +292,12 @@ struct TreeQuery {
 }
 
 impl TreeQuery {
-    fn new(ctx: &QueryContext<'_>, filter: &SessionFilter, live: &[String]) -> Self {
+    fn new(
+        ctx: &QueryContext<'_>,
+        filter: &SessionFilter,
+        live: &[String],
+        slot: Option<&SlotSql>,
+    ) -> Self {
         let (from, to) = super::bounds(filter.range);
         let mut args: Vec<Value> = vec![ctx.account.0.into(), from.into(), to.into()];
         let (family_col, family_having) = match filter.family {
@@ -276,6 +349,7 @@ impl TreeQuery {
         } else {
             super::TREE_BUCKET
         };
+        let slot = slot.map(|s| s.condition(b)).unwrap_or_default();
         // Per session in key order first, then per tree: joining `sessions` for every bucket
         // row costs more than the aggregation itself.
         let ctes = format!(
@@ -284,7 +358,7 @@ impl TreeQuery {
                       SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cache_read) AS cr,
                       SUM(u.cache_w5m + u.cache_w1h) AS cw {family_col}
                FROM usage_5m u
-               WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only}
+               WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only} {slot}
                GROUP BY u.session_id),
              u AS MATERIALIZED (
                SELECT COALESCE(s.root_id, s.id) AS root, SUM(ps.cost) AS cost,
@@ -321,7 +395,7 @@ pub fn session_totals(
         ctes,
         conditions,
         args,
-    } = TreeQuery::new(ctx, filter, live);
+    } = TreeQuery::new(ctx, filter, live, slot_sql(store, ctx, filter)?.as_ref());
     let sql = format!(
         "WITH {ctes}
          SELECT COUNT(*), COALESCE(SUM(u.cost), 0), COALESCE(SUM(u.input), 0),
@@ -371,11 +445,12 @@ pub fn list_sessions(
     let n = page_size(limit);
     let after = Cursor::decode(cursor).unwrap_or(order.dir.start());
     let (from, to) = super::bounds(filter.range);
+    let slot = slot_sql(store, ctx, filter)?;
     let TreeQuery {
         ctes,
         conditions,
         mut args,
-    } = TreeQuery::new(ctx, filter, live);
+    } = TreeQuery::new(ctx, filter, live, slot.as_ref());
     args.push(after.key.into());
     let k = args.len();
     args.push(after.id.into());
@@ -459,7 +534,7 @@ pub fn list_sessions(
         });
     store.read(|c| {
         for row in &mut items {
-            row.models = tree_models(c, row.id, from, to)?;
+            row.models = tree_models(c, row.id, from, to, slot.as_ref())?;
             row.impact_basis = impact_basis(c, ctx, row.id, from, to)?;
             row.transcript_deleted = transcript_deleted(c, row.id)?;
         }
@@ -472,15 +547,34 @@ pub fn list_sessions(
     })
 }
 
-/// Model names a session tree used in `[from, to)`, most expensive first.
-fn tree_models(c: &Connection, root: SessionId, from: i64, to: i64) -> Result<Vec<String>> {
+/// The filter's slot condition, if it has a slot.
+fn slot_sql(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    filter: &SessionFilter,
+) -> Result<Option<SlotSql>> {
+    filter
+        .slot
+        .map(|s| SlotSql::new(store, ctx, filter.range, s))
+        .transpose()
+}
+
+/// Model names a session tree used in `[from, to)` (and the slot), most expensive first.
+fn tree_models(
+    c: &Connection,
+    root: SessionId,
+    from: i64,
+    to: i64,
+    slot: Option<&SlotSql>,
+) -> Result<Vec<String>> {
+    let b = super::TREE_BUCKET;
+    let slot = slot.map(|s| s.condition(b)).unwrap_or_default();
     Ok(c.prepare_cached(&format!(
         "SELECT m.name FROM usage_5m u JOIN models m ON m.id = u.model_id
          WHERE u.account_id = (SELECT account_id FROM sessions WHERE id = ?1)
            AND u.session_id IN (SELECT id FROM sessions WHERE id = ?1 OR root_id = ?1)
-           AND {b} >= ?2 AND {b} < ?3
-         GROUP BY m.name ORDER BY SUM(u.cost_micro_usd) DESC",
-        b = super::TREE_BUCKET
+           AND {b} >= ?2 AND {b} < ?3 {slot}
+         GROUP BY m.name ORDER BY SUM(u.cost_micro_usd) DESC"
     ))?
     .query_map(params![root.0, from, to], |r| r.get(0))?
     .collect::<rusqlite::Result<_>>()?)
@@ -725,7 +819,7 @@ fn tree_row(
     let Some(mut row) = row else {
         return Ok(None);
     };
-    row.models = tree_models(c, root, 0, i64::MAX)?;
+    row.models = tree_models(c, root, 0, i64::MAX, None)?;
     row.transcript_deleted = transcript_deleted(c, root)?;
     let impact = impact_rows(c, ctx, root)?;
     let sum = |kind: LimitKind| {

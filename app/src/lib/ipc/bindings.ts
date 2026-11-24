@@ -188,6 +188,8 @@ export const commands = {
 	 *  windows and session markers.
 	 */
 	getTimeseries: (limit: LimitRef, range: TimeRange, maxPoints: number | null) => typedError<TimeSeries, string>(__TAURI_INVOKE("get_timeseries", { limit, range, maxPoints })),
+	/**  Every scoped weekly limit's series in `range` (Step 18i): the overview chart's third line. */
+	scopedSeries: (range: TimeRange) => typedError<TimeSeries[], string>(__TAURI_INVOKE("scoped_series", { range })),
 	/**  Usage per local week-day and hour in `range`. */
 	getHeatmap: (range: TimeRange, metric: HeatMetric) => typedError<Heatmap, string>(__TAURI_INVOKE("get_heatmap", { range, metric })),
 	/**
@@ -218,6 +220,8 @@ export const commands = {
 	latestDigest: () => typedError<WeeklySummary | null, string>(__TAURI_INVOKE("latest_digest")),
 	/**  Asks where to save, then writes the export there (Step 17a). `Ok(None)`: cancelled. */
 	exportData: (request: ExportRequest, format: ExportFormat, hidePaths: boolean) => typedError<string | null, string>(__TAURI_INVOKE("export_data", { request, format, hidePaths })),
+	/**  How many rows `export_data` would write for `request` (Step 18i). */
+	exportRows: (request: ExportRequest) => typedError<number, string>(__TAURI_INVOKE("export_rows", { request })),
 	/**  The overview page: this week against the last, top sessions and projects, plan value. */
 	getOverview: () => typedError<Overview, string>(__TAURI_INVOKE("get_overview")),
 	getMuted: () => __TAURI_INVOKE<boolean>("get_muted"),
@@ -681,7 +685,13 @@ export type EstimateReason =
 export type ExportFormat = "csv" | "json";
 
 /**  What to export: the list a page shows. */
-export type ExportRequest = { kind: "sessions"; filter: SessionFilter } | { kind: "projects"; filter: ProjectFilter } | { kind: "windows"; range: TimeRange | null } | { kind: "daily"; range: TimeRange };
+export type ExportRequest = { kind: "sessions"; filter: SessionFilter } | { kind: "projects"; filter: ProjectFilter } | 
+/**  The windows list, of one limit or all (the limit since Step 18i). */
+{ kind: "windows"; range: TimeRange | null; limit: LimitRef | null } | 
+/**  The weekly cycles tab, one row per weekly window (Step 18i). */
+{ kind: "weeks"; range: TimeRange } | 
+/**  One window's shares, from its drawer (Step 18i). */
+{ kind: "window"; id: number } | { kind: "daily"; range: TimeRange };
 
 export type FailedStage = "check" | "install";
 
@@ -1111,6 +1121,11 @@ export type MixWeek = {
 	total: MicroUsd,
 	/**  Cost per [`MixTrend::families`] entry, same order. */
 	parts: MicroUsd[],
+	/**
+	 *  The weekly window (whole account) that overlaps this calendar week the most: a click on
+	 *  the week opens it (Step 18i). `None` without one.
+	 */
+	window_id: number | null,
 };
 
 /**
@@ -1259,6 +1274,18 @@ export type PaceBand = {
 	to: Timestamp,
 };
 
+/**
+ *  A scoped weekly limit (e.g. Fable) open now, on this week's x (Step 18i, ADR-079): the
+ *  overview chart's optional third line.
+ */
+export type PaceScoped = {
+	scope: Scope,
+	window_id: number,
+	/**  One per [`WeekPace::offsets`], from this week's start; `None` where not known. */
+	values: (number | null)[],
+	at_now: number | null,
+};
+
 /**  One limit's use against the time gone (ADR-044). */
 export type PaceView = {
 	kind: LimitKind,
@@ -1326,6 +1353,26 @@ export type PanelSnapshot = {
  *  and the chart.
  */
 export type PanelView = "summary" | "detail";
+
+/**
+ *  "What made this peak" (Step 18i): the largest session share and the largest three
+ *  together, each as a part of the window's total. Both are `≈`: they come from attribution.
+ */
+export type PeakCause = {
+	session_id: SessionId,
+	name: SessionName,
+	/**  The largest session's part of the total, 0–100. */
+	top_share: number | null,
+	/**
+	 *  Sessions the second figure adds up: at most [`CAUSE_SESSIONS`], fewer when the window
+	 *  has fewer; 1 means there is no second figure.
+	 */
+	sessions: number,
+	/**  Their part of the total, 0–100. */
+	sessions_share: number | null,
+	/**  Parts of the `≈` points total ("Other" included); else of the sessions' cost. */
+	unit: ContribUnit,
+};
 
 export type PeriodMark = {
 	at: Timestamp,
@@ -1782,6 +1829,11 @@ export type SessionFilter = {
 	live_only: boolean,
 	/**  Matches title, project name, uuid and git branch. */
 	search: string | null,
+	/**
+	 *  Only the usage in this local week day and hour, as the heat map counts it (Step 18i):
+	 *  the sessions with usage in that hour of the range, their cost and tokens there only.
+	 */
+	slot: WeekSlot | null,
 };
 
 /**  Row id in `sessions`. */
@@ -1920,6 +1972,8 @@ export type Severity = "ok" | "warn" | "crit";
 /**  One session tree's part of a window. */
 export type ShareRow = {
 	session_id: SessionId,
+	/**  Claude Code's session id (the window export names it, Step 18i). */
+	uuid: string,
 	name: SessionName,
 	project: ProjectRef | null,
 	/**  `≈` points; `None` when the window has no percentage to split. */
@@ -2362,8 +2416,16 @@ export type WeekPace = {
 	band: PaceBand | null,
 	/**  Previous weeks in the span without readings (estimated), left out. */
 	unmeasured: number,
+	/**  Scoped weekly limits open now with readings, by scope. */
+	scoped: PaceScoped[],
 	/**  When the query ran (the core's clock). */
 	generated_at: Timestamp,
+};
+
+/**  A heat map cell: a local week day (Monday = 0) and hour. */
+export type WeekSlot = {
+	weekday: number,
+	hour: number,
 };
 
 /**  The week the overview is about. */
@@ -2473,6 +2535,11 @@ export type WindowDetail = {
 	contrib: Contrib,
 	/**  Notifications fired for this window (the log keeps 30 days). */
 	alerts: AlertRow[],
+	/**  The same limit's window before and after this one (Step 18i); `None` at either end. */
+	previous: number | null,
+	next: number | null,
+	/**  What made the peak (Step 18i): `None` for an estimated window or without shares. */
+	cause: PeakCause | null,
 	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
 	generated_at: Timestamp,
 };

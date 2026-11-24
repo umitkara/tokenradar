@@ -219,6 +219,7 @@ export function windowDetailDemo(now: number): WindowDetail {
     window: w,
     shares: names.map((text, k) => ({
       session_id: 2000 + k,
+      uuid: `${(0xa1b2c3d4 + k).toString(16)}-demo`,
       name: { text, fallback: k === 3 },
       project: { id: 100 + k, name: PROJECTS[k] ?? "" },
       percent: shares[k] ?? 0,
@@ -242,6 +243,17 @@ export function windowDetailDemo(now: number): WindowDetail {
       { rule: "projection", threshold: null, at: w.starts_at + 4 * DAY + 6 * HOUR },
       { rule: "threshold", threshold: 90, at: w.starts_at + 5 * DAY },
     ],
+    previous: w.id - 1,
+    next: w.id + 1,
+    // Parts of the total (shares and Other: 88 points), as `peak_cause` computes them.
+    cause: {
+      session_id: 2000,
+      name: { text: names[0] ?? "", fallback: false },
+      top_share: (31 / 88) * 100,
+      sessions: 3,
+      sessions_share: ((31 + 22 + 14) / 88) * 100,
+      unit: "percent",
+    },
   };
 }
 
@@ -325,7 +337,13 @@ export function mixDemo(now: number): MixTrend {
       const haiku = (4 + r() * 3) * USD;
       const other = r() * 2 * USD;
       const parts = [opus, fable, sonnet, haiku, other].map(Math.round);
-      return { starts_at: start + i * WEEK, total: parts.reduce((a, b) => a + b, 0), parts };
+      return {
+        starts_at: start + i * WEEK,
+        total: parts.reduce((a, b) => a + b, 0),
+        parts,
+        // The weeks demo numbers windows 900 down (newest first).
+        window_id: 889 + i,
+      };
     }),
   };
 }

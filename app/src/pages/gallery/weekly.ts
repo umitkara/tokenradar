@@ -114,6 +114,7 @@ export function paceDemo(now: number, previous: number): WeekPace {
     lines,
     band,
     unmeasured: previous > 0 ? 1 : 0,
+    scoped: [],
     generated_at: now,
   };
 }
@@ -214,7 +215,12 @@ export function mixSingleDemo(now: number): MixTrend {
     generated_at: now,
     families: ["opus", "fable", "sonnet", null],
     weeks: [
-      { starts_at: weekStart(now), total: 100 * USD, parts: [58, 24, 16, 2].map((v) => v * USD) },
+      {
+        starts_at: weekStart(now),
+        total: 100 * USD,
+        parts: [58, 24, 16, 2].map((v) => v * USD),
+        window_id: 900,
+      },
     ],
   };
 }

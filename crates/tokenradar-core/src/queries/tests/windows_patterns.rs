@@ -342,9 +342,10 @@ fn csv_export_is_excel_friendly_and_can_hide_paths() {
     )
     .expect("json");
     let v: serde_json::Value = serde_json::from_slice(&json).expect("json");
-    assert_eq!(v[0]["date"], "2026-11-04");
-    assert_eq!(v[0]["cost_usd"], 1.5);
-    assert_eq!(v[0]["sessions"], 1);
+    assert_eq!(v["kind"], "daily");
+    assert_eq!(v["rows"][0]["date"], "2026-11-04");
+    assert_eq!(v["rows"][0]["cost_usd"], 1.5);
+    assert_eq!(v["rows"][0]["sessions"], 1);
     let daily = export(
         &e.store,
         &ctx,
@@ -357,17 +358,21 @@ fn csv_export_is_excel_friendly_and_can_hide_paths() {
     .expect("csv");
     let text = String::from_utf8(daily).expect("utf-8");
     assert!(
-        text.contains("\r\n2026-11-04;1;1,50;100;10;0;0\r\n"),
-        "local day, Turkish numbers: {text}"
+        text.contains("\r\n2026-11-04;1;1,50;100;10;0;0;\r\n"),
+        "local day, Turkish numbers, no points without a calibration: {text}"
     );
 
     let windows = export(
         &e.store,
         &ctx,
-        &ExportRequest::Windows { range: None },
+        &ExportRequest::Windows {
+            range: None,
+            limit: None,
+        },
         ExportFormat::Json,
         &opts(false, Locale::En),
     )
     .expect("json");
-    assert_eq!(&windows[..], b"[]\n");
+    let v: serde_json::Value = serde_json::from_slice(&windows).expect("json");
+    assert_eq!(v["rows"], serde_json::json!([]));
 }

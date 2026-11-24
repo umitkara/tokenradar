@@ -1046,5 +1046,6 @@ fn projects_weekly_is_a_per_window_average() {
 }
 
 mod digest;
+mod drilldown;
 mod lists;
 mod windows_patterns;

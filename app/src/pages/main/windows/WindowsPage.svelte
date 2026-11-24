@@ -224,7 +224,7 @@ const missing = $derived(
     <Segmented value={current.tab} options={tabs} label={t("windows-tabs")} onchange={(tab: WindowsTab) => apply({ tab })} />
     <SpanFilter value={current} onchange={apply} />
     <span class="grow"></span>
-    <ExportButton kind="windows" request={() => ({ kind: "windows", range: range ?? spanRange(current, new Date()) })} />
+    <ExportButton kind="windows" request={() => ({ kind: "windows", range: range ?? spanRange(current, new Date()), limit: null })} />
   </search>
 
   {#if digest && DigestCard}

@@ -319,7 +319,7 @@ fn project_totals_match_the_list_and_the_export() {
     };
     let json = export(&e.store, &ctx, &req, ExportFormat::Json, &opts).expect("json");
     let v: serde_json::Value = serde_json::from_slice(&json).expect("json");
-    let items = v.as_array().expect("rows");
+    let items = v["rows"].as_array().expect("rows");
     assert_eq!(items.len(), totals.projects as usize);
     #[allow(clippy::cast_precision_loss)]
     let want = totals.cost.0 as f64 / 1e6;
@@ -369,7 +369,7 @@ fn project_totals_match_the_list_and_the_export() {
     )
     .expect("json");
     let v: serde_json::Value = serde_json::from_slice(&sessions).expect("json");
-    assert_eq!(v.as_array().map(Vec::len), Some(1));
+    assert_eq!(v["rows"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]

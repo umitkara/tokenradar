@@ -17,7 +17,7 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{QueryContext, Result, TimeRange};
-use crate::domain::{LimitKind, Timestamp};
+use crate::domain::{LimitKind, LimitRef, Scope, Timestamp};
 use crate::limits::fusion;
 use crate::store::{Store, WINDOW_MATCH_TOLERANCE_MS};
 
@@ -191,6 +191,17 @@ pub struct PaceWeek {
     pub at_now: Option<f64>,
 }
 
+/// A scoped weekly limit (e.g. Fable) open now, on this week's x (Step 18i, ADR-079): the
+/// overview chart's optional third line.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+pub struct PaceScoped {
+    pub scope: Scope,
+    pub window_id: i64,
+    /// One per [`WeekPace::offsets`], from this week's start; `None` where not known.
+    pub values: Vec<Option<f64>>,
+    pub at_now: Option<f64>,
+}
+
 /// The lowest and highest value of the older weeks, one per offset.
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct PaceBand {
@@ -223,6 +234,8 @@ pub struct WeekPace {
     pub band: Option<PaceBand>,
     /// Previous weeks in the span without readings (estimated), left out.
     pub unmeasured: u32,
+    /// Scoped weekly limits open now with readings, by scope.
+    pub scoped: Vec<PaceScoped>,
     /// When the query ran (the core's clock).
     pub generated_at: Timestamp,
 }
@@ -254,9 +267,19 @@ pub fn week_pace(store: &Store, ctx: &QueryContext<'_>, weeks: u32) -> Result<We
         .map(|(w, p)| known(p, w.starts_at, w.resets_at.min(now + 1) - w.starts_at))
         .collect();
 
+    // Scoped limits open now, on this week's x (they reset with it, give or take).
+    let scoped = match starts_at {
+        Some(start) => scoped_segments(store, ctx, start)?,
+        None => Vec::new(),
+    };
+
     // The shared x: every place a value starts or stops, to the minute, and now.
     let mut grid: BTreeSet<i64> = BTreeSet::new();
-    for s in segments.iter().flatten() {
+    for s in segments
+        .iter()
+        .chain(scoped.iter().map(|(_, _, seg)| seg))
+        .flatten()
+    {
         grid.insert(s.0 / MINUTE_MS * MINUTE_MS);
         grid.insert(s.1 / MINUTE_MS * MINUTE_MS);
     }
@@ -294,28 +317,17 @@ pub fn week_pace(store: &Store, ctx: &QueryContext<'_>, weeks: u32) -> Result<We
     }
     let older = built.split_off(built.len().min(PACE_LINES));
     let lines = built.into_iter().map(|(_, p)| p).collect();
-    let band = (!older.is_empty()).then(|| {
-        let mut low = Vec::with_capacity(offsets.len());
-        let mut high = Vec::with_capacity(offsets.len());
-        for i in 0..offsets.len() {
-            let vals = older.iter().filter_map(|(_, p)| p.values[i]);
-            let (lo, hi) = vals.fold((None, None), |(lo, hi): (Option<f64>, Option<f64>), v| {
-                (
-                    Some(lo.map_or(v, |l| l.min(v))),
-                    Some(hi.map_or(v, |h| h.max(v))),
-                )
-            });
-            low.push(lo);
-            high.push(hi);
-        }
-        PaceBand {
-            low,
-            high,
-            weeks: u32::try_from(older.len()).unwrap_or(u32::MAX),
-            from: older.last().map_or(ctx.now, |(_, p)| p.starts_at),
-            to: older.first().map_or(ctx.now, |(_, p)| p.resets_at),
-        }
-    });
+    let older: Vec<PaceWeek> = older.into_iter().map(|(_, p)| p).collect();
+    let band = band_of(&older, offsets.len(), ctx.now);
+    let scoped = scoped
+        .into_iter()
+        .map(|(scope, window_id, seg)| PaceScoped {
+            scope,
+            window_id,
+            values: offsets.iter().map(|&x| value_at(&seg, x)).collect(),
+            at_now: now_offset.and_then(|n| value_at(&seg, n)),
+        })
+        .collect();
     Ok(WeekPace {
         starts_at: starts_at.map(Timestamp::from_millis),
         resets_at: open.map(|w| Timestamp::from_millis(w.resets_at)),
@@ -325,8 +337,119 @@ pub fn week_pace(store: &Store, ctx: &QueryContext<'_>, weeks: u32) -> Result<We
         lines,
         band,
         unmeasured,
+        scoped,
         generated_at: ctx.now,
     })
+}
+
+/// The lowest and highest value of `older` (newest first) at each of `n` offsets; `None`
+/// without older weeks.
+fn band_of(older: &[PaceWeek], n: usize, now: Timestamp) -> Option<PaceBand> {
+    if older.is_empty() {
+        return None;
+    }
+    let mut low = Vec::with_capacity(n);
+    let mut high = Vec::with_capacity(n);
+    for i in 0..n {
+        let vals = older.iter().filter_map(|p| p.values[i]);
+        let (lo, hi) = vals.fold((None, None), |(lo, hi): (Option<f64>, Option<f64>), v| {
+            (
+                Some(lo.map_or(v, |l| l.min(v))),
+                Some(hi.map_or(v, |h| h.max(v))),
+            )
+        });
+        low.push(lo);
+        high.push(hi);
+    }
+    Some(PaceBand {
+        low,
+        high,
+        weeks: u32::try_from(older.len()).unwrap_or(u32::MAX),
+        from: older.last().map_or(now, |p| p.starts_at),
+        to: older.first().map_or(now, |p| p.resets_at),
+    })
+}
+
+/// A scoped limit's known values on this week's x: `(scope, window id, segments)`.
+type ScopedSegments = (Scope, i64, Vec<(i64, i64, f64)>);
+
+/// The scoped limits open now with a known value, as offsets from `start` (this week's).
+fn scoped_segments(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    start: i64,
+) -> Result<Vec<ScopedSegments>> {
+    let now = ctx.now.as_millis();
+    let mut out = Vec::new();
+    for (scope, w) in open_scoped(store, ctx)? {
+        let points = scoped_readings(store, ctx, &scope, &w)?;
+        let seg = known(&points, start, w.resets_at.min(now + 1) - start);
+        if !seg.is_empty() {
+            out.push((scope, w.id, seg));
+        }
+    }
+    Ok(out)
+}
+
+/// Measured scoped weekly windows open at `now`, by scope.
+fn open_scoped(store: &Store, ctx: &QueryContext<'_>) -> Result<Vec<(Scope, Week)>> {
+    let rows: Vec<(String, Week)> = store.read(|c| {
+        Ok(c.prepare_cached(&format!(
+            "SELECT scope, {WEEK_COLUMNS} FROM limit_windows
+             WHERE account_id = ?1 AND limit_kind = 'weekly_scoped' AND scope IS NOT NULL
+               AND estimated = 0 AND starts_at <= ?2 AND resets_at > ?2
+             ORDER BY scope, resets_at"
+        ))?
+        .query_map(params![ctx.account.0, ctx.now.as_millis()], |r| {
+            Ok((
+                r.get(0)?,
+                Week {
+                    id: r.get(1)?,
+                    starts_at: r.get(2)?,
+                    resets_at: r.get(3)?,
+                    estimated: r.get::<_, i64>(4)? != 0,
+                    peak: r.get(5)?,
+                },
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+    })?;
+    let mut out: Vec<(Scope, Week)> = Vec::new();
+    for (scope, w) in rows {
+        let Ok(scope) = scope.parse::<Scope>() else {
+            continue;
+        };
+        if out.last().is_none_or(|(s, _)| *s != scope) {
+            out.push((scope, w));
+        }
+    }
+    Ok(out)
+}
+
+/// Fused readings `(at, percent)` of one scoped window, oldest first and unthinned.
+fn scoped_readings(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    scope: &Scope,
+    w: &Week,
+) -> Result<Vec<(i64, f64)>> {
+    let snaps = store.snapshots_between(
+        ctx.account,
+        Timestamp::from_millis(w.starts_at),
+        Timestamp::from_millis(w.resets_at + WINDOW_MATCH_TOLERANCE_MS),
+    )?;
+    let limit = LimitRef::new(LimitKind::WeeklyScoped, Some(scope.clone()));
+    let end = ctx.now.min(Timestamp::from_millis(w.resets_at));
+    Ok(crate::limits::history::window_readings(
+        &limit,
+        Timestamp::from_millis(w.resets_at),
+        w.resets_at - w.starts_at,
+        &snaps,
+        end,
+    )
+    .into_iter()
+    .map(|r| (r.at.as_millis(), r.percent))
+    .collect())
 }
 
 /// The first reading at or above a threshold in a closed week.

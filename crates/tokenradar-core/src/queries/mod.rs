@@ -62,24 +62,27 @@ pub use projects::{
     ProjectRow, ProjectSort, ProjectTotals, ProjectTree, ProjectWeek, get_project, list_projects,
     list_projects_for_export, project_choices, project_dir, project_totals, project_tree,
 };
+pub(crate) use series::percent_weight;
 pub use series::{
     HeatCell, HeatMetric, Heatmap, SeriesPoint, SessionMarker, TimeSeries, WindowBand, get_heatmap,
-    get_timeseries,
+    get_timeseries, scoped_series,
 };
 pub use sessions::{
     CacheStats, CwdRow, EffortRow, ImpactRow, SessionDetail, SessionFilter, SessionOrder,
-    SessionPage, SessionRow, SessionSort, SessionTotals, SubagentRow, TimelineBucket, get_session,
-    get_session_impact, list_sessions, session_dirs, session_totals,
+    SessionPage, SessionRow, SessionSort, SessionTotals, SubagentRow, TimelineBucket, WeekSlot,
+    get_session, get_session_impact, list_sessions, session_dirs, session_totals,
 };
 pub use temp::temp_like_patterns;
 pub use weekly::{
-    Crossing, HOLD_MS, MAX_PACE_WEEKS, MIN_TYPICAL_WEEKS, PACE_LINES, PaceBand, PaceWeek,
-    THRESHOLDS, ThresholdDays, ThresholdWeek, TypicalDay, WeekPace, threshold_days, week_pace,
-    week_span,
+    Crossing, HOLD_MS, MAX_PACE_WEEKS, MIN_TYPICAL_WEEKS, PACE_LINES, PaceBand, PaceScoped,
+    PaceWeek, THRESHOLDS, ThresholdDays, ThresholdWeek, TypicalDay, WeekPace, threshold_days,
+    week_pace, week_span,
 };
+pub(crate) use windows::hit_at;
 pub use windows::{
-    AlertRow, CONTRIB_SESSIONS, Contrib, ContribSeries, ContribUnit, OtherView, ShareRow,
-    WindowDetail, WindowFilter, WindowPage, WindowRow, get_window, list_windows,
+    AlertRow, CAUSE_SESSIONS, CONTRIB_SESSIONS, Contrib, ContribSeries, ContribUnit, OtherView,
+    PeakCause, ShareRow, WindowDetail, WindowFilter, WindowPage, WindowRow, get_window,
+    list_windows,
 };
 pub(crate) use zone::spans as local_spans;
 pub use zone::{

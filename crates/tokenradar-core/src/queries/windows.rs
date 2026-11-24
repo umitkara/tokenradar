@@ -64,6 +64,8 @@ pub struct WindowPage {
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct ShareRow {
     pub session_id: SessionId,
+    /// Claude Code's session id (the window export names it, Step 18i).
+    pub uuid: String,
     pub name: SessionName,
     pub project: Option<ProjectRef>,
     /// `≈` points; `None` when the window has no percentage to split.
@@ -97,9 +99,34 @@ pub struct WindowDetail {
     pub contrib: Contrib,
     /// Notifications fired for this window (the log keeps 30 days).
     pub alerts: Vec<AlertRow>,
+    /// The same limit's window before and after this one (Step 18i); `None` at either end.
+    pub previous: Option<i64>,
+    pub next: Option<i64>,
+    /// What made the peak (Step 18i): `None` for an estimated window or without shares.
+    pub cause: Option<PeakCause>,
     /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
     pub generated_at: Timestamp,
 }
+
+/// "What made this peak" (Step 18i): the largest session share and the largest three
+/// together, each as a part of the window's total. Both are `≈`: they come from attribution.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+pub struct PeakCause {
+    pub session_id: SessionId,
+    pub name: SessionName,
+    /// The largest session's part of the total, 0–100.
+    pub top_share: f64,
+    /// Sessions the second figure adds up: at most [`CAUSE_SESSIONS`], fewer when the window
+    /// has fewer; 1 means there is no second figure.
+    pub sessions: u32,
+    /// Their part of the total, 0–100.
+    pub sessions_share: f64,
+    /// Parts of the `≈` points total ("Other" included); else of the sessions' cost.
+    pub unit: ContribUnit,
+}
+
+/// Sessions the second figure of [`PeakCause`] adds up.
+pub const CAUSE_SESSIONS: usize = 3;
 
 /// What [`Contrib`] values count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -331,6 +358,12 @@ pub fn get_window(store: &Store, ctx: &QueryContext<'_>, id: i64) -> Result<Opti
     };
     let contrib = contrib(store, ctx, &window, &shares)?;
     let alerts = alerts(store, &window)?;
+    let (previous, next) = store.read(|c| neighbors(c, ctx, &window))?;
+    let cause = if window.estimated {
+        None
+    } else {
+        peak_cause(&shares, stored.run.total_percent)
+    };
     Ok(Some(WindowDetail {
         generated_at: ctx.now,
         window,
@@ -339,7 +372,106 @@ pub fn get_window(store: &Store, ctx: &QueryContext<'_>, id: i64) -> Result<Opti
         points,
         contrib,
         alerts,
+        previous,
+        next,
+        cause,
     }))
+}
+
+/// The same limit's windows just before and after `w`, by start (then id).
+fn neighbors(
+    c: &Connection,
+    ctx: &QueryContext<'_>,
+    w: &WindowRow,
+) -> Result<(Option<i64>, Option<i64>)> {
+    use rusqlite::OptionalExtension;
+    let scope = w.scope.as_ref().map(ToString::to_string);
+    let side = |cmp: &str, dir: &str| -> Result<Option<i64>> {
+        Ok(c.prepare_cached(&format!(
+            "SELECT id FROM limit_windows
+             WHERE account_id = ?1 AND limit_kind = ?2 AND scope IS ?3
+               AND (starts_at {cmp} ?4 OR (starts_at = ?4 AND id {cmp} ?5))
+             ORDER BY starts_at {dir}, id {dir} LIMIT 1"
+        ))?
+        .query_row(
+            rusqlite::params![
+                ctx.account.0,
+                w.kind.as_str(),
+                scope,
+                w.starts_at.as_millis(),
+                w.id
+            ],
+            |r| r.get(0),
+        )
+        .optional()?)
+    };
+    Ok((side("<", "DESC")?, side(">", "ASC")?))
+}
+
+/// The largest share and the largest three, as parts of the window's points total when the
+/// shares have points, else of the sessions' cost. `None` without a positive total.
+pub(crate) fn peak_cause(shares: &[ShareRow], total_percent: Option<f64>) -> Option<PeakCause> {
+    let top = shares.first()?;
+    let points = shares.iter().any(|s| s.percent.is_some());
+    #[allow(clippy::cast_precision_loss)]
+    let value = |s: &ShareRow| {
+        if points {
+            s.percent.unwrap_or(0.0)
+        } else {
+            s.cost.0 as f64
+        }
+    };
+    let total = if points {
+        total_percent.unwrap_or_else(|| shares.iter().map(value).sum())
+    } else {
+        shares.iter().map(value).sum()
+    };
+    if total <= 0.0 || value(top) <= 0.0 {
+        return None;
+    }
+    let group = &shares[..shares.len().min(CAUSE_SESSIONS)];
+    Some(PeakCause {
+        session_id: top.session_id,
+        name: top.name.clone(),
+        top_share: value(top) / total * 100.0,
+        sessions: u32::try_from(group.len()).unwrap_or(0),
+        sessions_share: group.iter().map(value).sum::<f64>() / total * 100.0,
+        unit: if points {
+            ContribUnit::Percent
+        } else {
+            ContribUnit::Cost
+        },
+    })
+}
+
+/// The first fused reading at or above 100 % in a measured window, unthinned; `None` for a
+/// window that did not hit its limit.
+pub(crate) fn hit_at(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    w: &WindowRow,
+) -> Result<Option<Timestamp>> {
+    if w.hit_limit != Some(true) {
+        return Ok(None);
+    }
+    let snaps = store.snapshots_between(
+        ctx.account,
+        w.starts_at,
+        w.resets_at
+            .saturating_add_millis(crate::store::WINDOW_MATCH_TOLERANCE_MS),
+    )?;
+    let limit = LimitRef::new(w.kind.clone(), w.scope.clone());
+    let length = w.resets_at.as_millis() - w.starts_at.as_millis();
+    Ok(window_readings(
+        &limit,
+        w.resets_at,
+        length,
+        &snaps,
+        ctx.now.min(w.resets_at),
+    )
+    .into_iter()
+    .find(|r| r.percent >= 100.0)
+    .map(|r| r.at))
 }
 
 /// Each named session's share (or cost) accumulated like its cost, bucket by bucket.
@@ -490,6 +622,7 @@ fn share_rows(store: &Store, stored: &StoredAttribution) -> Result<Vec<ShareRow>
                 })?;
             out.push(ShareRow {
                 session_id: share.root,
+                uuid: uuid.clone(),
                 name: session_name(title.as_deref(), pname.as_deref(), &uuid),
                 project: pid.zip(pname).map(|(id, name)| ProjectRef {
                     id: crate::domain::ProjectId(id),

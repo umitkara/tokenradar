@@ -120,6 +120,25 @@ pub fn export(
     Ok(Some(path.display().to_string()))
 }
 
+/// How many rows [`export`] would write for `request` (Step 18i): the dialog names it.
+pub fn export_rows(app: &AppHandle, request: &ExportRequest) -> Result<u32, String> {
+    use tauri::Manager as _;
+    let locale = app.state::<crate::prefs::Prefs>().locale();
+    let temp = match request {
+        ExportRequest::Projects { filter } => temp_patterns(filter),
+        _ => Vec::new(),
+    };
+    run(app, |q, ctx| {
+        let opts = tokenradar_core::export::ExportOptions {
+            hide_paths: false,
+            locale,
+            temp: &temp,
+            live: &q.live,
+        };
+        tokenradar_core::export::row_count(&q.store, ctx, request, &opts)
+    })
+}
+
 fn prepare(app: &AppHandle) -> Option<Query> {
     let store = core_bridge::store(app)?;
     let snapshot = core_bridge::panel_snapshot(app)?;

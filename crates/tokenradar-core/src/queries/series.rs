@@ -205,6 +205,37 @@ fn markers(
     })
 }
 
+/// Every scoped weekly limit (e.g. Fable) with readings or windows in `range`, by scope: the
+/// overview chart's optional third line over 7 and 30 days (Step 18i, ADR-079).
+pub fn scoped_series(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    range: TimeRange,
+) -> Result<Vec<TimeSeries>> {
+    let scopes: Vec<String> = store.read(|c| {
+        Ok(c.prepare_cached(
+            "SELECT DISTINCT scope FROM limit_windows
+             WHERE account_id = ?1 AND limit_kind = 'weekly_scoped' AND scope IS NOT NULL
+               AND resets_at > ?2 AND starts_at < ?3
+             ORDER BY scope",
+        )?
+        .query_map(params![ctx.account.0, range.from, range.to], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+    })?;
+    let mut out = Vec::new();
+    for scope in scopes {
+        let Ok(scope) = scope.parse() else {
+            continue;
+        };
+        let limit = LimitRef::new(LimitKind::WeeklyScoped, Some(scope));
+        let s = get_timeseries(store, ctx, &limit, range, None)?;
+        if !s.points.is_empty() || !s.windows.is_empty() {
+            out.push(s);
+        }
+    }
+    Ok(out)
+}
+
 /// What a heat map cell adds up.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]

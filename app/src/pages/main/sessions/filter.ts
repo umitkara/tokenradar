@@ -224,6 +224,7 @@ export function toFilter(f: SessionQuery, now: Date, locked: number | null = nul
     family: f.family,
     live_only: f.live,
     search: search === "" ? null : search,
+    slot: null,
   };
 }
 

@@ -37,6 +37,7 @@ function pace(previous: number, over: Partial<WeekPace> = {}): WeekPace {
         ? { low: [0, 5, 9], high: [0, 30, 44], weeks: previous - 4, from: 0, to: 1 }
         : null,
     unmeasured: 0,
+    scoped: [],
     generated_at: start + DAY,
     ...over,
   };

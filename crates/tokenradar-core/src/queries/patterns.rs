@@ -221,6 +221,9 @@ pub struct MixWeek {
     pub total: MicroUsd,
     /// Cost per [`MixTrend::families`] entry, same order.
     pub parts: Vec<MicroUsd>,
+    /// The weekly window (whole account) that overlaps this calendar week the most: a click on
+    /// the week opens it (Step 18i). `None` without one.
+    pub window_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
@@ -296,14 +299,28 @@ pub fn model_mix_trend(
         .collect();
     let first_week = week_of(from.as_millis() + ctx.zone.offset_ms(from));
     let last_week = week_of(to.as_millis() + ctx.zone.offset_ms(to));
+    let start_of = |wk: i64| to_utc(ctx.zone, (wk * 7 - 3 + week_start) * DAY_MS);
+    let windows = weekly_windows(
+        store,
+        ctx,
+        start_of(first_week).as_millis(),
+        start_of(last_week + 1).as_millis(),
+    )?;
     let weeks = (first_week..=last_week)
         .map(|wk| {
             let c = cost.get(&wk).copied().unwrap_or_default();
-            let local = (wk * 7 - 3 + week_start) * DAY_MS;
+            let (a, b) = (start_of(wk).as_millis(), start_of(wk + 1).as_millis());
+            let window_id = windows
+                .iter()
+                .map(|&(id, s, e)| (id, e.min(b) - s.max(a)))
+                .filter(|&(_, overlap)| overlap > 0)
+                .max_by_key(|&(id, overlap)| (overlap, id))
+                .map(|(id, _)| id);
             MixWeek {
-                starts_at: to_utc(ctx.zone, local),
+                starts_at: start_of(wk),
                 total: MicroUsd(c.iter().sum()),
                 parts: used.iter().map(|&i| MicroUsd(c[i])).collect(),
+                window_id,
             }
         })
         .collect();
@@ -311,5 +328,25 @@ pub fn model_mix_trend(
         generated_at: ctx.now,
         families: used.iter().map(|&i| MIX_ORDER.get(i).copied()).collect(),
         weeks,
+    })
+}
+
+/// `(id, starts_at, resets_at)` of the whole-account weekly windows overlapping `[from, to)`.
+fn weekly_windows(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    from: i64,
+    to: i64,
+) -> Result<Vec<(i64, i64, i64)>> {
+    store.read(|c| {
+        Ok(c.prepare_cached(
+            "SELECT id, starts_at, resets_at FROM limit_windows
+             WHERE account_id = ?1 AND limit_kind = 'weekly_all' AND scope IS NULL
+               AND resets_at > ?2 AND starts_at < ?3",
+        )?
+        .query_map(params![ctx.account.0, from, to], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
     })
 }

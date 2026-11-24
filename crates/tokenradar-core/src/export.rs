@@ -1,5 +1,6 @@
-//! Export of sessions, projects, windows and daily totals as CSV or JSON (Step 17a, ADR-070;
-//! projects since Step 18h).
+//! Export of sessions, projects, windows, weekly cycles, one window's shares and daily totals
+//! as CSV or JSON (Step 17a, ADR-070; projects since Step 18h; cycles, one window and the JSON
+//! envelope since Step 18i, ADR-079).
 //!
 //! - **Metadata and usage only:** names, projects, times, models, tokens, cost and shares.
 //!   Project paths are included unless the caller hides them.
@@ -7,7 +8,9 @@
 //!   (where `,` is the decimal separator), `,` and a decimal point in English. Headers are in
 //!   the chosen language; times are local `YYYY-MM-DD HH:MM`. A text cell that starts like a
 //!   formula gets a leading `'`, so a session title cannot run as one in a spreadsheet.
-//! - **JSON for programs:** English keys, ISO 8601 UTC times, plain numbers.
+//! - **JSON for programs:** English keys, ISO 8601 UTC times, plain numbers. The rows sit in
+//!   an envelope that says what they are: `{ kind, format, version, generated_at, range,
+//!   rows }`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,7 +20,7 @@ use serde_json::{Value, json};
 use specta::Type;
 use tokenradar_i18n::{Domain, Locale, Localizer};
 
-use crate::domain::{LimitKind, MicroUsd, Timestamp};
+use crate::domain::{LimitKind, LimitRef, MicroUsd, Timestamp};
 use crate::queries::{
     self, ProjectFilter, QueryContext, SessionFilter, SessionSort, TimeRange, WindowFilter,
     WindowRow,
@@ -44,10 +47,28 @@ impl ExportFormat {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ExportRequest {
-    Sessions { filter: SessionFilter },
-    Projects { filter: ProjectFilter },
-    Windows { range: Option<TimeRange> },
-    Daily { range: TimeRange },
+    Sessions {
+        filter: SessionFilter,
+    },
+    Projects {
+        filter: ProjectFilter,
+    },
+    /// The windows list, of one limit or all (the limit since Step 18i).
+    Windows {
+        range: Option<TimeRange>,
+        limit: Option<LimitRef>,
+    },
+    /// The weekly cycles tab, one row per weekly window (Step 18i).
+    Weeks {
+        range: TimeRange,
+    },
+    /// One window's shares, from its drawer (Step 18i).
+    Window {
+        id: i64,
+    },
+    Daily {
+        range: TimeRange,
+    },
 }
 
 impl ExportRequest {
@@ -57,7 +78,21 @@ impl ExportRequest {
             Self::Sessions { .. } => "tokenradar-sessions",
             Self::Projects { .. } => "tokenradar-projects",
             Self::Windows { .. } => "tokenradar-windows",
+            Self::Weeks { .. } => "tokenradar-weeks",
+            Self::Window { .. } => "tokenradar-window",
             Self::Daily { .. } => "tokenradar-daily",
+        }
+    }
+
+    /// The JSON envelope's `kind`.
+    const fn kind(&self) -> &'static str {
+        match self {
+            Self::Sessions { .. } => "sessions",
+            Self::Projects { .. } => "projects",
+            Self::Windows { .. } => "windows",
+            Self::Weeks { .. } => "weeks",
+            Self::Window { .. } => "window",
+            Self::Daily { .. } => "daily",
         }
     }
 }
@@ -100,17 +135,45 @@ pub fn export(
     format: ExportFormat,
     opts: &ExportOptions<'_>,
 ) -> Result<Vec<u8>, StoreError> {
-    let table = match request {
-        ExportRequest::Sessions { filter } => sessions(store, ctx, filter, opts)?,
-        ExportRequest::Projects { filter } => projects(store, ctx, filter, opts)?,
-        ExportRequest::Windows { range } => windows(store, ctx, *range)?,
-        ExportRequest::Daily { range } => daily(store, ctx, *range)?,
-    };
+    let (table, range) = table(store, ctx, request, opts)?;
     Ok(match format {
         ExportFormat::Csv => table.csv(ctx, opts.locale),
-        ExportFormat::Json => table.json(ctx),
+        ExportFormat::Json => table.json(ctx, request.kind(), range),
     })
 }
+
+/// How many rows [`export`] would write: the export dialog names it before saving.
+pub fn row_count(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    request: &ExportRequest,
+    opts: &ExportOptions<'_>,
+) -> Result<u32, StoreError> {
+    let (table, _) = table(store, ctx, request, opts)?;
+    Ok(u32::try_from(table.rows.len()).unwrap_or(u32::MAX))
+}
+
+/// The table and the range it covers (the envelope's `range`).
+fn table(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    request: &ExportRequest,
+    opts: &ExportOptions<'_>,
+) -> Result<(Table, Option<TimeRange>), StoreError> {
+    Ok(match request {
+        ExportRequest::Sessions { filter } => (sessions(store, ctx, filter, opts)?, filter.range),
+        ExportRequest::Projects { filter } => (projects(store, ctx, filter, opts)?, filter.range),
+        ExportRequest::Windows { range, limit } => {
+            (windows(store, ctx, *range, limit.clone())?, *range)
+        }
+        ExportRequest::Weeks { range } => (weeks(store, ctx, *range, opts.locale)?, Some(*range)),
+        ExportRequest::Window { id } => window(store, ctx, *id, opts.locale)?,
+        ExportRequest::Daily { range } => (daily(store, ctx, *range)?, Some(*range)),
+    })
+}
+
+/// Layout version of the JSON envelope (`format`); 1 was the bare array before Step 18i.
+pub const JSON_FORMAT: u32 = 2;
 
 /// A typed cell: the CSV and JSON writers format it each in their own way.
 #[derive(Debug, Clone, PartialEq)]
@@ -123,6 +186,8 @@ enum Cell {
     /// Local calendar day, given as its local midnight.
     Day(Timestamp),
     Bool(bool),
+    /// A list in one cell: its text in CSV, its value in JSON (Step 18i).
+    Nested(String, Value),
     Empty,
 }
 
@@ -152,7 +217,7 @@ impl Table {
         out.into_bytes()
     }
 
-    fn json(&self, ctx: &QueryContext<'_>) -> Vec<u8> {
+    fn json(&self, ctx: &QueryContext<'_>, kind: &str, range: Option<TimeRange>) -> Vec<u8> {
         let rows: Vec<Value> = self
             .rows
             .iter()
@@ -164,7 +229,21 @@ impl Table {
                 Value::Object(obj)
             })
             .collect();
-        let mut bytes = serde_json::to_vec_pretty(&rows).unwrap_or_default();
+        let time = |t: Timestamp| json_cell(&Cell::Time(t), ctx);
+        // An open end of a range is `null`, not a date in year 1970 or 292 million.
+        let bound = |t: Timestamp, open: Timestamp| if t == open { Value::Null } else { time(t) };
+        let envelope = json!({
+            "kind": kind,
+            "format": JSON_FORMAT,
+            "version": env!("CARGO_PKG_VERSION"),
+            "generated_at": time(ctx.now),
+            "range": range.map_or(Value::Null, |r| json!({
+                "from": bound(r.from, TimeRange::ALL.from),
+                "to": bound(r.to, TimeRange::ALL.to),
+            })),
+            "rows": rows,
+        });
+        let mut bytes = serde_json::to_vec_pretty(&envelope).unwrap_or_default();
         bytes.push(b'\n');
         bytes
     }
@@ -221,6 +300,7 @@ fn csv_cell(cell: &Cell, ctx: &QueryContext<'_>, locale: Locale, l10n: &Localize
             local(ctx, *t).map_or_else(String::new, |d| d.strftime("%Y-%m-%d").to_string())
         }
         Cell::Bool(b) => l10n.msg(if *b { "export-yes" } else { "export-no" }),
+        Cell::Nested(s, _) => csv_cell(&Cell::Text(s.clone()), ctx, locale, l10n),
         Cell::Empty => String::new(),
     }
 }
@@ -244,6 +324,7 @@ fn json_cell(cell: &Cell, ctx: &QueryContext<'_>) -> Value {
         // A day stays a local calendar date.
         Cell::Day(t) => local(ctx, *t).map_or(Value::Null, |d| json!(d.date().to_string())),
         Cell::Bool(b) => json!(b),
+        Cell::Nested(_, v) => v.clone(),
         Cell::Empty => Value::Null,
     }
 }
@@ -291,10 +372,16 @@ fn sessions(
         ("output_tokens", "export-col-output"),
         ("cache_read_tokens", "export-col-cache-read"),
         ("cache_write_tokens", "export-col-cache-write"),
-        ("weekly_percent_estimate", "export-col-weekly-share"),
-        ("five_hour_percent", "export-col-session-share"),
-        ("subagents", "export-col-subagents"),
     ]);
+    // A slot counts one hour of each day; a window share cannot be split by hour (ADR-079).
+    let shares = filter.slot.is_none();
+    if shares {
+        columns.extend([
+            ("weekly_percent_estimate", "export-col-weekly-share"),
+            ("five_hour_percent", "export-col-session-share"),
+        ]);
+    }
+    columns.push(("subagents", "export-col-subagents"));
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -332,10 +419,11 @@ fn sessions(
                 Cell::Int(s.tokens.output),
                 Cell::Int(s.tokens.cache_read),
                 Cell::Int(s.tokens.cache_write),
-                opt_num(s.weekly_percent, 2),
-                opt_num(s.session_percent, 2),
-                Cell::Int(i64::from(s.subagents)),
             ]);
+            if shares {
+                row.extend([opt_num(s.weekly_percent, 2), opt_num(s.session_percent, 2)]);
+            }
+            row.push(Cell::Int(i64::from(s.subagents)));
             rows.push(row);
         }
         match page.next {
@@ -410,6 +498,7 @@ fn windows(
     store: &Store,
     ctx: &QueryContext<'_>,
     range: Option<TimeRange>,
+    limit: Option<LimitRef>,
 ) -> Result<Table, StoreError> {
     let columns = vec![
         ("limit", "export-col-limit"),
@@ -423,14 +512,21 @@ fn windows(
         ("cost_usd", "export-col-cost"),
         ("other_percent", "export-col-other"),
         ("method", "export-col-method"),
+        ("confidence", "export-col-confidence"),
+        ("stale", "export-col-stale"),
+        ("hit_at", "export-col-hit-at"),
     ];
-    let filter = WindowFilter { range, limit: None };
+    let filter = WindowFilter { range, limit };
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
         let page = queries::list_windows(store, ctx, &filter, cursor.as_deref(), Some(PAGE))?;
         for w in page.items {
-            rows.push(window_cells(w));
+            let hit = queries::hit_at(store, ctx, &w)?;
+            let mut row = window_cells(&w);
+            row.extend(basis_cells(w.basis.as_ref()));
+            row.push(opt_time(hit));
+            rows.push(row);
         }
         match page.next {
             Some(n) => cursor = Some(n),
@@ -440,14 +536,28 @@ fn windows(
     Ok(Table { columns, rows })
 }
 
-fn window_cells(w: WindowRow) -> Vec<Cell> {
-    let limit = match w.kind {
+/// The limit as the files name it: `five_hour`, `weekly_all`, …
+fn limit_name(kind: &LimitKind) -> String {
+    match kind {
         LimitKind::Session => "five_hour".to_owned(),
         other => other.as_str().to_owned(),
-    };
+    }
+}
+
+/// Calibration confidence (0–1) and whether an older calibration computed the shares.
+fn basis_cells(basis: Option<&queries::Basis>) -> [Cell; 2] {
+    [
+        opt_num(basis.and_then(|b| b.confidence), 2),
+        basis.map_or(Cell::Empty, |b| Cell::Bool(b.stale)),
+    ]
+}
+
+fn window_cells(w: &WindowRow) -> Vec<Cell> {
     vec![
-        Cell::Text(limit),
-        w.scope.map_or(Cell::Empty, |s| Cell::Text(s.to_string())),
+        Cell::Text(limit_name(&w.kind)),
+        w.scope
+            .as_ref()
+            .map_or(Cell::Empty, |s| Cell::Text(s.to_string())),
         Cell::Time(w.starts_at),
         Cell::Time(w.resets_at),
         opt_num(w.peak_percent, 1),
@@ -457,8 +567,208 @@ fn window_cells(w: WindowRow) -> Vec<Cell> {
         Cell::Usd(w.cost),
         opt_num(w.other_percent, 2),
         w.basis
+            .as_ref()
             .map_or(Cell::Empty, |b| Cell::Text(b.method.as_str().to_owned())),
     ]
+}
+
+/// Day columns of the weekly cycles: `≈` points, or cost when there is no calibration.
+const DAY_POINTS: [(&str, &str); 7] = [
+    ("day_1_percent_estimate", "export-col-day-1-points"),
+    ("day_2_percent_estimate", "export-col-day-2-points"),
+    ("day_3_percent_estimate", "export-col-day-3-points"),
+    ("day_4_percent_estimate", "export-col-day-4-points"),
+    ("day_5_percent_estimate", "export-col-day-5-points"),
+    ("day_6_percent_estimate", "export-col-day-6-points"),
+    ("day_7_percent_estimate", "export-col-day-7-points"),
+];
+const DAY_COST: [(&str, &str); 7] = [
+    ("day_1_cost_usd", "export-col-day-1-cost"),
+    ("day_2_cost_usd", "export-col-day-2-cost"),
+    ("day_3_cost_usd", "export-col-day-3-cost"),
+    ("day_4_cost_usd", "export-col-day-4-cost"),
+    ("day_5_cost_usd", "export-col-day-5-cost"),
+    ("day_6_cost_usd", "export-col-day-6-cost"),
+    ("day_7_cost_usd", "export-col-day-7-cost"),
+];
+
+/// A list in one cell: `; `-separated text in CSV, an array in JSON.
+fn nested<T>(items: &[T], text: impl Fn(&T) -> String, value: impl Fn(&T) -> Value) -> Cell {
+    Cell::Nested(
+        items.iter().map(text).collect::<Vec<_>>().join("; "),
+        Value::Array(items.iter().map(value).collect()),
+    )
+}
+
+/// A percentage in a list cell: `31.2 %` in English, `%31,2` in Turkish.
+fn percent_text(locale: Locale, v: f64) -> String {
+    let n = number(locale, v, 1);
+    match locale {
+        Locale::Tr => format!("%{n}"),
+        Locale::En => format!("{n} %"),
+    }
+}
+
+/// The weekly cycles tab: one row per weekly window, newest first, as the tab lists them.
+/// The lists of a row (largest projects, scoped peaks, the `seven_day_breakdown`) are one
+/// cell each.
+fn weeks(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    range: TimeRange,
+    locale: Locale,
+) -> Result<Table, StoreError> {
+    let data = queries::list_weeks(store, ctx, range)?;
+    let points = data.day_basis.method != crate::attribution::Method::CostOnly;
+    let mut columns = vec![
+        ("starts_at", "export-col-starts"),
+        ("resets_at", "export-col-resets"),
+        ("peak_percent", "export-col-peak"),
+        ("hit_limit", "export-col-hit"),
+        ("hit_at", "export-col-hit-at"),
+        ("estimated", "export-col-estimated"),
+        ("sessions", "export-col-sessions"),
+        ("cost_usd", "export-col-cost"),
+    ];
+    columns.extend(if points { DAY_POINTS } else { DAY_COST });
+    columns.extend([
+        ("peak_change_points", "export-col-peak-change"),
+        ("cost_change_percent", "export-col-cost-change"),
+        ("top_projects", "export-col-top-projects"),
+        ("scoped_peaks", "export-col-scoped-peaks"),
+        ("breakdown", "export-col-breakdown"),
+        ("confidence", "export-col-confidence"),
+        ("stale", "export-col-stale"),
+    ]);
+    let l10n = Localizer::new(locale, &[Domain::Export]);
+    let rows = data
+        .items
+        .into_iter()
+        .map(|r| {
+            let w = &r.window;
+            let mut row = vec![
+                Cell::Time(w.starts_at),
+                Cell::Time(w.resets_at),
+                opt_num(w.peak_percent, 1),
+                w.hit_limit.map_or(Cell::Empty, Cell::Bool),
+                opt_time(r.hit_at),
+                Cell::Bool(w.estimated),
+                Cell::Int(i64::from(w.sessions)),
+                Cell::Usd(w.cost),
+            ];
+            for i in 0..7 {
+                row.push(match r.days.get(i) {
+                    Some(d) if d.future => Cell::Empty,
+                    Some(d) if points => opt_num(d.percent, 2),
+                    Some(d) => Cell::Usd(d.cost),
+                    None => Cell::Empty,
+                });
+            }
+            let delta = r.delta.as_ref();
+            row.extend([
+                opt_num(delta.and_then(|d| d.peak_points), 0),
+                opt_num(delta.and_then(|d| d.cost_percent), 1),
+            ]);
+            let unnamed = l10n.msg("export-no-project");
+            row.push(nested(
+                &r.projects,
+                |p| {
+                    let name = p.project.as_ref().map_or(unnamed.as_str(), |p| &p.name);
+                    p.percent.map_or_else(
+                        || name.to_owned(),
+                        |v| format!("{name} (≈{})", percent_text(locale, v)),
+                    )
+                },
+                |p| {
+                    json!({
+                        "project": p.project.as_ref().map(|p| p.name.clone()),
+                        "percent_estimate": p.percent.map(|v| (v * 100.0).round() / 100.0),
+                        "cost_usd": json_cell(&Cell::Usd(p.cost), ctx),
+                    })
+                },
+            ));
+            row.push(nested(
+                &r.scoped,
+                |s| match s.peak_percent {
+                    Some(v) => {
+                        let approx = if s.estimated { "≈" } else { "" };
+                        format!("{} {approx}{}", s.scope, percent_text(locale, v))
+                    }
+                    None => s.scope.to_string(),
+                },
+                |s| {
+                    json!({
+                        "scope": s.scope.to_string(),
+                        "peak_percent": s.peak_percent,
+                        "hit_limit": s.hit_limit,
+                        "estimated": s.estimated,
+                    })
+                },
+            ));
+            row.push(nested(
+                &r.breakdown,
+                |b| format!("{} {}", b.key, percent_text(locale, b.percent)),
+                |b| json!({ "surface": b.key, "percent": b.percent }),
+            ));
+            row.extend(basis_cells(w.basis.as_ref()));
+            row
+        })
+        .collect();
+    Ok(Table { columns, rows })
+}
+
+/// One window's shares as its drawer lists them, largest first, then "Other" (claude.ai,
+/// Desktop, other computers) when the window has one. The range is the window's.
+fn window(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    id: i64,
+    locale: Locale,
+) -> Result<(Table, Option<TimeRange>), StoreError> {
+    let columns = vec![
+        ("uuid", "export-col-uuid"),
+        ("name", "export-col-name"),
+        ("project", "export-col-project"),
+        ("percent_estimate", "export-col-share"),
+        ("cost_usd", "export-col-cost"),
+    ];
+    let Some(d) = queries::get_window(store, ctx, id)? else {
+        return Ok((
+            Table {
+                columns,
+                rows: Vec::new(),
+            },
+            None,
+        ));
+    };
+    let range = TimeRange {
+        from: d.window.starts_at,
+        to: d.window.resets_at,
+    };
+    let mut rows: Vec<Vec<Cell>> = d
+        .shares
+        .into_iter()
+        .map(|s| {
+            vec![
+                Cell::Text(s.uuid),
+                Cell::Text(s.name.text),
+                s.project.map_or(Cell::Empty, |p| Cell::Text(p.name)),
+                opt_num(s.percent, 2),
+                Cell::Usd(s.cost),
+            ]
+        })
+        .collect();
+    if let Some(o) = d.other {
+        let l10n = Localizer::new(locale, &[Domain::Export]);
+        rows.push(vec![
+            Cell::Empty,
+            Cell::Nested(l10n.msg("export-other-row"), json!("other")),
+            Cell::Empty,
+            Cell::Num(o.percent, 2),
+            Cell::Empty,
+        ]);
+    }
+    Ok((Table { columns, rows }, Some(range)))
 }
 
 #[derive(Default)]
@@ -469,6 +779,8 @@ struct DaySums {
     output: i64,
     cache_read: i64,
     cache_write: i64,
+    /// `k · Σ α · cost`: points of the weekly limit (Step 18i).
+    points: f64,
 }
 
 fn daily(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Result<Table, StoreError> {
@@ -481,7 +793,20 @@ fn daily(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Result<Tabl
         ("output_tokens", "export-col-output"),
         ("cache_read_tokens", "export-col-cache-read"),
         ("cache_write_tokens", "export-col-cache-write"),
+        ("weekly_percent_estimate", "export-col-weekly-points"),
     ];
+    // The heat map's weighting: the account's weekly calibration, unless its confidence is
+    // low; without one the points column stays empty.
+    let weight = ctx
+        .calibrations
+        .iter()
+        .find(|c| c.kind == LimitKind::WeeklyAll && c.scope.is_none())
+        .filter(|c| c.level() != crate::limits::Confidence::Low)
+        .map(|c| queries::percent_weight(store, c))
+        .transpose()?;
+    let points_sql = weight
+        .as_deref()
+        .map_or_else(|| "0".to_owned(), |w| format!("u.cost_micro_usd * {w}"));
     let to = range.to.min(ctx.now);
     let from = store
         .earliest_bucket(ctx.account)?
@@ -496,7 +821,7 @@ fn daily(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Result<Tabl
         };
         let sql = format!(
             "SELECT u.bucket_ts, COALESCE(s.root_id, s.id), u.cost_micro_usd, u.input, u.output,
-                    u.cache_read, u.cache_w5m + u.cache_w1h
+                    u.cache_read, u.cache_w5m + u.cache_w1h, {points_sql}
              FROM usage_5m u JOIN sessions s ON s.id = u.session_id
              WHERE u.account_id = ?1 AND {col} >= ?2 AND {col} < ?3"
         );
@@ -518,6 +843,7 @@ fn daily(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Result<Tabl
                 e.1.output += r.get::<_, i64>(4)?;
                 e.1.cache_read += r.get::<_, i64>(5)?;
                 e.1.cache_write += r.get::<_, i64>(6)?;
+                e.1.points += r.get::<_, f64>(7)?;
             }
             Ok(())
         })?;
@@ -536,6 +862,11 @@ fn daily(store: &Store, ctx: &QueryContext<'_>, range: TimeRange) -> Result<Tabl
                 Cell::Int(d.output),
                 Cell::Int(d.cache_read),
                 Cell::Int(d.cache_write),
+                if weight.is_some() {
+                    Cell::Num(d.points, 2)
+                } else {
+                    Cell::Empty
+                },
             ]
         })
         .collect();
