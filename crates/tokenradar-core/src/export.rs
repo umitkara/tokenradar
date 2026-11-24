@@ -19,8 +19,8 @@ use tokenradar_i18n::{Domain, Locale, Localizer};
 
 use crate::domain::{LimitKind, MicroUsd, Timestamp};
 use crate::queries::{
-    self, ProjectFilter, ProjectSort, QueryContext, SessionFilter, SessionSort, TimeRange,
-    WindowFilter, WindowRow,
+    self, ProjectFilter, QueryContext, SessionFilter, SessionSort, TimeRange, WindowFilter,
+    WindowRow,
 };
 use crate::store::{Store, StoreError};
 
@@ -372,17 +372,16 @@ fn projects(
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let page = queries::list_projects(
+        let page = queries::list_projects_for_export(
             store,
             ctx,
             filter,
-            ProjectSort::LastActive,
             cursor.as_deref(),
             Some(PAGE),
             opts.temp,
-            &[],
         )?;
         for p in page.items {
+            let tokens = p.tokens.unwrap_or_default();
             let mut row = vec![Cell::Text(p.name)];
             if !opts.hide_paths {
                 row.push(Cell::Text(p.path));
@@ -391,10 +390,10 @@ fn projects(
                 Cell::Int(i64::from(p.sessions)),
                 opt_time(p.last_active),
                 Cell::Usd(p.cost),
-                Cell::Int(p.tokens.input),
-                Cell::Int(p.tokens.output),
-                Cell::Int(p.tokens.cache_read),
-                Cell::Int(p.tokens.cache_write),
+                Cell::Int(tokens.input),
+                Cell::Int(tokens.output),
+                Cell::Int(tokens.cache_read),
+                Cell::Int(tokens.cache_write),
                 opt_num(p.weekly_percent, 2),
             ]);
             rows.push(row);

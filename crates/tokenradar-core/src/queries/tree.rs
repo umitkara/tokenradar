@@ -227,7 +227,7 @@ mod tests {
             last_active: Some(Timestamp::from_millis(id)),
             cost: MicroUsd(cost),
             weekly_percent: (id % 2 == 0).then_some(1.5),
-            tokens: crate::queries::TokenSums::default(),
+            tokens: None,
             trend: vec![MicroUsd(cost); TREND_WEEKS],
             live: false,
         }

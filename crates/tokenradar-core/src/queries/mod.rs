@@ -60,7 +60,7 @@ pub use plans::{PlanFee, plan_fee};
 pub use projects::{
     ProjectChoice, ProjectDetail, ProjectFilter, ProjectNode, ProjectOrder, ProjectPage,
     ProjectRow, ProjectSort, ProjectTotals, ProjectTree, ProjectWeek, get_project, list_projects,
-    project_choices, project_dir, project_totals, project_tree,
+    list_projects_for_export, project_choices, project_dir, project_totals, project_tree,
 };
 pub use series::{
     HeatCell, HeatMetric, Heatmap, SeriesPoint, SessionMarker, TimeSeries, WindowBand, get_heatmap,

@@ -10,6 +10,7 @@ import type {
   ProjectTotals,
   ProjectWeek,
   SessionRow,
+  TokenSums,
 } from "../../lib/ipc/bindings";
 import { sessionsDemo } from "./sessions";
 
@@ -36,11 +37,21 @@ function trend(seed: number, scale: number): number[] {
   );
 }
 
+/** Tokens of row `i`: only the detail and the totals carry them, as in the core. */
+function tokensOf(i: number): TokenSums {
+  const scale = 1 / (1 + i * 0.4);
+  return {
+    input: Math.round(420_000 * scale),
+    output: Math.round(160_000 * scale),
+    cache_read: Math.round(31_000_000 * scale),
+    cache_write: Math.round(1_900_000 * scale),
+  };
+}
+
 function row(i: number, now: number): ProjectRow {
   const f = FOLDERS[i % FOLDERS.length] ?? { name: "?", path: "?" };
   const round = Math.floor(i / FOLDERS.length);
   const t = trend(i, 40 / (1 + i * 0.4));
-  const scale = 1 / (1 + i * 0.4);
   return {
     id: 100 + i,
     name: round === 0 ? f.name : `${f.name}-${round}`,
@@ -50,12 +61,7 @@ function row(i: number, now: number): ProjectRow {
     cost: t.slice(-4).reduce((a, b) => a + b, 0),
     weekly_percent: i % 5 === 3 ? null : Math.round((18 / (1 + i)) * 10) / 10,
     trend: t,
-    tokens: {
-      input: Math.round(420_000 * scale),
-      output: Math.round(160_000 * scale),
-      cache_read: Math.round(31_000_000 * scale),
-      cache_write: Math.round(1_900_000 * scale),
-    },
+    tokens: null,
     live: i === 0 || i === 4,
   };
 }
@@ -111,7 +117,7 @@ export function projectTreeDemo(now: number): ProjectNode[] {
 }
 
 export function projectDetailDemo(now: number): ProjectDetail {
-  const project = row(0, now);
+  const project = { ...row(0, now), tokens: tokensOf(0) };
   const weekStart = now - 2 * DAY;
   const weeks: ProjectWeek[] = Array.from({ length: 6 }, (_, i) => {
     const starts = weekStart - (5 - i) * WEEK;
@@ -167,10 +173,10 @@ export function projectTotalsDemo(
     sessions: sum((r) => r.sessions),
     cost: sum((r) => r.cost),
     tokens: {
-      input: sum((r) => r.tokens.input),
-      output: sum((r) => r.tokens.output),
-      cache_read: sum((r) => r.tokens.cache_read),
-      cache_write: sum((r) => r.tokens.cache_write),
+      input: sum((r) => tokensOf(r.id - 100).input),
+      output: sum((r) => tokensOf(r.id - 100).output),
+      cache_read: sum((r) => tokensOf(r.id - 100).cache_read),
+      cache_write: sum((r) => tokensOf(r.id - 100).cache_write),
     },
     hidden,
     generated_at: now,

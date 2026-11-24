@@ -266,9 +266,12 @@ function span(from: number, to: number): string {
       {/if}
     </Card>
 
-    <Card title={t("session-tokens")}>
-      <TokenBreakdown tokens={p.tokens} />
-    </Card>
+    <!-- The detail always reads them; only list rows come without (ADR-078). -->
+    {#if p.tokens}
+      <Card title={t("session-tokens")}>
+        <TokenBreakdown tokens={p.tokens} />
+      </Card>
+    {/if}
   </div>
 
   <!-- Full width: session titles are long (Step 18h). -->

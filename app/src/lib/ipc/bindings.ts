@@ -1516,8 +1516,11 @@ export type ProjectRow = {
 	sessions: number,
 	last_active: Timestamp | null,
 	cost: MicroUsd,
-	/**  Tokens in the range (Step 18h). */
-	tokens: TokenSums,
+	/**
+	 *  Tokens in the range (Step 18h): only in the detail and the export. The list shows none,
+	 *  and summing them costs a quarter of its query.
+	 */
+	tokens: TokenSums | null,
 	/**
 	 *  `≈` points per weekly window: the project's share of the weekly windows the range
 	 *  touches, summed over its sessions and divided by the number of those windows.

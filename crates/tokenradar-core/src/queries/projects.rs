@@ -73,8 +73,9 @@ pub struct ProjectRow {
     pub sessions: u32,
     pub last_active: Option<Timestamp>,
     pub cost: MicroUsd,
-    /// Tokens in the range (Step 18h).
-    pub tokens: TokenSums,
+    /// Tokens in the range (Step 18h): only in the detail and the export. The list shows none,
+    /// and summing them costs a quarter of its query.
+    pub tokens: Option<TokenSums>,
     /// `≈` points per weekly window: the project's share of the weekly windows the range
     /// touches, summed over its sessions and divided by the number of those windows.
     pub weekly_percent: Option<f64>,
@@ -184,26 +185,42 @@ fn sort_expr(order: ProjectOrder) -> String {
 
 /// Project rows over `[?2, ?3)`; `b` is [`super::bucket_col`] of that range. `only`: the
 /// parameter holding the one project to read, which then reads just its sessions' keys.
+/// `tokens`: sum the four token kinds too (otherwise those columns are NULL).
 /// Columns: id, name, path, sessions, last, cost, weekly, input, output, cr, cw.
-fn rows_sql(b: &str, only: Option<usize>) -> String {
+fn rows_sql(b: &str, only: Option<usize>, tokens: bool) -> String {
     let only = only.map_or_else(String::new, |i| {
         format!("AND u.session_id IN ({})", super::project_sessions(i))
     });
+    let (ps_tokens, u_tokens, out_tokens) = if tokens {
+        (
+            ",
+             SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cache_read) AS cr,
+             SUM(u.cache_w5m + u.cache_w1h) AS cw",
+            ",
+             SUM(ps.input) AS input, SUM(ps.output) AS output, SUM(ps.cr) AS cr,
+             SUM(ps.cw) AS cw",
+            "SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cr) AS cr, SUM(u.cw) AS cw",
+        )
+    } else {
+        (
+            "",
+            "",
+            "NULL AS input, NULL AS output, NULL AS cr, NULL AS cw",
+        )
+    };
     // Per session in key order first: joining `sessions` twice for every bucket row costs
     // more than the aggregation.
     format!(
         "
     WITH ps AS MATERIALIZED (
-      SELECT u.session_id AS sid, SUM(u.cost_micro_usd) AS cost, MAX(u.bucket_ts) AS last,
-             SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cache_read) AS cr,
-             SUM(u.cache_w5m + u.cache_w1h) AS cw
+      SELECT u.session_id AS sid, SUM(u.cost_micro_usd) AS cost,
+             MAX(u.bucket_ts) AS last{ps_tokens}
       FROM usage_5m u
       WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only}
       GROUP BY u.session_id),
     u AS MATERIALIZED (
-      SELECT t.project_id AS pid, t.id AS root, SUM(ps.cost) AS cost, MAX(ps.last) AS last,
-             SUM(ps.input) AS input, SUM(ps.output) AS output, SUM(ps.cr) AS cr,
-             SUM(ps.cw) AS cw
+      SELECT t.project_id AS pid, t.id AS root, SUM(ps.cost) AS cost,
+             MAX(ps.last) AS last{u_tokens}
       FROM ps JOIN sessions s ON s.id = ps.sid
       JOIN sessions t ON t.id = COALESCE(s.root_id, s.id)
       WHERE t.project_id IS NOT NULL
@@ -225,7 +242,7 @@ fn rows_sql(b: &str, only: Option<usize>) -> String {
     SELECT p.id AS id, p.display_name, COALESCE(p.display_path, p.path_norm),
            COUNT(DISTINCT u.root) AS sessions,
            MAX(u.last) AS last, SUM(u.cost) AS cost, i.weekly AS weekly,
-           SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cr) AS cr, SUM(u.cw) AS cw
+           {out_tokens}
     FROM u JOIN projects p ON p.id = u.pid LEFT JOIN i ON i.pid = p.id"
     )
 }
@@ -309,7 +326,7 @@ fn count_hidden(
 
 /// Projects with usage in the range, one page after `cursor`, in `order` (then id). `temp`:
 /// `LIKE` patterns of temporary folders, used when `filter.hide_temp`. `live`: uuids of the
-/// running sessions.
+/// running sessions. Rows carry no tokens (see [`ProjectRow::tokens`]).
 #[allow(clippy::too_many_arguments)] // the list's inputs; a struct would only rename them
 pub fn list_projects(
     store: &Store,
@@ -321,7 +338,53 @@ pub fn list_projects(
     temp: &[String],
     live: &[String],
 ) -> Result<ProjectPage> {
-    let order = order.into();
+    page(
+        store,
+        ctx,
+        filter,
+        order.into(),
+        cursor,
+        limit,
+        temp,
+        live,
+        false,
+    )
+}
+
+/// [`list_projects`] by last activity, with tokens: the export's pages.
+pub fn list_projects_for_export(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    filter: &ProjectFilter,
+    cursor: Option<&str>,
+    limit: Option<u32>,
+    temp: &[String],
+) -> Result<ProjectPage> {
+    page(
+        store,
+        ctx,
+        filter,
+        ProjectSort::LastActive.into(),
+        cursor,
+        limit,
+        temp,
+        &[],
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn page(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    filter: &ProjectFilter,
+    order: ProjectOrder,
+    cursor: Option<&str>,
+    limit: Option<u32>,
+    temp: &[String],
+    live: &[String],
+    tokens: bool,
+) -> Result<ProjectPage> {
     let n = page_size(limit);
     let after = Cursor::decode(cursor).unwrap_or(order.dir.start());
     let (from, to) = super::bounds(filter.range);
@@ -340,7 +403,7 @@ pub fn list_projects(
         after = order.dir.after(k, id),
         dir = order.dir.sql(),
         limit = n + 1,
-        rows = rows_sql(super::bucket_col(from, to), None),
+        rows = rows_sql(super::bucket_col(from, to), None, tokens),
     );
     let (mut items, keys) = store.read(|c| {
         let mut items = Vec::new();
@@ -390,7 +453,7 @@ pub fn project_totals(
                 COALESCE(SUM(input), 0), COALESCE(SUM(output), 0), COALESCE(SUM(cr), 0),
                 COALESCE(SUM(cw), 0)
          FROM ({rows} {cond} GROUP BY p.id)",
-        rows = rows_sql(super::bucket_col(from, to), None),
+        rows = rows_sql(super::bucket_col(from, to), None, true),
     );
     let mut totals = store.read(|c| {
         Ok(c.prepare_cached(&sql)?
@@ -428,7 +491,7 @@ pub fn project_tree(
     let cond = conditions(filter, temp, false, &mut args);
     let sql = format!(
         "{rows} {cond} GROUP BY p.id",
-        rows = rows_sql(super::bucket_col(from, to), None),
+        rows = rows_sql(super::bucket_col(from, to), None, false),
     );
     let mut items = store.read(|c| {
         Ok(c.prepare_cached(&sql)?
@@ -452,11 +515,14 @@ fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRow> {
         last_active: r.get(4)?,
         cost: MicroUsd(r.get(5)?),
         weekly_percent: r.get(6)?,
-        tokens: TokenSums {
-            input: r.get(7)?,
-            output: r.get(8)?,
-            cache_read: r.get(9)?,
-            cache_write: r.get(10)?,
+        tokens: match r.get::<_, Option<i64>>(7)? {
+            None => None,
+            Some(input) => Some(TokenSums {
+                input,
+                output: r.get(8)?,
+                cache_read: r.get(9)?,
+                cache_write: r.get(10)?,
+            }),
         },
         trend: Vec::new(),
         live: false,
@@ -563,7 +629,7 @@ pub fn get_project(
     let (from, to) = super::bounds(range);
     let sql = format!(
         "{} WHERE p.id = ?4 GROUP BY p.id",
-        rows_sql(super::TREE_BUCKET, Some(4))
+        rows_sql(super::TREE_BUCKET, Some(4), true)
     );
     let row = store.read(|c| {
         let row = c
@@ -586,7 +652,7 @@ pub fn get_project(
                 sessions: 0,
                 last_active: None,
                 cost: MicroUsd(0),
-                tokens: TokenSums::default(),
+                tokens: Some(TokenSums::default()),
                 weekly_percent: None,
                 trend: Vec::new(),
                 live: false,

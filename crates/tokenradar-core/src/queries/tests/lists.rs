@@ -258,6 +258,7 @@ fn session_detail_has_models_subagent_times_and_effort_spans() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one fixture, three readers: list, totals and export
 fn project_totals_match_the_list_and_the_export() {
     let e = Env::new();
     week_fixture(&e);
@@ -285,13 +286,24 @@ fn project_totals_match_the_list_and_the_export() {
         rows.iter().map(|r| r.sessions).sum::<u32>()
     );
     assert_eq!(totals.cost.0, rows.iter().map(|r| r.cost.0).sum::<i64>());
+    assert!(
+        rows.iter().all(|r| r.tokens.is_none()),
+        "the list shows no tokens and does not sum them"
+    );
+    // The export's pages carry them, and they add up to the summary.
+    let full = list_projects_for_export(&e.store, &ctx, &filter, None, None, &[])
+        .expect("export rows")
+        .items;
+    let tokens: Vec<_> = full.iter().map(|r| r.tokens.expect("tokens")).collect();
     assert_eq!(
         totals.tokens.total(),
-        rows.iter().map(|r| r.tokens.total()).sum::<i64>()
+        tokens.iter().map(TokenSums::total).sum::<i64>()
     );
     assert_eq!(totals.sessions, 3);
+    let top = full.iter().max_by_key(|r| r.cost.0).expect("rows");
     assert_eq!(
-        rows[0].tokens.input, 300,
+        top.tokens.expect("tokens").input,
+        300,
         "three events of 100 input tokens"
     );
 
