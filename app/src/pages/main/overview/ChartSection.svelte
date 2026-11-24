@@ -10,11 +10,14 @@
   - Step 18i (ADR-079): a scoped weekly limit (e.g. Fable) is an optional line in every range,
     off by default and toggled from the legend; the choice is kept in the URL.
 
-  The page loads what the range needs (`chart.ts`); this section only lays it out.
+  The page loads what the range needs (`chart.ts`); this section only lays it out. The 7- and
+  30-day chart's component loads with its range (Step 18i): the default pace view does not need
+  it, and the first-load budget has no room for both (ADR-075).
 -->
 <script lang="ts">
-import Chart from "../../../lib/chart/Chart.svelte";
+import type { Component } from "svelte";
 import type { LegendToggleItem } from "../../../lib/chart/LegendToggle.svelte";
+import type { ChartModel } from "../../../lib/chart/model";
 import { shortDate } from "../../../lib/chart/model";
 import PaceChart from "../../../lib/chart/PaceChart.svelte";
 import { paceSentence } from "../../../lib/chart/pace";
@@ -54,6 +57,26 @@ let {
 }: Props = $props();
 
 const DAY = 86_400_000;
+
+type ChartComponent = Component<{
+  model: ChartModel;
+  height?: number;
+  toggles?: LegendToggleItem[];
+}>;
+let Chart = $state<ChartComponent | null>(null);
+let chartLoading = false;
+$effect(() => {
+  if (range === "week" || Chart || chartLoading) return;
+  chartLoading = true;
+  import("../../../lib/chart/Chart.svelte")
+    .then((m) => {
+      Chart = m.default as ChartComponent;
+    })
+    .catch(() => {
+      // Stays on the placeholder; the next range change tries again.
+      chartLoading = false;
+    });
+});
 const HEIGHT = 220;
 
 const options = $derived(
@@ -134,7 +157,7 @@ const sentenceText = $derived.by(() => {
       <!-- The sentence, the plot and the legend: as tall as what replaces it (Step 18d). -->
       <Skeleton width="100%" height="{HEIGHT + 56}px" />
     {/if}
-  {:else if model}
+  {:else if model && Chart}
     <Chart {model} height={HEIGHT} {toggles} />
     {#if model.spans.length > 0}
       <p class="note">{t("overview-spans-note")}</p>

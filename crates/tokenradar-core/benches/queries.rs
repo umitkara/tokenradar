@@ -484,6 +484,35 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
             }),
         ),
         (
+            "list_sessions/slot_year",
+            Box::new(move || {
+                let f = SessionFilter {
+                    range: Some(year),
+                    slot: Some(queries::WeekSlot {
+                        weekday: 2,
+                        hour: 14,
+                    }),
+                    ..SessionFilter::default()
+                };
+                black_box(
+                    queries::list_sessions(store, ctx, &f, SessionSort::Cost, None, None, &[])
+                        .expect("q"),
+                );
+            }),
+        ),
+        (
+            "window_limits/year",
+            Box::new(move || {
+                black_box(queries::window_limits(store, ctx, Some(year)).expect("q"));
+            }),
+        ),
+        (
+            "scoped_series/30d",
+            Box::new(move || {
+                black_box(queries::scoped_series(store, ctx, month).expect("q"));
+            }),
+        ),
+        (
             "get_overview",
             Box::new(move || {
                 black_box(

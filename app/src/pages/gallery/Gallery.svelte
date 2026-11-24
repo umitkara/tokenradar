@@ -239,6 +239,16 @@ function change() {
         presetChoices={projectChoicesDemo(Date.now())}
       />
     </div>
+    <!-- Step 18i: the list a heat map cell opens (weekday and hour chip, no impact column). -->
+    <h3>{t("gallery-sessions-slot")}</h3>
+    <div class="sessions">
+      <SessionList
+        query="slot=2-14&sort=cost"
+        preset={sessionsDemo(Date.now(), 12)}
+        presetTotals={sessionTotalsDemo(sessionsDemo(Date.now(), 12), Date.now())}
+        presetChoices={projectChoicesDemo(Date.now())}
+      />
+    </div>
   </section>
 
   <section id="session-detail">

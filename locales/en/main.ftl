@@ -411,9 +411,11 @@ window-previous = ← Previous
 window-previous-tip = The same limit's window before this one (←)
 window-next = Next →
 window-next-tip = The same limit's window after this one (→)
-window-cause = { $name } took { $top } of this window's { $unit ->
-    [percent] use
-   *[cost] cost
+# $points: the largest session's ≈ points of the limit (the share table's figure); $top: its part
+# of the window's use (Other included) or of its cost.
+window-cause = { $unit ->
+    [percent] { $name } took ≈{ $points } points, { $top } of this window's use
+   *[cost] { $name } took { $top } of this window's cost
 }{ $sessions ->
     [1] .
    *[other] ; the { $sessions } largest sessions together { $all }.

@@ -17,6 +17,7 @@ gallery-charts = Charts (main window)
 gallery-chart-two = 5-hour and weekly, estimate dashed, a window that reached its limit, the session lane
 gallery-overview = Overview (main window, synthetic data)
 gallery-sessions = Sessions (main window, synthetic data)
+gallery-sessions-slot = Sessions of one weekday and hour (from the heat map)
 gallery-session-detail = Session detail (main window, synthetic data)
 gallery-projects = Projects (main window, synthetic data)
 gallery-project-tree = Projects by folder (main window, synthetic data)

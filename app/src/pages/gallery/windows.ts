@@ -250,6 +250,7 @@ export function windowDetailDemo(now: number): WindowDetail {
       session_id: 2000,
       name: { text: names[0] ?? "", fallback: false },
       top_share: (31 / 88) * 100,
+      top_points: 31,
       sessions: 3,
       sessions_share: ((31 + 22 + 14) / 88) * 100,
       unit: "percent",

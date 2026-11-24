@@ -169,6 +169,9 @@ pub struct PeakCause {
     pub name: SessionName,
     /// The largest session's part of the total, 0–100.
     pub top_share: f64,
+    /// Its `≈` points of the limit, as the share table shows them; `None` when the parts are
+    /// of cost. Said next to `top_share` so the sentence and the table do not seem to disagree.
+    pub top_points: Option<f64>,
     /// Sessions the second figure adds up: at most [`CAUSE_SESSIONS`], fewer when the window
     /// has fewer; 1 means there is no second figure.
     pub sessions: u32,
@@ -487,6 +490,7 @@ pub(crate) fn peak_cause(shares: &[ShareRow], total_percent: Option<f64>) -> Opt
         session_id: top.session_id,
         name: top.name.clone(),
         top_share: value(top) / total * 100.0,
+        top_points: points.then(|| value(top)),
         sessions: u32::try_from(group.len()).unwrap_or(0),
         sessions_share: group.iter().map(value).sum::<f64>() / total * 100.0,
         unit: if points {

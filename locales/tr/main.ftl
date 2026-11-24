@@ -399,10 +399,12 @@ window-previous = ← Önceki
 window-previous-tip = Aynı limitin bundan önceki penceresi (←)
 window-next = Sonraki →
 window-next-tip = Aynı limitin bundan sonraki penceresi (→)
-window-cause = { $name }, bu pencerenin { $unit ->
-    [percent] kullanımından
-   *[cost] maliyetinden
-} { $top } pay aldı{ $sessions ->
+# $points: the largest session's ≈ points of the limit (the share table's figure); $top: its part
+# of the window's use (Other included) or of its cost.
+window-cause = { $unit ->
+    [percent] { $name } ≈{ $points } puan aldı, kullanımdaki payı { $top }
+   *[cost] { $name }, bu pencerenin maliyetinden { $top } pay aldı
+}{ $sessions ->
     [1] .
    *[other] ; en büyük { $sessions } oturum birlikte { $all }.
 }

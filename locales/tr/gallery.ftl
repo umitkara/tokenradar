@@ -17,6 +17,7 @@ gallery-charts = Grafikler (ana pencere)
 gallery-chart-two = 5 saatlik ve haftalık, tahmin kesikli, limitine ulaşmış bir pencere, oturum şeridi
 gallery-overview = Genel Bakış (ana pencere, sentetik veri)
 gallery-sessions = Oturumlar (ana pencere, sentetik veri)
+gallery-sessions-slot = Bir gün ve saatin oturumları (ısı haritasından)
 gallery-session-detail = Oturum ayrıntısı (ana pencere, sentetik veri)
 gallery-projects = Projeler (ana pencere, sentetik veri)
 gallery-project-tree = Klasöre göre projeler (ana pencere, sentetik veri)

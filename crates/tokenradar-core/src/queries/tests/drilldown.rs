@@ -196,6 +196,7 @@ fn the_peak_cause_falls_back_to_cost_and_needs_a_share() {
     let cost = peak_cause(&[row(1, None, 3), row(2, None, 1)], None).expect("cost");
     assert_eq!(cost.unit, ContribUnit::Cost);
     assert!((cost.top_share - 75.0).abs() < 1e-9);
+    assert_eq!(cost.top_points, None);
     assert_eq!(cost.sessions, 2);
     assert!((cost.sessions_share - 100.0).abs() < 1e-9);
     let points = peak_cause(&[row(1, Some(2.0), 1)], Some(8.0)).expect("points");
@@ -204,6 +205,7 @@ fn the_peak_cause_falls_back_to_cost_and_needs_a_share() {
         "Other is in the total"
     );
     assert_eq!(points.sessions, 1);
+    assert_eq!(points.top_points, Some(2.0));
     assert_eq!(peak_cause(&[row(1, Some(0.0), 0)], Some(8.0)), None);
 }
 

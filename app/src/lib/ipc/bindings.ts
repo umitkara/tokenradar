@@ -1372,6 +1372,11 @@ export type PeakCause = {
 	/**  The largest session's part of the total, 0–100. */
 	top_share: number | null,
 	/**
+	 *  Its `≈` points of the limit, as the share table shows them; `None` when the parts are
+	 *  of cost. Said next to `top_share` so the sentence and the table do not seem to disagree.
+	 */
+	top_points: number | null,
+	/**
 	 *  Sessions the second figure adds up: at most [`CAUSE_SESSIONS`], fewer when the window
 	 *  has fewer; 1 means there is no second figure.
 	 */

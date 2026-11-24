@@ -24,7 +24,7 @@ import { onMount, untrack } from "svelte";
 import Chart from "../../../lib/chart/Chart.svelte";
 import type { ChartModel } from "../../../lib/chart/model";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
-import { clock as clockText } from "../../../lib/i18n/format";
+import { clock as clockText, estimateDigits, num } from "../../../lib/i18n/format";
 import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
@@ -150,13 +150,20 @@ function onkeydown(e: KeyboardEvent) {
 }
 
 /** "orbit-api took ≈35 % of this window's use; the 3 largest sessions together ≈76 %." */
+/** `≈` points as the share table rounds them (`estimateDigits`), without the percent sign. */
+function pointsText(v: number): string {
+  const r = Math.round(estimateDigits(v) * 10) / 10;
+  return num(locale(), r, r % 1 !== 0 ? 1 : 0);
+}
+
 function causeText(c: PeakCause): string {
   return t("window-cause", {
     name: middleEllipsis(c.name.text, 60),
+    points: c.top_points == null ? "" : pointsText(c.top_points),
     top: value(c.top_share, true),
     all: value(c.sessions_share, true),
     sessions: c.sessions,
-    unit: c.unit,
+    unit: c.top_points == null ? "cost" : c.unit,
   });
 }
 
