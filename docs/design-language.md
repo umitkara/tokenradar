@@ -157,16 +157,38 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Oturum listesi (Adım 16a)
 
 - Sabit 44 px satır, yalnızca görünen satırlar ve her yanda 6 satır tampon çizilir. Kart içinde kendi kaydırma alanı; başlık satırı sabittir.
-- Sütunlar: durum noktası · ad (ortadan kısaltılır, tam ad ipucunda) + proje + "Transcript silindi" rozeti · başlangıç (göreli, mutlak zaman ipucunda) · süre · ilk iki model rozeti (+N) · maliyet · token · etki · alt ajan sayısı.
+- Sütunlar: durum noktası · ad (ortadan kısaltılır, tam ad ipucunda) + proje + "Transcript silindi" rozeti · son etkinlik (göreli; başlangıç ve son etkinlik ipucunda, Adım 18h) · süre · ilk iki model rozeti (+N) · maliyet · token (dört türün kırılımı ipucunda) · etki · alt ajan sayısı.
 - Etki: haftalık pay her zaman `≈`; haftalık yoksa 5 saatlik payların toplamı. Düşük güven soluk.
 - Klavye: ızgara tek odak noktasıdır, etkin satırı `aria-activedescendant` gösterir. ↑↓, Page Up/Down, Home/End, Enter. Etkin satır `--surface-2` zemin ve solda 2 px vurgu.
 - Rozetler: 1 px `--stroke` çerçeve, `--text-2` metin; proje rozeti vurgu çerçeveli, silinmiş transcript kesik çerçeveli ve `--text-3`.
+
+### Liste özeti, başlıktan sıralama ve liste sonu (Adım 18h, ADR-078)
+
+- **Özet satırı:** filtre satırının altında, `--type-caption` ve `--text-2`, parçalar arasında `--text-3` renkli `·`. Oturumlarda "N oturum · maliyet · N token"; Projelerde başta "N proje" da vardır. Sayılar tablo rakamlıdır.
+  - Ayrı bir sorgudan, liste boyandıktan sonra gelir. Yüklenirken satır yüksekliğini korur, gelince liste kaymaz. Filtre değişince eski değerler gösterilmez; canlı yenilemede eskisi yenisi gelene kadar kalır.
+  - İpucu toplamın bütün filtrelenmiş kümeyi saydığını ve aynı filtreyle dışa aktarılan dosyanın aynı toplamı verdiğini söyler.
+- **Sıralanabilir başlık (`SortHeader`):** başlık hücresinde metin düğmesi. Sıralı sütun `--text-1`, diğerleri başlık rengindedir. Yön oku (`↓`/`↑`) yalnızca sıralı sütunda ve etiketin dışında, sütun boşluğunda durur: sayı sütunlarında etiketin solunda, diğerlerinde sağında. Böylece ok etiketi kaydırmaz ve dar sütunun başlığını kısaltmaz.
+  - İlk tıklama azalan yönde sıralar (en çok, en uzun, en yeni önce), ikinci tıklama yönü çevirir. Yön URL'de `dir=asc` olarak durur.
+  - Erişilebilirlik: hücre `aria-sort` taşır; düğme Tab ile odaklanır ve kendi tuşlarını tutar (`VirtualList` başlıktan gelen tuşları satırlara uygulamaz).
+  - Oturumlar: son etkinlik, süre, maliyet, token, etki. Projeler: oturum, son etkinlik, maliyet, haftalık ortalama.
+  - Dar düzende sıralama açılır listesi kalır; seçim azalan yönde başlar.
+- **Liste sonu:** son sayfa yüklendiğinde kaydırma alanının en altında ortalanmış "Listenin sonu", `--text-3`.
+- **Ters tarih:** özel aralıkta başlangıç bitişten sonra seçilirse günler yer değiştirir ve tarih alanlarının yanında `--signal-warn` renkli tek satırlık bir not bunu söyler; bir sonraki değişiklikte kalkar.
+
+### Proje seçici (Adım 18h, ADR-078)
+
+- ARIA 1.2 combobox: metin alanı, yanında `▾`. 180 px genişlikte, açılır listelerle aynı yükseklik ve zemin. Kapalıyken seçili projenin adını, seçim yoksa "Tüm projeler"i gösterir.
+- Açılır kutu alanın altında, en az 320 px genişlikte ve en çok 320 px yükseklikte; zemin `--surface-0-solid`, 1 px `--stroke` çerçeve, gölge yok. Her seçenekte ad (`--type-body`) ve altında yol (`--type-caption`, `--text-2`) vardır; ikisi de sondan kısaltılır.
+- Etkin seçenek liste satırı gibi işaretlenir: `--surface-2` zemin ve solda 2 px vurgu. Seçili seçenek kalındır.
+- Klavye: ↓/↑ açar ve dolaşır, Enter seçer, Esc kapatır ve metni geri getirir, Tab seçimi değiştirmeden çıkar. Odak hep metin alanındadır (`aria-activedescendant`).
+- Arama ad ve yolda, her sözcük ayrı ayrı ve büyük-küçük harf arayüz diline göre (`İ`/`i`) yapılır; iki eğik çizgi de eşleşir. Seçenekler en son etkin proje önce sıralanır, geçici dizinler görünmez.
 
 ### Proje listesi ve klasör ağacı (Adım 16b)
 
 - Oturum listesiyle aynı sanal liste: 44 px satır, kart içinde kaydırma, sabit başlık, aynı klavye modeli.
 - Sütunlar: ad · yol (mono, sondan kısaltılır) · oturum · son etkinlik (göreli) · maliyet · haftalık ortalama (`≈%4,5/hafta`, soluk) · 8 haftalık maliyet kıvılcımı.
-- Filtre satırı: arama (Ctrl+F) · zaman aralığı (varsayılan 30 gün) · "Klasöre göre grupla" · "Geçici dizinleri gizle" (varsayılan açık) · sıralama. Gizli proje varsa altında tek satırlık bir not ve "Göster" bağlantısı çıkar.
+- İlk sütun durum noktasıdır: çalışan oturumu olan proje (Adım 18h). Ağaçta yalnızca proje satırlarında görünür.
+- Filtre satırı: arama (Ctrl+F) · zaman aralığı (varsayılan 30 gün) · "Klasöre göre grupla" · "Geçici dizinleri gizle" (varsayılan açık) · sıralama (yalnızca dar düzende; geniş düzende başlıktan) · "Dışa aktar…". Altında özet satırı; gizli proje varsa onun altında tek satırlık bir not ve "Göster" bağlantısı çıkar. Gizli sayısı özet sorgusundan gelir, bu yüzden her sayfada ve ağaçta aynıdır.
 - Ağaç görünümü:
   - Satırlar derinlik başına 16 px girintilenir. Klasörde açma/kapama oku vardır; yol sütununda "N proje" yazar ve bu metin mono değildir.
   - Klasör adı `--text-2`, proje adı `--text-1`.
@@ -176,10 +198,18 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Proje ayrıntısı (Adım 16b)
 
 - Üstte "← Geri" bağlantısı (Adım 18e): geldiği sayfaya, yoksa listenin son filtreleriyle döner.
-- Başlık: ad, tam yol (mono) ve dört okuma: tüm zamanların maliyeti, oturum, son etkinlik, tüm zamanların haftalık ortalaması (`≈`, soluk).
+- Başlık: ad (çalışıyorsa önünde nokta), tam yol (mono) ve yanında "Klasörü aç" ile "Yolu kopyala" metin düğmeleri (çözülmemiş yolda gösterilmez), altında aralık seçici, sonra dört okuma: maliyet, oturum, son etkinlik, haftalık ortalama (`≈`, soluk).
+- Aralık seçici (Adım 18h, ADR-078) sayfanın tek seçicisidir: başlık, model karışımı, token kırılımı, en pahalı oturumlar ve liste onu izler; 8 haftalık çubuklar izlemez. Listeden açılan sayfa listenin aralığıyla gelir, varsayılan 30 gündür.
 - "Haftalık etki" kartı son 8 haftalık pencereyi çubuklarla gösterir. Rengi `--series-2`'dir, çünkü haftalık limit (ADR-066). Tahmini pencereler kesikli çerçeveli ve içi boştur; değerleri soluktur. 8'den az hafta varsa çubuklar sağa yaslanır, en yeni hafta hep sağ kenarda kalır. Hiçbir haftada pay yoksa çubuklar maliyeti gösterir ve not bunu söyler.
-- Yan yana iki kart: model karışımı (Genel Bakış'taki büyüklük listesi) ve en pahalı 5 oturum. Oturumlar tek ızgarada durur, böylece sayı sütunları hizalı kalır.
-- Altta projeye kilitli oturum listesi: proje seçici ve satırlardaki proje adı gizlidir, filtreler bu sayfanın URL parçasında durur.
+- Yan yana iki kart: model karışımı (Genel Bakış'taki büyüklük listesi; değer "maliyet · token") ve token kırılımı. Altında tam genişlikte en pahalı 5 oturum: başlıklar uzun olduğu için üçüncü sütuna sıkıştırılmaz. Oturumlar tek ızgarada durur, böylece sayı sütunları hizalı kalır.
+- Altta projeye kilitli oturum listesi: proje seçici, satırlardaki proje adı ve aralık seçicisi gizlidir (aralık sayfanın üstündekidir), filtreler bu sayfanın URL parçasında durur.
+
+### Oturum ayrıntısı (Adım 18h, ADR-078)
+
+- Başlığın altında `--type-caption` iki satır: "Başlangıç … · son etkinlik …" ve oturum kimliği (mono) ile "Kimliği kopyala" ve "Devam komutunu kopyala" metin düğmeleri. Komut yalnızca kimliği taşır (`claude --resume <kimlik>`); ipucu oturumun klasöründe çalıştırılması gerektiğini söyler. Sonuç düğmenin yanında 3 saniye görünür (`role="status"`).
+- Yan yana iki kart: token kırılımı (büyüklük listesi, altında tam toplam) ve model tablosu (model · maliyet · token, en pahalı önce).
+- Alt ajanlar maliyete göre sıralıdır; her satırın sonunda başlangıç saati ve süre (`01:22 · 31 dk`) vardır, tam zamanlar ipucundadır.
+- Efor rozetlerinin ipucunda ilk ve son görülme vardır. "Ayrıntılar" kartında efor ve klasör satırları ilk ve son görülmeyi `--text-2` ile yazar.
 
 ### Pencereler sayfası (Adım 17a, ADR-070)
 

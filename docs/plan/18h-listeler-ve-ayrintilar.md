@@ -2,7 +2,7 @@
 
 | Sürüm | Bağımlılık | Tahmini süre | Durum |
 |---|---|---|---|
-| v0.3 (19'dan önce) | 18e | 1–2 oturum | ⬜ |
+| v0.3 (19'dan önce) | 18e | 1–2 oturum | ✅ (2026-11-24) |
 
 ## Amaç
 
@@ -59,16 +59,16 @@ Oturumlar ve Projeler sayfalarında bir listeden doğal olarak beklenenleri yeri
 
 ## Görevler
 
-- [ ] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
-- [ ] Çekirdek: toplam sorguları, sıralama yönü, dalda arama; testler ve benchmark.
-- [ ] Çekirdek: model başına oturum toplamları; proje dışa aktarması; `open_project_dir`.
-- [ ] Oturum listesi: özet, başlıktan sıralama, liste sonu.
-- [ ] Oturum ayrıntısı: zamanlar, kimlik ve kopyalama, token ve model tabloları, alt ajanlar.
-- [ ] Proje listesi: özet, sıralama, dışa aktarma, canlı işaret.
-- [ ] Proje ayrıntısı: kapsam, eylemler, token kırılımı.
-- [ ] Proje seçici.
-- [ ] Ölçüm: filtre yanıtı ≤ 150 ms, 10.000 satırda kaydırma (`docs/perf/`).
-- [ ] Galeri, testler, `design-language.md`.
+- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
+- [x] Çekirdek: toplam sorguları, sıralama yönü, dalda arama; testler ve benchmark.
+- [x] Çekirdek: model başına oturum toplamları; proje dışa aktarması; `open_project_dir`.
+- [x] Oturum listesi: özet, başlıktan sıralama, liste sonu.
+- [x] Oturum ayrıntısı: zamanlar, kimlik ve kopyalama, token ve model tabloları, alt ajanlar.
+- [x] Proje listesi: özet, sıralama, dışa aktarma, canlı işaret.
+- [x] Proje ayrıntısı: kapsam, eylemler, token kırılımı.
+- [x] Proje seçici.
+- [~] Ölçüm: filtre yanıtı ≤ 150 ms, 10.000 satırda kaydırma (`docs/perf/`). Sorgu payı ve kaydırma işi ölçüldü; uçtan uca filtre yanıtı ve gerçek kare süresi açık (devir notu).
+- [x] Galeri, testler, `design-language.md`.
 
 ## Teknik notlar ve tuzaklar
 
@@ -82,12 +82,12 @@ Oturumlar ve Projeler sayfalarında bir listeden doğal olarak beklenenleri yeri
 
 ## Kabul kriterleri
 
-- [ ] Özet satırındaki toplamlar, aynı filtrenin dışa aktarılan dosyasındaki toplamlarla eşleşir.
-- [ ] Her sıralanabilir sütun başlıktan iki yönde sıralanır; URL durumu taşır.
-- [ ] Oturum kimliği ve devam komutu ayrıntı sayfasından kopyalanır.
-- [ ] Proje ayrıntısındaki başlık ve liste aynı aralığı gösterir.
-- [ ] Projeler dışa aktarılabilir; proje klasörü açılabilir.
-- [ ] Filtre yanıtı ve kaydırma bütçede.
+- [x] Özet satırındaki toplamlar, aynı filtrenin dışa aktarılan dosyasındaki toplamlarla eşleşir.
+- [x] Her sıralanabilir sütun başlıktan iki yönde sıralanır; URL durumu taşır.
+- [x] Oturum kimliği ve devam komutu ayrıntı sayfasından kopyalanır.
+- [x] Proje ayrıntısındaki başlık ve liste aynı aralığı gösterir.
+- [x] Projeler dışa aktarılabilir; proje klasörü açılabilir.
+- [~] Filtre yanıtı ve kaydırma bütçede: sorgu payı ≈ 31 ms ve kaydırma işi tabanla aynı; uygulamada uçtan uca ölçüm açık.
 
 ## Doğrulama
 
@@ -101,4 +101,61 @@ node scripts/audit-layout.mjs main --only sessions,projects
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+**Yapılanlar** (2026-11-24)
+
+- **Çekirdek:**
+  - `session_totals` ve `project_totals` liste sorgusuyla aynı `WHERE` kurucusunu paylaşır. Gizli proje sayısı artık toplamda; her sayfada ve ağaçta aynı.
+  - `SortDir` (azalan/artan) ve iki yönde keyset sayfalama: `SessionOrder`, `ProjectOrder`. "Başlangıç" sıralaması yerine "Süre" geldi. Etkide payı olmayanlar her iki yönde de sonda.
+  - Arama git dalını da tarar.
+  - Oturum ayrıntısında `by_model` (maliyet ve token), alt ajan zamanları, efor ve klasörlerin ilk ve son görülmesi.
+  - `get_project` bir aralık alır; 8 haftalık çubuklar aralıktan bağımsız. Proje satırında `live`.
+  - `project_choices`, `project_dir` ve `open_project_dir` komutu (yol yalnızca veritabanından).
+  - Proje dışa aktarması (`ExportRequest::Projects`); `export` artık `ExportOptions` alıyor.
+- **Arayüz:**
+  - Yeni bileşenler: `SortHeader`, `ListSummary`, `CopyButton`, `TokenBreakdown`, `RangePicker`, `ProjectPicker` (ARIA 1.2 combobox).
+  - `VirtualList` başlıktan gelen tuşları satırlara uygulamaz.
+  - Oturum listesi: özet, başlıktan sıralama, son etkinlik sütunu, liste sonu, ters tarih notu, token ipucu.
+  - Oturum ayrıntısı: zamanlar, kimlik ve devam komutu kopyalama, token ve model kartları, alt ajan zamanları.
+  - Proje listesi: özet, sıralama, dışa aktarma, canlı nokta, aralık ayrıntıya taşınır.
+  - Proje ayrıntısı: tek aralık seçici, "Klasörü aç", "Yolu kopyala", token kartı.
+- **Testler:**
+  - Rust `queries/tests/lists.rs` (8 test): toplamlar listeye ve dışa aktarmaya eşit, iki yönde sayfalama, ayrıntı alanları, aralık.
+  - vitest 297: `picker.test.ts`, `nextSort`/`toOrder`/`detailQuery`.
+- **Galeri:** toplam, seçici ve canlı nokta demoları. `by_model` tokenleri oturum toplamıyla tutarlı.
+- **Belgeler:** `design-language.md` (liste özeti, sıralanabilir başlık, liste sonu, proje seçici, oturum ayrıntısı, proje ayrıntısının aralığı), ADR-078, `docs/perf/2026-11-24-lists.md`.
+
+**Doğrulama**
+
+- `pnpm check:all` temiz. `cargo test --workspace` geçti: core 648, app 109, CLI 29, i18n 16. Clippy temiz.
+- `cargo bench -p tokenradar-core --bench queries`: bütün sorgular 50 ms p95 içinde.
+  - `list_sessions` 31,1 ms, `list_projects` 32,2 ms, `session_totals` 23,2 ms, `project_totals` 33,3 ms, `project_choices` 0,86 ms.
+  - Aynı oturumda taban (`c214a4a`) ile karşılaştırıldı.
+- Paket: ilk yükleme 98,2 / 100 KB (önce 97,2), toplam 200,6 / 240 KB.
+- Galeri ekran görüntüleri incelendi: EN/TR, açık/koyu, 900 ve 1180 px, açık seçici, proje ayrıntısı. Combobox klavye ve ARIA durumu CDP ile denendi.
+- `node scripts/audit-layout.mjs main --only sessions,projects` **çalıştırılmadı.** Kurulu uygulama açıktı; betik ikinci bir örneğin çalışmamasını gerektiriyor. Kullanıcıya bırakıldı.
+
+**Sapmalar**
+
+- **Proje satırı token taşımıyor.** İlk ölçümde `list_projects` %28 yavaşlamıştı (30,3 → 38,9 ms); nedeni satırlara eklenen token toplamlarıydı. Liste onları göstermediği için `ProjectRow.tokens` `Option` oldu. Ayrıntı, dışa aktarma ve özet okur.
+- **Kaydırma ölçümü bir kare süresi değil.** Ölçüm 16a'nın yöntemiyle yapıldı (başsız Edge, boyama hariç), tabanla aynı çıktı. Gerçek kare süresi ölçülmedi.
+- **Proje ayrıntısının yerleşimi:** en pahalı oturumlar üçüncü sütun yerine tam genişlikte. Başlıklar sığmıyordu.
+- **TR sözlük:** projelerdeki "Son aktivite" sözlüğe uyarak "Son etkinlik" oldu.
+
+**Açık konular**
+
+- ADR-078 "Önerildi" durumunda. "Uygulamada seçilenler" maddeleri kullanıcı onayı bekliyor.
+- Uygulamada uçtan uca ölçümler ve `audit-layout` kurulu uygulamanın kapatılmasını gerektiriyor:
+  - filtre yanıtı ≤ 150 ms;
+  - veriyle boyama (17b'de 94,8 / 91,4 ms, bütçe 100);
+  - WebView2'de kaydırma kare süresi.
+- İlk yüklemede 1,8 KB pay kaldı.
+- Daha önceden kalan iki konu:
+  - galeride `gallery-sessions` Fluent anahtarı iki kez tanımlı;
+  - ADR-077'nin 18g-b ekinde yinelenen maddeler var.
+- Dar düzende (900 px) Oturumlar filtre satırı iki satıra iniyor. Bu tasarım gereği; "Dışa aktar…" ikinci satırda.
+
+**Sonraki adıma notlar**
+
+- 18j (görsel düzeltmeler) için:
+  - `SortHeader` oku sütun boşluğunu kullanıyor; sütun boşluğu daralırsa ok bitişik sütuna değebilir.
+  - Proje seçici açılır kutusu 320 px genişliğinde; pencerenin sağ kenarına yakın açılırsa taşma denetlenmeli.

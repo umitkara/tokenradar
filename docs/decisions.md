@@ -2007,3 +2007,16 @@
   - **Proje seçici (kullanıcı kararı):**
     - 200 sınırı kalkar. Seçici, ad ve yolda aranabilen bir ARIA 1.2 combobox olur. Bu, ADR-068'deki yerel `<select>` kararının yerini alır.
     - Geçici dizinler seçicide görünmez (ADR-069).
+- **Uygulamada seçilenler (onay bekliyor):**
+  - Proje listesinde sıralanabilir başlıklar: oturum, son etkinlik, maliyet, haftalık ortalama. Etkide artan sıralamada payı olmayan oturumlar yine sonda kalır.
+  - Yön oku etiketin dışında, sütun boşluğunda durur. Böylece dar sütunda başlık kısalmaz ("Oturum", "API karşılığı").
+  - Proje satırı token taşımaz (`ProjectRow.tokens` = `None`). Liste onu göstermiyor; toplamak sorgusunu %28 yavaşlatıyordu (`docs/perf/2026-11-24-lists.md`). Ayrıntı, dışa aktarma ve özet okur.
+  - Proje dışa aktarması son etkinliğe göre sıralıdır. Sütunlar listeninkilerdir, artı dört token sütunu ve "Pencere başına haftalık pay (tahmini, %)". "Yolları gizle" seçeneği projelerde de vardır.
+  - Proje ayrıntısında model karışımı ve token kırılımı yan yanadır. En pahalı oturumlar altta, tam genişliktedir: başlıklar üçüncü bir sütuna sığmıyor.
+  - Proje seçicinin seçenekleri ilk açılışta yüklenir ve son etkinliğe göre sıralanır. Arama her sözcüğü ayrı eşler, büyük-küçük harfi arayüz diline göre katlar, iki eğik çizgiyi de kabul eder.
+  - Kopyalama sonucu düğmenin yanında 3 saniye görünür (`role="status"`).
+  - Oturum listesinde token hücresinin ipucu dört türü verir.
+- **Sonuçlar:**
+  - Özet satırı ile aynı filtrenin dışa aktarımı aynı toplamı verir (testle denetlenir).
+  - Liste ve toplam sorguları 50 ms p95 bütçesinin içindedir; liste sorguları tabanla aynı hızdadır.
+  - İlk yükleme 98,2 / 100 KB'a çıktı. Genel Bakış'a sonraki eklemeler tembel yüklenmeli.

@@ -85,7 +85,7 @@ Doğrulanmış Ultra hesaplarında 5 saatlik pencere kalktı (ADR-041). Bu adım
 | 18e | [Paket bütçesi ve sayfalar arası bağlantılar](18e-baglantilar-ve-durum.md) | 18d | ✅ |
 | 18f | [Dürüst sayılar, tazelik ve hata durumları](18f-durust-sayilar-ve-tazelik.md) | 18e | ✅ (2026-11-22, ADR-076). Açık: tepsi/widget 10'un altında tam sayı yazıyor; Örüntüler'de yüzdeye geçişte önceden var olan kayma |
 | 18g | [Haftalık odak: tempo, karşılaştırma, özetler](18g-haftalik-odak.md) | 18f | ✅ 18g-a (2026-11-22, çekirdek, şema v6) · 18g-b (2026-11-23, arayüz; ADR-077 eki onaylandı) |
-| 18h | [Listeler ve ayrıntılar](18h-listeler-ve-ayrintilar.md) | 18e | ⬜ |
+| 18h | [Listeler ve ayrıntılar](18h-listeler-ve-ayrintilar.md) | 18e | ✅ (2026-11-24; ADR-078 önerildi, uçtan uca ölçüm ve layout denetimi açık) |
 | 18i | [Grafikler ve keşif](18i-grafikler-ve-kesif.md) | 18g | ⬜ |
 | 18j | [Görsel düzeltmeler](18j-gorsel-duzeltmeler.md) | 18h, 18i | ⬜ |
 | 19 | [Çoklu hesap ve WSL](19-coklu-hesap-ve-wsl.md) | 12 | ⬜ |
