@@ -188,7 +188,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - Oturum listesiyle aynı sanal liste: 44 px satır, kart içinde kaydırma, sabit başlık, aynı klavye modeli.
 - Sütunlar: ad · yol (mono, sondan kısaltılır) · oturum · son etkinlik (göreli) · maliyet · haftalık ortalama (`≈%4,5/hafta`, soluk) · 8 haftalık maliyet kıvılcımı.
 - İlk sütun durum noktasıdır: çalışan oturumu olan proje (Adım 18h). Ağaçta yalnızca proje satırlarında görünür.
-- Filtre satırı: arama (Ctrl+F) · zaman aralığı (varsayılan 30 gün) · "Klasöre göre grupla" · "Geçici dizinleri gizle" (varsayılan açık) · sıralama (yalnızca dar düzende; geniş düzende başlıktan) · "Dışa aktar…". Altında özet satırı; gizli proje varsa onun altında tek satırlık bir not ve "Göster" bağlantısı çıkar. Gizli sayısı özet sorgusundan gelir, bu yüzden her sayfada ve ağaçta aynıdır.
+- Filtre satırı: arama (Ctrl+F) · zaman aralığı (varsayılan 30 gün) · "Klasöre göre grupla" · "Geçici dizinleri gizle" (varsayılan açık) · sıralama (yalnızca dar düzende; geniş düzende başlıktan) · "Dışa aktar…". Altında özet satırı. Gizli proje varsa sayısı, özet satırının son parçası olarak "Göster" bağlantısıyla birlikte yazılır ("geçici dizinlerde 3 gizli · Göster"). Ayrı satır olsaydı özetle birlikte, satırlardan sonra gelir ve listeyi iterdi. Liste boşsa tam cümleli not ayrı satırda durur. Gizli sayısı özet sorgusundan gelir; bu yüzden her sayfada ve ağaçta aynıdır.
 - Ağaç görünümü:
   - Satırlar derinlik başına 16 px girintilenir. Klasörde açma/kapama oku vardır; yol sütununda "N proje" yazar ve bu metin mono değildir.
   - Klasör adı `--text-2`, proje adı `--text-1`.

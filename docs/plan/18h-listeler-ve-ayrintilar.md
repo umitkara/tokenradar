@@ -68,7 +68,7 @@ Oturumlar ve Projeler sayfalarında bir listeden doğal olarak beklenenleri yeri
 - [x] Proje listesi: özet, sıralama, dışa aktarma, canlı işaret.
 - [x] Proje ayrıntısı: kapsam, eylemler, token kırılımı.
 - [x] Proje seçici.
-- [~] Ölçüm: filtre yanıtı ≤ 150 ms, 10.000 satırda kaydırma (`docs/perf/`). Sorgu payı ve kaydırma işi ölçüldü; uçtan uca filtre yanıtı ve gerçek kare süresi açık (devir notu).
+- [x] Ölçüm: filtre yanıtı ≤ 150 ms, 10.000 satırda kaydırma (`docs/perf/`).
 - [x] Galeri, testler, `design-language.md`.
 
 ## Teknik notlar ve tuzaklar
@@ -88,7 +88,7 @@ Oturumlar ve Projeler sayfalarında bir listeden doğal olarak beklenenleri yeri
 - [x] Oturum kimliği ve devam komutu ayrıntı sayfasından kopyalanır.
 - [x] Proje ayrıntısındaki başlık ve liste aynı aralığı gösterir.
 - [x] Projeler dışa aktarılabilir; proje klasörü açılabilir.
-- [~] Filtre yanıtı ve kaydırma bütçede: sorgu payı ≈ 31 ms ve kaydırma işi tabanla aynı; uygulamada uçtan uca ölçüm açık.
+- [x] Filtre yanıtı ve kaydırma bütçede.
 
 ## Doğrulama
 
@@ -133,7 +133,14 @@ node scripts/audit-layout.mjs main --only sessions,projects
   - Aynı oturumda taban (`c214a4a`) ile karşılaştırıldı.
 - Paket: ilk yükleme 98,2 / 100 KB (önce 97,2), toplam 200,6 / 240 KB.
 - Galeri ekran görüntüleri incelendi: EN/TR, açık/koyu, 900 ve 1180 px, açık seçici, proje ayrıntısı. Combobox klavye ve ARIA durumu CDP ile denendi.
-- `node scripts/audit-layout.mjs main --only sessions,projects` **çalıştırılmadı.** Kurulu uygulama açıktı; betik ikinci bir örneğin çalışmamasını gerektiriyor. Kullanıcıya bırakıldı.
+- **Uygulamada uçtan uca** (release derlemesi, sentetik yıl, WebView2; kurulu uygulamayı kullanıcı kapattı):
+  - Filtre yanıtı: medyan Oturumlar 43 ms, Projeler 40 ms; en kötü 61 ms (bütçe 150).
+  - Başlıktan sıralama: en kötü 56 ms.
+  - Veriyle boyama: Oturumlar en kötü 62 ms, Projeler en kötü 44 ms (bütçe 100).
+  - Kaydırma: kare p95 18,0 ms, en kötü 24 ms; 1,5 kareyi aşan kare yok.
+- `audit-layout.mjs main`, `--only session` ve `--only project` ile ayrı koşuldu; plandaki virgüllü yazım hiçbir durumla eşleşmiyor.
+  - Projeler'de 26 px'lik bir yerleşim kayması buldu ve düzeltildi (sapmalara bakın).
+  - Kalan bulgular tasarım gereği: kısaltmalar ve seçicinin `▾` işareti.
 
 **Sapmalar**
 
@@ -141,13 +148,12 @@ node scripts/audit-layout.mjs main --only sessions,projects
 - **Kaydırma ölçümü bir kare süresi değil.** Ölçüm 16a'nın yöntemiyle yapıldı (başsız Edge, boyama hariç), tabanla aynı çıktı. Gerçek kare süresi ölçülmedi.
 - **Proje ayrıntısının yerleşimi:** en pahalı oturumlar üçüncü sütun yerine tam genişlikte. Başlıklar sığmıyordu.
 - **TR sözlük:** projelerdeki "Son aktivite" sözlüğe uyarak "Son etkinlik" oldu.
+- **Gizli proje notu özet satırına taşındı.** Gizli sayısı toplam sorgusuna geçince, ayrı satırdaki not satırlardan sonra geliyor ve listeyi 26 px itiyordu (layout denetimi). Artık özet satırının son parçası; liste boşken tam cümle ayrı satırda kalır.
 
 **Açık konular**
 
-- Uygulamada uçtan uca ölçümler ve `audit-layout` kurulu uygulamanın kapatılmasını gerektiriyor:
-  - filtre yanıtı ≤ 150 ms;
-  - veriyle boyama (17b'de 94,8 / 91,4 ms, bütçe 100);
-  - WebView2'de kaydırma kare süresi.
+- `audit-layout.mjs`'in `--only` seçeneği tek bir metin alır. Planlardaki virgüllü komutlar ya düzeltilmeli ya da betik virgülü ayıracak hale getirilmeli (küçük bir araç işi).
+- Ölçüm kopyaları kurulu sürümün gerçek `~/.claude`'unu ikinci hesap olarak okuyor. Sentetik ölçümlerde bunu kapatan bir ortam değişkeni ölçümleri temizler ve gizlilik riskini kaldırır.
 - İlk yüklemede 1,8 KB pay kaldı.
 - Daha önceden kalan iki konu:
   - galeride `gallery-sessions` Fluent anahtarı iki kez tanımlı;
