@@ -355,6 +355,13 @@ fn a_mix_week_opens_the_weekly_window_it_overlaps_most() {
     let mix = model_mix_trend(&e.store, &ctx, TimeRange::ALL, 0).expect("mix");
     assert_eq!(mix.weeks.len(), 1, "usage only in the first calendar week");
     assert_eq!(mix.weeks[0].window_id, Some(id));
+    let w = &e.store.limit_windows(e.account).expect("windows")[0];
+    assert_eq!(
+        mix.weeks[0].window_starts_at,
+        Some(w.starts_at),
+        "its own span, not the calendar's"
+    );
+    assert_eq!(mix.weeks[0].window_resets_at, Some(w.resets_at));
     let none = Env::new();
     let s = none.session("aaaaaaaa-1111", none.proj_a, None);
     none.use_(s, none.opus, T0, 1.0, 0);
@@ -451,4 +458,48 @@ fn scoped_series_lists_each_scoped_limit_with_data() {
     let before =
         scoped_series(&e.store, &ctx, TimeRange::new(ts(T0 - WEEK), ts(T0 - DAY))).expect("series");
     assert!(before.is_empty(), "no scoped window in that range");
+}
+
+#[test]
+fn window_limits_lists_the_limits_with_windows_in_range() {
+    let e = Env::new();
+    let resets = T0 + WEEK;
+    e.reading(T0 + HOUR, 10.0, resets);
+    e.store
+        .writer()
+        .record_snapshot(
+            LimitObservation {
+                account: e.account,
+                kind: LimitKind::WeeklyScoped,
+                scope: Some(crate::domain::Scope::Model("Fable".into())),
+                percent: 12.0,
+                resets_at: Some(ts(resets)),
+                severity: None,
+                source: Source::Api,
+                session_uuid: None,
+                observed_at: ts(T0 + 2 * HOUR),
+            },
+            Some(WEEK),
+        )
+        .expect("snapshot");
+    let zone = FixedZone::utc();
+    let ctx = e.ctx(&[], &zone, T0 + DAY);
+    let all = window_limits(&e.store, &ctx, None).expect("limits");
+    assert_eq!(
+        all,
+        vec![
+            LimitRef::new(LimitKind::WeeklyAll, None),
+            LimitRef::new(
+                LimitKind::WeeklyScoped,
+                Some(crate::domain::Scope::Model("Fable".into()))
+            ),
+        ]
+    );
+    let before = window_limits(
+        &e.store,
+        &ctx,
+        Some(TimeRange::new(ts(T0 - WEEK), ts(T0 - DAY))),
+    )
+    .expect("limits");
+    assert_eq!(before, Vec::<LimitRef>::new());
 }

@@ -82,7 +82,7 @@ pub(crate) use windows::hit_at;
 pub use windows::{
     AlertRow, CAUSE_SESSIONS, CONTRIB_SESSIONS, Contrib, ContribSeries, ContribUnit, OtherView,
     PeakCause, ShareRow, WindowDetail, WindowFilter, WindowPage, WindowRow, get_window,
-    list_windows,
+    list_windows, window_limits,
 };
 pub(crate) use zone::spans as local_spans;
 pub use zone::{

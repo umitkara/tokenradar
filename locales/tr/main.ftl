@@ -180,6 +180,9 @@ sessions-range-custom = Özel
 # Bir bağlantının kurduğu aralık: belli bir andan şimdiye. $at yerel gün ve saattir.
 sessions-range-since = { TR_SUFFIX($at, "abl") } beri
 sessions-range-since-clear = Bu aralığı kaldır
+sessions-slot = { $day } { $from }–{ $to }
+sessions-slot-tip = Yalnızca haftanın bu saatindeki (yerel saat) kullanım sayılır; liste ısı haritasındaki hücreyle aynı toplamı verir. Etki sütunu gizlidir: bir oturumun haftalık payı saatlere bölünemez.
+sessions-slot-clear = Saat filtresini kaldır
 sessions-from = Başlangıç
 sessions-to = Bitiş
 sessions-project = Proje
@@ -357,6 +360,8 @@ windows-tabs = Görünüm
 windows-tab-weeks = Haftalık döngüler
 windows-tab-strip = 5 saatlik pencereler
 windows-tab-list = Liste
+windows-limit = Limit
+windows-limit-all = Tüm limitler
 windows-filters = Pencere filtreleri
 windows-empty = Bu aralıkta pencere yok.
 windows-col-week = Hafta
@@ -390,6 +395,17 @@ windows-block-tip = { $from }–{ $to } · tepe { $peak }{ $hit ->
    *[no] {""}
 }
 window-close = Kapat
+window-previous = ← Önceki
+window-previous-tip = Aynı limitin bundan önceki penceresi (←)
+window-next = Sonraki →
+window-next-tip = Aynı limitin bundan sonraki penceresi (→)
+window-cause = { $name }, bu pencerenin { $unit ->
+    [percent] kullanımından
+   *[cost] maliyetinden
+} { $top } pay aldı{ $sessions ->
+    [1] .
+   *[other] ; en büyük { $sessions } oturum birlikte { $all }.
+}
 window-curve = Kullanım
 window-curve-none = Bu pencerenin okuması yok: kayıtlardan tahmin edildi.
 window-contrib = Oturum katkıları
@@ -427,6 +443,7 @@ patterns-cell-tip = { $day } { $hour } · toplam { $total } · { $days ->
     [0] etkinlik yok
    *[other] { $days } etkin günde ortalama { $mean }
 }
+patterns-cell-open = oturumları için tıklayın ya da Enter'a basın
 patterns-heat-legend-low = Az
 patterns-heat-legend-high = Çok
 patterns-percent-none = Henüz güvenilir bir kalibrasyon yok, bu yüzden ≈ % gösterilemiyor. Maliyet ya da token seçin.
@@ -449,6 +466,11 @@ patterns-risk-windows = Tüm pencereler
 patterns-risk-tip = { $hour } · { $n } pencere · { $hit } takıldı · { $high } tanesi %90 ve üstü
 patterns-mix = Haftalara göre model karışımı
 patterns-mix-note = Her haftanın API karşılığı maliyetindeki pay.
+patterns-mix-scale = Karışım ölçeği
+patterns-mix-scale-share = Pay
+patterns-mix-scale-cost = Maliyet
+patterns-mix-total = toplam { $cost }
+patterns-mix-open = tıklayınca { $from } – { $to } haftalık penceresi açılır (sıfırlanmadan sıfırlanmaya; günleri sütununkinden farklı)
 patterns-mix-tip = { $when } haftası · { $parts }
 
 ## Dışa aktarma (Adım 17a)
@@ -458,11 +480,18 @@ export-title = { $what ->
     [sessions] Oturumları
     [projects] Projeleri
     [windows] Pencereleri
+    [weeks] Haftalık döngüleri
+    [window] Bu pencereyi
    *[daily] Günlük toplamları
 } dışa aktar
 export-format = Biçim
 export-hide-paths = Proje yollarını gizle
 export-scope = Bu sayfada görünen aralığı ve filtreleri kullanır.
+export-scope-slot = Görünen aralığı ve filtreleri, yalnızca seçilen saatteki kullanımla kullanır; haftalık ve 5 saatlik pay sütunları dahil edilmez.
+export-scope-limit = Görünen aralığı ve yalnızca seçilen limitin pencerelerini kullanır.
+export-scope-weeks = Görünen aralıktaki her haftalık döngü için bir satır: günleri, en çok kullanan projeler, kapsamlı tepeler ve önceki haftaya göre değişim.
+export-scope-window = Bu penceredeki oturumlar payları ile birlikte, ayrıca Diğer.
+export-rows = { $n } satır
 export-privacy = Yalnızca kullanım ve meta veri. İstem ya da yanıt yok.
 export-save = Kaydet…
 export-saved = Kaydedildi: { $path }
@@ -482,6 +511,7 @@ pace-day = { $n }. gün
 # $n: bandın kapsadığı eski hafta sayısı.
 pace-band = Daha eski { $n } hafta (en düşük–en yüksek)
 pace-band-value = { $low }–{ $high }
+pace-open = Tıklayın: { $name } penceresini açın
 pace-now = Şimdi
 pace-empty = Bu hafta henüz haftalık okuma yok.
 pace-first = Şimdi { $now }. Karşılaştırma ilk hafta kapanınca başlar.

@@ -19,6 +19,9 @@ export interface ChartState {
   failed?: boolean;
   onrange: (range: ChartRange) => void;
   onretry?: () => void;
+  /** The scoped limits' line (Step 18i) and its toggle. */
+  scoped?: boolean;
+  onscoped?: (on: boolean) => void;
 }
 
 let { overview, chart }: { overview: Overview; chart: ChartState } = $props();

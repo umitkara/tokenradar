@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PATTERNS_QUERY,
   DEFAULT_WINDOWS_QUERY,
+  heatSessionsQuery,
+  limitKey,
+  limitOf,
   parsePatternsQuery,
   parseWindowsQuery,
   resolveSpan,
   spanRange,
   toPatternsQuery,
   toWindowsQuery,
+  windowsExport,
 } from "./filter";
 
 const DAY = 86_400_000;
@@ -24,9 +28,10 @@ describe("windows query", () => {
       range: "custom" as const,
       from: "2026-11-01",
       to: "2026-11-14",
+      limit: "model:Fable",
     };
     const text = toWindowsQuery(q);
-    expect(text).toBe("tab=list&range=custom&from=2026-11-01&to=2026-11-14");
+    expect(text).toBe("tab=list&range=custom&from=2026-11-01&to=2026-11-14&limit=model%3AFable");
     expect(parseWindowsQuery(text)).toEqual(q);
   });
 
@@ -79,5 +84,67 @@ describe("spanRange", () => {
     const r = spanRange({ range: "custom", from: "2026-11-01", to: "2026-11-02" }, now);
     expect(r.from).toBe(new Date(2026, 10, 1).getTime());
     expect(r.to).toBe(new Date(2026, 10, 3).getTime());
+  });
+});
+
+describe("heat cell sessions link (Step 18i)", () => {
+  const slot = { weekday: 4, hour: 9 };
+  it("starts a week preset at the aligned span's start", () => {
+    const q = parsePatternsQuery("range=4w");
+    expect(heatSessionsQuery(q, { from: 1_700_000_000_000, to: 1_800_000_000_000 }, slot)).toBe(
+      "range=since&at=1700000000000&slot=4-9&sort=cost",
+    );
+  });
+  it("keeps a custom span's days and opens all time for all", () => {
+    const custom = parsePatternsQuery("range=custom&from=2026-11-01&to=2026-11-07");
+    expect(heatSessionsQuery(custom, null, slot)).toBe(
+      "range=custom&from=2026-11-01&to=2026-11-07&slot=4-9&sort=cost",
+    );
+    expect(heatSessionsQuery(parsePatternsQuery("range=all"), null, slot)).toBe(
+      "range=all&slot=4-9&sort=cost",
+    );
+  });
+  it("falls back to all time without a span", () => {
+    expect(heatSessionsQuery(parsePatternsQuery(""), null, slot)).toBe(
+      "range=all&slot=4-9&sort=cost",
+    );
+  });
+});
+
+describe("windows limit and export (Step 18i)", () => {
+  it("reads the limit keys and drops unreadable ones", () => {
+    expect(limitOf("session")).toEqual({ kind: "session", scope: null });
+    expect(limitOf("weekly")).toEqual({ kind: "weekly_all", scope: null });
+    expect(limitOf("model:Fable")).toEqual({ kind: "weekly_scoped", scope: { model: "Fable" } });
+    expect(limitOf("surface:cowork")).toEqual({
+      kind: "weekly_scoped",
+      scope: { surface: "cowork" },
+    });
+    for (const bad of ["spend", "model:", "model: x", "x:y", ""]) expect(limitOf(bad)).toBeNull();
+    expect(parseWindowsQuery("tab=list&limit=spend").limit).toBeNull();
+  });
+
+  it("round-trips a limit through its key", () => {
+    for (const key of ["session", "weekly", "model:Fable", "surface:cowork"]) {
+      const l = limitOf(key);
+      expect(l && limitKey(l)).toBe(key);
+    }
+    expect(limitKey({ kind: "spend", scope: null })).toBeNull();
+  });
+
+  it("exports what the tab shows", () => {
+    const range = { from: 1, to: 2 };
+    const q = parseWindowsQuery("limit=weekly");
+    expect(windowsExport({ ...q, tab: "weeks" }, range)).toEqual({ kind: "weeks", range });
+    expect(windowsExport({ ...q, tab: "strip" }, range)).toEqual({
+      kind: "windows",
+      range,
+      limit: { kind: "session", scope: null },
+    });
+    expect(windowsExport({ ...q, tab: "list" }, range)).toEqual({
+      kind: "windows",
+      range,
+      limit: { kind: "weekly_all", scope: null },
+    });
   });
 });

@@ -21,6 +21,7 @@ import "uplot/dist/uPlot.min.css";
 import { pct } from "../i18n/format";
 import { hour12, locale, percentText, t } from "../i18n/i18n.svelte";
 import ChartTooltip, { type TooltipRow } from "./ChartTooltip.svelte";
+import LegendToggle, { type LegendToggleItem } from "./LegendToggle.svelte";
 import {
   align,
   bandAt,
@@ -40,9 +41,13 @@ interface Props {
   height?: number;
   /** Screen reader summary; defaults to the first line's latest value. */
   label?: string;
+  /** Lines the legend shows or hides (Step 18i); a shown one is also in `model.lines`. */
+  toggles?: LegendToggleItem[];
 }
 
-let { model, height = 200, label }: Props = $props();
+let { model, height = 200, label, toggles = [] }: Props = $props();
+const toggled = $derived(new Set(toggles.map((t) => t.id)));
+const fixedLines = $derived(model.lines.filter((l) => !toggled.has(l.id)));
 
 let host: HTMLDivElement;
 let plot: uPlot | null = null;
@@ -208,7 +213,8 @@ function build(colors: ChartColors): uPlot {
         stroke: colors.tone[s.tone],
         width: 2,
         dash: s.dashed ? [5, 4] : undefined,
-        fill: s.dashed ? undefined : colors.fill[s.tone],
+        // A scoped limit is a line over the others, without an area of its own.
+        fill: s.dashed || s.tone === "scoped" ? undefined : colors.fill[s.tone],
         points: { show: false },
         spanGaps: false,
       })),
@@ -380,10 +386,13 @@ onMount(() => {
   {/if}
 </div>
 <!-- Two or more lines: a legend, so identity is never color alone (dataviz). -->
-{#if model.lines.length > 1}
+{#if fixedLines.length > 1 || toggles.length > 0}
   <ul class="legend">
-    {#each model.lines as line (line.id)}
+    {#each fixedLines as line (line.id)}
       <li><span class="swatch tone-{line.tone}" aria-hidden="true"></span>{line.label}</li>
+    {/each}
+    {#each toggles as item (item.id)}
+      <LegendToggle {item} />
     {/each}
   </ul>
 {/if}
@@ -448,7 +457,9 @@ onMount(() => {
   }
   .legend {
     display: flex;
-    gap: var(--space-4);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
     margin: var(--space-2) 0 0;
     padding: 0;
     list-style: none;
@@ -472,6 +483,9 @@ onMount(() => {
   }
   .tone-other {
     border-color: var(--signal-other);
+  }
+  .tone-scoped {
+    border-color: var(--series-3);
   }
   .empty {
     position: absolute;

@@ -180,6 +180,9 @@ sessions-range-custom = Custom
 # A range set by a link: from an exact moment until now. $at is the local day and time.
 sessions-range-since = Since { $at }
 sessions-range-since-clear = Remove this range
+sessions-slot = { $day } { $from }–{ $to }
+sessions-slot-tip = Only usage in this hour of the week (local time) counts, so the list adds up to the heat map cell. The impact column is hidden: a session's weekly share cannot be split by hour.
+sessions-slot-clear = Remove the hour filter
 sessions-from = From
 sessions-to = To
 sessions-project = Project
@@ -369,6 +372,8 @@ windows-tabs = View
 windows-tab-weeks = Weekly cycles
 windows-tab-strip = 5-hour windows
 windows-tab-list = List
+windows-limit = Limit
+windows-limit-all = All limits
 windows-filters = Window filters
 windows-empty = No windows in this range.
 windows-col-week = Week
@@ -402,6 +407,17 @@ windows-block-tip = { $from }–{ $to } · peak { $peak }{ $hit ->
    *[no] {""}
 }
 window-close = Close
+window-previous = ← Previous
+window-previous-tip = The same limit's window before this one (←)
+window-next = Next →
+window-next-tip = The same limit's window after this one (→)
+window-cause = { $name } took { $top } of this window's { $unit ->
+    [percent] use
+   *[cost] cost
+}{ $sessions ->
+    [1] .
+   *[other] ; the { $sessions } largest sessions together { $all }.
+}
 window-curve = Usage
 window-curve-none = No readings for this window: it was estimated from the logs.
 window-contrib = Session contributions
@@ -440,6 +456,7 @@ patterns-cell-tip = { $day } { $hour } · total { $total } · { $days ->
     [one] average { $mean } on 1 active day
    *[other] average { $mean } on { $days } active days
 }
+patterns-cell-open = click or Enter for its sessions
 patterns-heat-legend-low = Less
 patterns-heat-legend-high = More
 patterns-percent-none = There is no reliable calibration yet, so ≈ % is not available. Pick cost or tokens.
@@ -462,6 +479,11 @@ patterns-risk-windows = All windows
 patterns-risk-tip = { $hour } · { $n } windows · { $hit } hit · { $high } at 90 % or more
 patterns-mix = Model mix by week
 patterns-mix-note = Share of each week's API-equivalent cost.
+patterns-mix-scale = Mix scale
+patterns-mix-scale-share = Share
+patterns-mix-scale-cost = Cost
+patterns-mix-total = total { $cost }
+patterns-mix-open = click to open the weekly window { $from } – { $to } (reset to reset, so its days differ from the column's)
 patterns-mix-tip = Week of { $when } · { $parts }
 
 ## Export (Step 17a)
@@ -471,11 +493,21 @@ export-title = Export { $what ->
     [sessions] sessions
     [projects] projects
     [windows] windows
+    [weeks] weekly cycles
+    [window] this window
    *[daily] daily totals
 }
 export-format = Format
 export-hide-paths = Hide project paths
 export-scope = Uses the range and filters shown on this page.
+export-scope-slot = Uses the range and filters shown, and only the usage in the chosen hour; the weekly and 5-hour share columns are left out.
+export-scope-limit = Uses the range shown and only the chosen limit's windows.
+export-scope-weeks = One row per weekly cycle in the range shown: its days, top projects, scoped peaks and the change from the week before.
+export-scope-window = This window's sessions with their shares, and Other.
+export-rows = { $n ->
+    [one] 1 row
+   *[other] { $n } rows
+}
 export-privacy = Usage and metadata only. No prompts or responses.
 export-save = Save…
 export-saved = Saved to { $path }
@@ -495,6 +527,7 @@ pace-day = Day { $n }
 # $n: how many older weeks the band spans.
 pace-band = { $n } older weeks (lowest–highest)
 pace-band-value = { $low }–{ $high }
+pace-open = Click: open the window of { $name }
 pace-now = Now
 pace-empty = No weekly reading this week yet.
 pace-first = Now { $now }. The comparison starts once the first week closes.

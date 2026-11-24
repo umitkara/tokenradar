@@ -119,8 +119,22 @@ describe("stacks", () => {
       generated_at: 0,
       families: ["opus", null],
       weeks: [
-        { starts_at: 0, total: 400, parts: [300, 100], window_id: 1 },
-        { starts_at: 1, total: 0, parts: [0, 0], window_id: null },
+        {
+          starts_at: 0,
+          total: 400,
+          parts: [300, 100],
+          window_id: 1,
+          window_starts_at: 0,
+          window_resets_at: 7,
+        },
+        {
+          starts_at: 1,
+          total: 0,
+          parts: [0, 0],
+          window_id: null,
+          window_starts_at: null,
+          window_resets_at: null,
+        },
       ],
     };
     expect(mixShares(trend)).toEqual([

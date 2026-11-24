@@ -21,6 +21,7 @@ import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
+  type HeatCell,
   type HeatMetric,
   type Heatmap,
   type LimitRisk,
@@ -38,6 +39,9 @@ import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
 import {
   HEAT_METRICS,
+  heatSessionsQuery,
+  MIX_SCALES,
+  type MixScale,
   type PatternsQuery,
   parsePatternsQuery,
   resolveSpan,
@@ -137,6 +141,12 @@ function apply(change: Partial<PatternsQuery>) {
   location.hash = hrefFor("patterns", null, toPatternsQuery({ ...current, ...change }));
 }
 
+/** A cell's sessions: the same span, that week-day and hour (Step 18i). */
+function cellHref(c: HeatCell): string {
+  const slot = { weekday: c.weekday, hour: c.hour };
+  return hrefFor("sessions", null, heatSessionsQuery(current, range, slot));
+}
+
 function format(metric: HeatMetric): (v: number) => string {
   switch (metric) {
     case "percent":
@@ -150,6 +160,9 @@ function format(metric: HeatMetric): (v: number) => string {
 
 const metrics = $derived(
   HEAT_METRICS.map((value) => ({ value, label: t(`patterns-metric-${value}`) })),
+);
+const mixScales = $derived(
+  MIX_SCALES.map((value) => ({ value, label: t(`patterns-mix-scale-${value}`) })),
 );
 const weeklyOnly = $derived(thresholds != null && !thresholds.five_hour);
 const noPercent = $derived(heatmap?.metric === "percent" && heatmap.basis == null);
@@ -196,7 +209,7 @@ onMount(() => {
     {:else}
       <!-- Percent cells over a low-confidence calibration are drawn faint (`basis.dim`). -->
       <div class:faint={heatmap.basis?.dim} title={heatmap.basis?.dim ? t("main-dim-tip") : undefined}>
-        <HeatGrid cells={heatmap.cells} max={heatmap.max_total ?? 0} {first} format={format(heatmap.metric)} />
+        <HeatGrid cells={heatmap.cells} max={heatmap.max_total ?? 0} {first} format={format(heatmap.metric)} href={cellHref} />
       </div>
       {#if heatmap.basis}
         <p class="note after">{t("patterns-percent-note")}<Stale on={heatmap.basis.stale} /></p>
@@ -232,6 +245,14 @@ onMount(() => {
   </div>
 
   <Card title={t("patterns-mix")}>
+    {#snippet corner()}
+      <Segmented
+        value={current.mix}
+        options={mixScales}
+        label={t("patterns-mix-scale")}
+        onchange={(m: MixScale) => apply({ mix: m })}
+      />
+    {/snippet}
     {#if !mix && failed.mix}
       <LoadError inline text={t("main-section-failed")} onretry={retry} />
     {:else if !mix}
@@ -239,7 +260,7 @@ onMount(() => {
     {:else if mix.weeks.length === 0 || mix.weeks.every((w) => w.total <= 0)}
       <EmptyState title={t("patterns-empty")} />
     {:else}
-      <MixChart trend={mix} />
+      <MixChart trend={mix} scale={current.mix} />
     {/if}
   </Card>
 </div>

@@ -23,6 +23,17 @@ describe("originOf", () => {
 });
 
 describe("nextOrigin", () => {
+  it("keeps the drawer's origin when stepping to a neighbouring window (Step 18i)", () => {
+    expect(nextOrigin(null, at("windows", "7"), at("windows", "8"), project, null)).toEqual(
+      project,
+    );
+    // Opening a window from the list is a new origin.
+    expect(nextOrigin(null, at("windows"), at("windows", "8"), project, null)?.route).toBe(
+      "windows",
+    );
+    expect(nextOrigin(null, at("windows"), at("windows", "8"), project, null)?.item).toBe(false);
+  });
+
   it("keeps the origin a history entry already holds (back and forward)", () => {
     const next = nextOrigin({ from: project }, at("overview"), at("sessions", "4"), null, null);
     expect(next).toEqual(project);

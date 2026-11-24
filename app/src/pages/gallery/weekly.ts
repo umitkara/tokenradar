@@ -114,7 +114,15 @@ export function paceDemo(now: number, previous: number): WeekPace {
     lines,
     band,
     unmeasured: previous > 0 ? 1 : 0,
-    scoped: [],
+    // A Fable limit open this week (Step 18i), climbing faster than the whole account.
+    scoped: [
+      {
+        scope: { model: "Fable" },
+        window_id: 1950,
+        values: current.values.map((v) => (v == null ? null : Math.min(100, Math.round(v * 1.4)))),
+        at_now: current.at_now == null ? null : Math.min(100, Math.round(current.at_now * 1.4)),
+      },
+    ],
     generated_at: now,
   };
 }
@@ -220,6 +228,8 @@ export function mixSingleDemo(now: number): MixTrend {
         total: 100 * USD,
         parts: [58, 24, 16, 2].map((v) => v * USD),
         window_id: 900,
+        window_starts_at: weekStart(now) + 2 * DAY,
+        window_resets_at: weekStart(now) + 9 * DAY,
       },
     ],
   };

@@ -123,6 +123,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             panel_hide,
             refresh_limits,
             list_windows,
+            window_limits,
             get_window,
             list_sessions,
             get_session,
@@ -426,6 +427,14 @@ async fn list_windows(
         })
     })
     .await
+}
+
+/// The limits with a window in `range`, for the windows list's limit filter (Step 18i).
+#[tauri::command]
+#[specta::specta]
+async fn window_limits(app: AppHandle, range: Option<TimeRange>) -> Result<Vec<LimitRef>, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::window_limits(&q.store, ctx, range)))
+        .await
 }
 
 /// One window with its session shares and readings; attributes it first when stale.

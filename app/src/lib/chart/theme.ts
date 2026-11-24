@@ -24,6 +24,7 @@ const TONE_TOKENS: Record<Tone, string> = {
   primary: "--signal-ok",
   secondary: "--series-2",
   other: "--signal-other",
+  scoped: "--series-3",
 };
 
 /** Resolves CSS color expressions to computed colors inside `host`. */

@@ -19,7 +19,7 @@ import Toggle from "../../lib/components/Toggle.svelte";
 import Tooltip from "../../lib/components/Tooltip.svelte";
 import type { Locale } from "../../lib/i18n/format";
 import { locale, setLocale, t } from "../../lib/i18n/i18n.svelte";
-import type { Source, ThemePref } from "../../lib/ipc/bindings";
+import type { Source, ThemePref, TimeSeries } from "../../lib/ipc/bindings";
 import { inTauri } from "../../lib/ipc/runtime";
 import { applyTheme, settings } from "../../lib/settings.svelte";
 import Freshness from "../main/Freshness.svelte";
@@ -67,6 +67,23 @@ let theme = $state<ThemePref>("system");
 let estimates = $state(true);
 /** The overview demo's chart range, switched in place (the page keeps it in the URL). */
 let chartRange = $state<ChartRange>("week");
+/** The overview chart's scoped line (Step 18i), shown in the gallery to see its colour. */
+let chartScoped = $state(true);
+
+/** A synthetic Fable limit over the weekly series: the weekly points, steeper (Step 18i). */
+function scopedDemo(series: TimeSeries[]): TimeSeries[] {
+  return series
+    .filter((x) => x.limit.kind === "weekly_all")
+    .map((x) => ({
+      ...x,
+      limit: { kind: "weekly_scoped" as const, scope: { model: "Fable" } },
+      points: x.points.map((p) => ({
+        ...p,
+        percent: p.percent == null ? null : Math.min(100, Math.round(p.percent * 1.4)),
+      })),
+      windows: [],
+    }));
+}
 const overview = overviewDemo();
 const drawerDemo = windowDetailDemo(Date.now());
 const weakDrawerDemo = windowDetailWeakDemo(Date.now());
@@ -189,8 +206,14 @@ function change() {
         {overview}
         chart={{
           range: chartRange,
-          extra: { pace: paceScenes[2]?.pace ?? null, month: overview.series },
+          extra: {
+            pace: paceScenes[2]?.pace ?? null,
+            month: overview.series,
+            scoped: scopedDemo(overview.series),
+          },
           onrange: (r) => (chartRange = r),
+          scoped: chartScoped,
+          onscoped: (on) => (chartScoped = on),
         }}
       />
     </div>
@@ -200,7 +223,7 @@ function change() {
     <div class="overview">
       {#each paceScenes as scene (scene.n)}
         <h3>{t(`gallery-pace-${scene.n}`)}</h3>
-        <ChartSection {overview} range="week" extra={{ pace: scene.pace, month: null }} onrange={() => {}} />
+        <ChartSection {overview} range="week" extra={{ pace: scene.pace, month: null, scoped: null }} onrange={() => {}} />
       {/each}
     </div>
   </section>

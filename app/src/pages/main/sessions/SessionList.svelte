@@ -24,8 +24,8 @@ import Select from "../../../lib/components/Select.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Toggle from "../../../lib/components/Toggle.svelte";
 import VirtualList from "../../../lib/components/VirtualList.svelte";
-import { dur } from "../../../lib/i18n/format";
-import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
+import { clock as clockText, dur, weekdayName } from "../../../lib/i18n/format";
+import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
@@ -42,6 +42,7 @@ import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
 import ExportButton from "../ExportButton.svelte";
+import FilterChip from "../FilterChip.svelte";
 import ListSummary from "../ListSummary.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
@@ -51,6 +52,7 @@ import RangePicker from "../RangePicker.svelte";
 import { hrefFor } from "../router";
 import SortHeader from "../SortHeader.svelte";
 import Stale from "../Stale.svelte";
+import { toJsDay } from "../windows/view";
 import Badge from "./Badge.svelte";
 import {
   DEFAULT_QUERY,
@@ -60,7 +62,7 @@ import {
   parseQuery,
   type RangeQuery,
   type SessionQuery,
-  SORTS,
+  sortsFor,
   toFilter,
   toOrder,
   toQuery,
@@ -98,6 +100,9 @@ const RELEVANT = new Set<CoreEvent["type"]>(["live_sessions_changed", "usage_app
 // The name takes what the fixed columns leave. Compact: the last activity moves under the name.
 const WIDE = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 4.5em 2em";
 const COMPACT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 4em 1.5em";
+// With a heat map slot the impact column is gone (Step 18i): its weekly share is the session's.
+const WIDE_SLOT = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 2em";
+const COMPACT_SLOT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 1.5em";
 
 // Seeded once; the effect below follows later fragment changes.
 let pageWidth = $state(0);
@@ -241,7 +246,7 @@ function onsearch() {
 }
 
 function sortBy(by: SessionSort) {
-  apply(nextSort(current, by));
+  apply(nextSort({ sort: shownSort, dir: current.dir }, by));
 }
 
 function onkeydown(e: KeyboardEvent) {
@@ -304,7 +309,21 @@ const familyOptions = $derived([
   ...FAMILIES.map((f) => ({ value: f, label: familyLabel(f) })),
 ]);
 const sortOptions = $derived(
-  SORTS.map((value) => ({ value, label: t(`sessions-sort-${value.replace("_", "-")}`) })),
+  sortsFor(current).map((value) => ({
+    value,
+    label: t(`sessions-sort-${value.replace("_", "-")}`),
+  })),
+);
+// An impact sort under a slot shows as cost, the order the backend was asked for.
+const shownSort = $derived(toOrder(current).by);
+const slotLabel = $derived(
+  current.slot
+    ? t("sessions-slot", {
+        day: weekdayName(locale(), toJsDay(current.slot.weekday)),
+        from: clockText(locale(), current.slot.hour, 0, hour12()),
+        to: clockText(locale(), (current.slot.hour + 1) % 24, 0, hour12()),
+      })
+    : "",
 );
 const summary = $derived(
   totals == null
@@ -348,6 +367,14 @@ onMount(() => {
         onchange={(range: RangeQuery) => apply(range)}
       />
     {/if}
+    {#if current.slot}
+      <FilterChip
+        text={slotLabel}
+        title={t("sessions-slot-tip")}
+        clear={t("sessions-slot-clear")}
+        onclear={() => apply({ slot: null })}
+      />
+    {/if}
     {#if locked == null}
       <ProjectPicker
         value={current.project}
@@ -365,7 +392,7 @@ onMount(() => {
     {#if compact}
       <!-- Narrow, the headers are small targets: the drop-down stays (Step 18h). -->
       <Select
-        value={current.sort}
+        value={shownSort}
         options={sortOptions}
         label={t("sessions-sort")}
         onchange={(sort: SessionSort) => apply({ sort, dir: "desc" })}
@@ -408,7 +435,7 @@ onMount(() => {
       memoryKey={hrefFor(base.route, base.param, toQuery(current))}
       key={(r) => r.id}
       label={t("sessions-list")}
-      columns={compact ? COMPACT : WIDE}
+      columns={current.slot ? (compact ? COMPACT_SLOT : WIDE_SLOT) : compact ? COMPACT : WIDE}
       hasMore={cursor != null && !moreFailed}
       {loading}
       onmore={loadMore}
@@ -434,7 +461,7 @@ onMount(() => {
         {#if !compact}
           <SortHeader
             label={t("sessions-col-last")}
-            active={current.sort === "last_active"}
+            active={shownSort === "last_active"}
             dir={current.dir}
             onsort={() => sortBy("last_active")}
           />
@@ -442,7 +469,7 @@ onMount(() => {
         <SortHeader
           num
           label={t("sessions-col-duration")}
-          active={current.sort === "duration"}
+          active={shownSort === "duration"}
           dir={current.dir}
           onsort={() => sortBy("duration")}
         />
@@ -451,24 +478,26 @@ onMount(() => {
           num
           label={t("main-cost")}
           title={t("main-cost-tip")}
-          active={current.sort === "cost"}
+          active={shownSort === "cost"}
           dir={current.dir}
           onsort={() => sortBy("cost")}
         />
         <SortHeader
           num
           label={t("sessions-col-tokens")}
-          active={current.sort === "tokens"}
+          active={shownSort === "tokens"}
           dir={current.dir}
           onsort={() => sortBy("tokens")}
         />
-        <SortHeader
-          num
-          label={t("sessions-col-impact")}
-          active={current.sort === "impact"}
-          dir={current.dir}
-          onsort={() => sortBy("impact")}
-        />
+        {#if !current.slot}
+          <SortHeader
+            num
+            label={t("sessions-col-impact")}
+            active={current.sort === "impact"}
+            dir={current.dir}
+            onsort={() => sortBy("impact")}
+          />
+        {/if}
         <span role="columnheader" class="num" title={t("sessions-col-subagents")}>↳</span>
       {/snippet}
       {#snippet row(r: SessionRow)}
@@ -512,18 +541,20 @@ onMount(() => {
         </span>
         <span role="gridcell" class="num readout">{money(r.cost)}</span>
         <span role="gridcell" class="num readout" title={tokenTip(r.tokens)}>{tokensOf(r)}</span>
-        <span
-          role="gridcell"
-          class="num readout"
-          class:dim={impact?.dim}
-          title={impact
-            ? `${t(impact.kind === "weekly" ? "sessions-impact-weekly" : "sessions-impact-session")}${impact.dim ? ` ${t("sessions-impact-dim")}` : ""}`
-            : undefined}
-        >
-          {impact
-            ? percentText(impact.percent, impact.kind === "weekly" || (r.impact_basis?.approx ?? true))
-            : t("value-none")}<Stale on={impact != null && (r.impact_basis?.stale ?? false)} />
-        </span>
+        {#if !current.slot}
+          <span
+            role="gridcell"
+            class="num readout"
+            class:dim={impact?.dim}
+            title={impact
+              ? `${t(impact.kind === "weekly" ? "sessions-impact-weekly" : "sessions-impact-session")}${impact.dim ? ` ${t("sessions-impact-dim")}` : ""}`
+              : undefined}
+          >
+            {impact
+              ? percentText(impact.percent, impact.kind === "weekly" || (r.impact_basis?.approx ?? true))
+              : t("value-none")}<Stale on={impact != null && (r.impact_basis?.stale ?? false)} />
+          </span>
+        {/if}
         <span role="gridcell" class="num readout muted">{r.subagents > 0 ? r.subagents : ""}</span>
       {/snippet}
     </VirtualList>

@@ -11,6 +11,7 @@ import type {
   SessionSort,
   SortDir,
   TimeRange,
+  WeekSlot,
 } from "../../../lib/ipc/bindings";
 
 /**
@@ -42,6 +43,12 @@ export interface SessionQuery extends RangeQuery {
   sort: SessionSort;
   /** `asc` is written as `dir=asc`; the default is descending (Step 18h). */
   dir: SortDir;
+  /**
+   * A local week-day and hour (`slot=0-14`: Monday 14:00, Monday-zero), set by a heat map cell
+   * (Step 18i, ADR-079): only usage in that hour counts, so the list adds up to the cell. The
+   * weekly share cannot be split by hour, so the impact column and sort are hidden with it.
+   */
+  slot: WeekSlot | null;
 }
 
 export const DEFAULT_QUERY: SessionQuery = {
@@ -55,6 +62,7 @@ export const DEFAULT_QUERY: SessionQuery = {
   q: "",
   sort: "last_active",
   dir: "desc",
+  slot: null,
 };
 
 const DAY_MS = 86_400_000;
@@ -95,7 +103,19 @@ export function parseQuery(text: string): SessionQuery {
     q: p.get("q") ?? "",
     sort: oneOf(p.get("sort"), SORTS) ?? DEFAULT_QUERY.sort,
     dir: parseDir(p),
+    slot: parseSlot(p.get("slot")),
   };
+}
+
+/** `"<weekday>-<hour>"`, Monday-zero, local time; anything else is no slot. */
+export function parseSlot(raw: string | null): WeekSlot | null {
+  const m = raw != null ? /^([0-6])-(\d{1,2})$/.exec(raw) : null;
+  const hour = m ? Number(m[2]) : 24;
+  return m && hour < 24 ? { weekday: Number(m[1]), hour } : null;
+}
+
+export function slotText(slot: WeekSlot): string {
+  return `${slot.weekday}-${slot.hour}`;
 }
 
 /** `dir=asc` → ascending; anything else is the default, descending. */
@@ -115,8 +135,14 @@ export function nextSort<S extends string>(
   return { sort: by, dir: current.dir === "desc" ? "asc" : "desc" };
 }
 
+/** The sort a list can offer: no impact with a slot (it is hidden). */
+export function sortsFor(f: Pick<SessionQuery, "slot">): readonly SessionSort[] {
+  return f.slot ? SORTS.filter((s) => s !== "impact") : SORTS;
+}
+
+/** The order asked of the backend; an impact sort under a slot falls back to cost. */
 export function toOrder(f: SessionQuery): SessionOrder {
-  return { by: f.sort, dir: f.dir };
+  return { by: f.slot && f.sort === "impact" ? "cost" : f.sort, dir: f.dir };
 }
 
 /** Filters → the fragment's query text, defaults left out; `""` for the default list. */
@@ -126,6 +152,7 @@ export function toQuery(f: SessionQuery): string {
   if (f.project != null) p.set("project", String(f.project));
   if (f.family != null) p.set("model", f.family);
   if (f.live) p.set("live", "1");
+  if (f.slot) p.set("slot", slotText(f.slot));
   if (f.q.trim() !== "") p.set("q", f.q);
   if (f.sort !== DEFAULT_QUERY.sort) p.set("sort", f.sort);
   if (f.dir === "asc") p.set("dir", "asc");
@@ -224,7 +251,7 @@ export function toFilter(f: SessionQuery, now: Date, locked: number | null = nul
     family: f.family,
     live_only: f.live,
     search: search === "" ? null : search,
-    slot: null,
+    slot: f.slot,
   };
 }
 

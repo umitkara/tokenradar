@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { PaceWeek, WeekPace } from "../ipc/bindings";
-import { DAY, dayTicks, isLastWeek, paceLayout, paceSentence, previousAlpha } from "./pace";
+import {
+  DAY,
+  dayTicks,
+  isLastWeek,
+  layerWindow,
+  nearestLayer,
+  paceLayout,
+  paceSentence,
+  previousAlpha,
+} from "./pace";
 
 const WEEK = 7 * DAY;
 
@@ -89,5 +98,30 @@ describe("paceSentence", () => {
     const gap = { ...p, lines: [{ ...(p.lines[0] as PaceWeek), at_now: null }] };
     expect(paceSentence(gap).kind).toBe("gap");
     expect(paceSentence({ ...p, current: null }).kind).toBe("empty");
+  });
+});
+
+describe("scoped pace layers (Step 18i)", () => {
+  const scoped = [{ scope: { model: "Fable" }, window_id: 77, values: [0, 20, 40], at_now: 20 }];
+
+  it("draws the scoped limits only when asked, on top", () => {
+    const p = pace(2, { scoped });
+    expect(paceLayout(p).layers.some((l) => l.role === "scoped")).toBe(false);
+    const layers = paceLayout(p, true).layers;
+    expect(layers.at(-1)?.role).toBe("scoped");
+    expect(layers.at(-1)?.key).toBe("scoped-Fable");
+    const top = layers.at(-1);
+    expect(top && layerWindow(top)).toBe(77);
+  });
+
+  it("picks the line nearest to the pointer and skips the band edges", () => {
+    const layers = paceLayout(pace(6, { scoped }), true).layers;
+    // At day 1: this week 8, scoped 20, previous weeks 10–13, band 5–30.
+    expect(nearestLayer(layers, 1, 21)?.role).toBe("scoped");
+    expect(nearestLayer(layers, 1, 7)?.role).toBe("current");
+    const near = nearestLayer(layers, 1, 7);
+    expect(near && layerWindow(near)).toBe(10);
+    expect(nearestLayer(layers, 2, 50)?.role).toBe("scoped");
+    expect(nearestLayer([], 0, 0)).toBeNull();
   });
 });

@@ -4,8 +4,11 @@
 
 import { clock, type Locale, weekdayName } from "../i18n/format";
 
-/** A line's color role: the 5-hour window, the weekly limit, the "Other" bucket. */
-export type Tone = "primary" | "secondary" | "other";
+/**
+ * A line's color role: the 5-hour window, the weekly limit, the "Other" bucket, a scoped weekly
+ * limit (Step 18i, e.g. Fable).
+ */
+export type Tone = "primary" | "secondary" | "other" | "scoped";
 
 export interface ChartPoint {
   /** Unix milliseconds. */

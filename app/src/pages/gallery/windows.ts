@@ -341,8 +341,10 @@ export function mixDemo(now: number): MixTrend {
         starts_at: start + i * WEEK,
         total: parts.reduce((a, b) => a + b, 0),
         parts,
-        // The weeks demo numbers windows 900 down (newest first).
+        // The weeks demo numbers windows 900 down (newest first); windows reset mid-week.
         window_id: 889 + i,
+        window_starts_at: start + i * WEEK + 2 * DAY + 11 * 3_600_000,
+        window_resets_at: start + (i + 1) * WEEK + 2 * DAY + 11 * 3_600_000,
       };
     }),
   };

@@ -3,8 +3,10 @@ import {
   DEFAULT_QUERY,
   nextSort,
   parseQuery,
+  parseSlot,
   type SessionQuery,
   sinceQuery,
+  sortsFor,
   toFilter,
   toOrder,
   toQuery,
@@ -132,5 +134,29 @@ describe("nextSort / toOrder", () => {
   it("gives the backend order", () => {
     expect(toOrder(q({ sort: "duration", dir: "asc" }))).toEqual({ by: "duration", dir: "asc" });
     expect(toOrder(DEFAULT_QUERY)).toEqual({ by: "last_active", dir: "desc" });
+  });
+});
+
+describe("heat map slot (Step 18i)", () => {
+  it("reads and writes a week-day and hour", () => {
+    const q = parseQuery("slot=0-14");
+    expect(q.slot).toEqual({ weekday: 0, hour: 14 });
+    expect(toQuery(q)).toBe("slot=0-14");
+    expect(toFilter(q, new Date(0)).slot).toEqual({ weekday: 0, hour: 14 });
+  });
+
+  it("drops a malformed slot", () => {
+    for (const raw of ["7-1", "0-24", "a-1", "0-", "-1-2", "0-1-2"]) {
+      expect(parseSlot(raw)).toBeNull();
+    }
+    expect(parseQuery("slot=0-24").slot).toBeNull();
+  });
+
+  it("hides the impact sort under a slot and asks for cost instead", () => {
+    const q = parseQuery("slot=3-9&sort=impact");
+    expect(sortsFor(q)).not.toContain("impact");
+    expect(toOrder(q)).toEqual({ by: "cost", dir: "desc" });
+    expect(toOrder(parseQuery("sort=impact"))).toEqual({ by: "impact", dir: "desc" });
+    expect(sortsFor(DEFAULT_QUERY)).toContain("impact");
   });
 });

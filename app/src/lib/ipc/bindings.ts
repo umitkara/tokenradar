@@ -140,6 +140,8 @@ export const commands = {
 	refreshLimits: () => __TAURI_INVOKE<void>("refresh_limits"),
 	/**  Limit windows, newest first, one keyset page after `cursor` (Step 14b). */
 	listWindows: (filter: WindowFilter, cursor: string | null, limit: number | null) => typedError<WindowPage, string>(__TAURI_INVOKE("list_windows", { filter, cursor, limit })),
+	/**  The limits with a window in `range`, for the windows list's limit filter (Step 18i). */
+	windowLimits: (range: TimeRange | null) => typedError<LimitRef[], string>(__TAURI_INVOKE("window_limits", { range })),
 	/**  One window with its session shares and readings; attributes it first when stale. */
 	getWindow: (id: number) => typedError<WindowDetail | null, string>(__TAURI_INVOKE("get_window", { id })),
 	/**  Session trees with usage in the filter's range, one keyset page after `cursor`. */
@@ -1126,6 +1128,12 @@ export type MixWeek = {
 	 *  the week opens it (Step 18i). `None` without one.
 	 */
 	window_id: number | null,
+	/**
+	 *  That window's own span: it runs reset to reset, not along the calendar week, so the UI
+	 *  says which days it opens (honest numbers: its cost differs from the column's).
+	 */
+	window_starts_at: Timestamp | null,
+	window_resets_at: Timestamp | null,
 };
 
 /**

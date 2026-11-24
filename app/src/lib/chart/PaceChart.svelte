@@ -10,6 +10,9 @@
   - Step lines (readings are whole numbers and hold until the next one); a gap the backend could
     not fill breaks the line.
   - A dashed vertical line marks "now"; the 75/90 thresholds are the overview chart's.
+  - Step 18i (ADR-079): a scoped weekly limit open now (e.g. Fable) is an optional line in its
+    own colour, shown from its legend toggle. A click opens the window of the line nearest to the
+    pointer (a pointer shortcut: the windows page lists the same weeks).
 -->
 <script lang="ts">
 import { onMount } from "svelte";
@@ -19,8 +22,17 @@ import { pct, weekdayName } from "../i18n/format";
 import { locale, percentText, t } from "../i18n/i18n.svelte";
 import type { WeekPace } from "../ipc/bindings";
 import ChartTooltip, { type TooltipRow } from "./ChartTooltip.svelte";
+import LegendToggle from "./LegendToggle.svelte";
 import { shortDate } from "./model";
-import { dayTicks, type PaceLayer, PREVIOUS_ALPHA, paceLayout, previousAlpha } from "./pace";
+import {
+  dayTicks,
+  layerWindow,
+  nearestLayer,
+  type PaceLayer,
+  PREVIOUS_ALPHA,
+  paceLayout,
+  previousAlpha,
+} from "./pace";
 import { chartColors, resolver } from "./theme";
 
 interface Props {
@@ -28,9 +40,14 @@ interface Props {
   height?: number;
   /** Screen reader summary (the pace sentence). */
   label: string;
+  /** Draw the scoped limits (Step 18i); the legend toggles it through `onscoped`. */
+  scoped?: boolean;
+  onscoped?: (on: boolean) => void;
 }
 
-let { pace, height = 220, label }: Props = $props();
+let { pace, height = 220, label, scoped = false, onscoped }: Props = $props();
+/** The window a click opens: the line nearest to the pointer. */
+let link = $state<number | null>(null);
 
 let host: HTMLDivElement;
 let plot: uPlot | null = null;
@@ -45,12 +62,21 @@ const THRESHOLDS = [75, 90];
 const TIP_WIDTH = 200;
 /** The weekly limit's colour (`series.ts` `toneOf`). */
 const TONE = "--series-2";
+/** A scoped limit's colour (`chart/theme.ts`, tone `scoped`). */
+const SCOPED_TONE = "--series-3";
 
-const layout = $derived(paceLayout(pace));
+const layout = $derived(paceLayout(pace, scoped));
 const empty = $derived(layout.xs.length === 0 || layout.layers.length === 0);
+
+function scopedName(name: string): string {
+  return t("limit-weekly-scoped", { name });
+}
 
 function weekLabel(layer: PaceLayer): string {
   if (layer.role === "current") return t("pace-this-week");
+  if (layer.role === "scoped" && layer.scoped) {
+    return scopedName(layer.scoped.scope.model ?? layer.scoped.scope.surface ?? "");
+  }
   if (layer.role === "previous" && layer.week) {
     return t("pace-week-of", { date: shortDate(locale(), layer.week.starts_at) });
   }
@@ -99,14 +125,17 @@ function updateTip(u: uPlot, stroke: (l: PaceLayer) => string) {
   const { left, top, idx } = u.cursor;
   if (idx == null || left == null || top == null || left < 0) {
     tip = null;
+    link = null;
     return;
   }
   const at = layout.xs[idx];
   if (at === undefined) return;
+  const near = nearestLayer(layout.layers, idx, u.posToVal(top, "y"));
+  link = near ? layerWindow(near) : null;
   const rows: TooltipRow[] = [];
-  // Newest first: this week, then the weeks before it, then the band.
+  // Scoped limits, this week, then the weeks before it, then the band.
   for (const layer of [...layout.layers].reverse()) {
-    if (layer.role !== "current" && layer.role !== "previous") continue;
+    if (layer.role === "low" || layer.role === "high") continue;
     const v = layer.values[idx];
     if (v == null) continue;
     rows.push({ label: weekLabel(layer), value: percentText(v, false), color: stroke(layer) });
@@ -123,6 +152,14 @@ function updateTip(u: uPlot, stroke: (l: PaceLayer) => string) {
   if (rows.length === 0) {
     tip = null;
     return;
+  }
+  if (link != null && near) {
+    rows.push({
+      label: t("pace-open", { name: weekLabel(near) }),
+      value: "",
+      color: "",
+      note: true,
+    });
   }
   const plotLeft = u.bbox.left / devicePixelRatio;
   const plotTop = u.bbox.top / devicePixelRatio;
@@ -141,6 +178,7 @@ function build(): uPlot {
   const toned = (alpha: number) =>
     read(`color-mix(in srgb, var(${TONE}) ${Math.round(alpha * 100)}%, transparent)`);
   const solid = read(`var(${TONE})`);
+  const scopedColor = read(`var(${SCOPED_TONE})`);
   const bandFill = toned(0.12);
   const ink = read("var(--text-2)");
   // Every previous week's colour now: the probe is gone after `dispose`, and a detached probe
@@ -148,7 +186,11 @@ function build(): uPlot {
   const faded = PREVIOUS_ALPHA.map((a) => toned(a));
   (read as unknown as { dispose: () => void }).dispose();
   const stroke = (l: PaceLayer) =>
-    l.role === "current" ? solid : (faded[Math.min(l.rank, faded.length - 1)] ?? solid);
+    l.role === "scoped"
+      ? scopedColor
+      : l.role === "current"
+        ? solid
+        : (faded[Math.min(l.rank, faded.length - 1)] ?? solid);
   const stepped = uPlot.paths.stepped?.({ align: 1 });
   const ticks = dayTicks(layout.span);
   const axis = {
@@ -189,7 +231,7 @@ function build(): uPlot {
         const edge = l.role === "low" || l.role === "high";
         return {
           stroke: edge ? "transparent" : stroke(l),
-          width: edge ? 0 : l.role === "current" ? 2 : 1.5,
+          width: edge ? 0 : l.role === "current" || l.role === "scoped" ? 2 : 1.5,
           fill: l.role === "current" ? colors.fill.secondary : undefined,
           paths: stepped,
           points: { show: false },
@@ -225,6 +267,11 @@ function destroy() {
   plot?.destroy();
   plot = null;
   tip = null;
+  link = null;
+}
+
+function follow() {
+  if (link != null) location.hash = `#windows/${link}`;
 }
 
 $effect(() => {
@@ -273,7 +320,20 @@ onMount(() => {
 </script>
 
 <div class="chart" style:min-height="{height}px">
-  <div class="plot" bind:this={host} role="img" aria-label={label} onpointerleave={() => (tip = null)}></div>
+  <!-- A click is a pointer shortcut to a week's window; the windows page lists the same weeks. -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+  <div
+    class="plot"
+    class:linked={link != null}
+    bind:this={host}
+    role="img"
+    aria-label={label}
+    onclick={follow}
+    onpointerleave={() => {
+      tip = null;
+      link = null;
+    }}
+  ></div>
   {#if empty}
     <p class="empty">{t("chart-empty")}</p>
   {/if}
@@ -299,6 +359,19 @@ onMount(() => {
     {#if pace.now_offset != null}
       <li><span class="swatch now" aria-hidden="true"></span>{t("pace-now")}</li>
     {/if}
+    {#if onscoped}
+      {#each pace.scoped as s (s.window_id)}
+        <LegendToggle
+          item={{
+            id: `scoped-${s.window_id}`,
+            label: scopedName(s.scope.model ?? s.scope.surface ?? ""),
+            token: SCOPED_TONE,
+            on: scoped,
+            onchange: onscoped,
+          }}
+        />
+      {/each}
+    {/if}
   </ul>
 {/if}
 
@@ -310,9 +383,13 @@ onMount(() => {
   .plot {
     width: 100%;
   }
+  .plot.linked :global(.u-over) {
+    cursor: pointer;
+  }
   .legend {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-1) var(--space-4);
     margin: var(--space-2) 0 0;
     padding: 0;

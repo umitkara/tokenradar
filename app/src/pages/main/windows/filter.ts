@@ -7,9 +7,24 @@
 // ADR-077): the backend's `week_range(n)` is this week and the n−1 closed ones before it. The
 // URL keeps the same words (`range=4w`), so an old link still opens; only its span is aligned.
 
-import { commands, type HeatMetric, type TimeRange } from "../../../lib/ipc/bindings";
+import {
+  commands,
+  type ExportRequest,
+  type HeatMetric,
+  type LimitRef,
+  type TimeRange,
+  type WeekSlot,
+} from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
-import { day, formatDay, localDay, oneOf, queryText } from "../sessions/filter";
+import {
+  DEFAULT_QUERY,
+  day,
+  formatDay,
+  localDay,
+  oneOf,
+  queryText,
+  toQuery,
+} from "../sessions/filter";
 
 export type SpanPreset = "week" | "4w" | "12w" | "all" | "custom";
 export const SPAN_PRESETS: readonly SpanPreset[] = ["week", "4w", "12w", "all", "custom"];
@@ -96,6 +111,11 @@ export const WINDOWS_TABS: readonly WindowsTab[] = ["weeks", "strip", "list"];
 
 export interface WindowsQuery extends SpanQuery {
   tab: WindowsTab;
+  /**
+   * The list tab's limit (Step 18i): `session`, `weekly`, or a scoped weekly limit as its
+   * scope (`model:Fable`, `surface:…`); `null` for every limit. The other tabs ignore it.
+   */
+  limit: string | null;
 }
 
 export const DEFAULT_WINDOWS_QUERY: WindowsQuery = {
@@ -103,13 +123,39 @@ export const DEFAULT_WINDOWS_QUERY: WindowsQuery = {
   range: "12w",
   from: null,
   to: null,
+  limit: null,
 };
+
+const SCOPE_RE = /^(model|surface):[^\s].{0,63}$/;
+
+/** A limit's key in the URL; `null` for kinds the filter does not offer. */
+export function limitKey(l: LimitRef): string | null {
+  if (l.kind === "session") return "session";
+  if (l.kind === "weekly_all" && l.scope == null) return "weekly";
+  if (l.kind === "weekly_scoped" && l.scope) {
+    return l.scope.model != null ? `model:${l.scope.model}` : `surface:${l.scope.surface}`;
+  }
+  return null;
+}
+
+/** The limit a URL key names; `null` for every limit (or an unreadable key). */
+export function limitOf(key: string | null): LimitRef | null {
+  if (key === "session") return { kind: "session", scope: null };
+  if (key === "weekly") return { kind: "weekly_all", scope: null };
+  if (key == null || !SCOPE_RE.test(key)) return null;
+  const at = key.indexOf(":");
+  const name = key.slice(at + 1);
+  const scope = key.startsWith("model:") ? { model: name } : { surface: name };
+  return { kind: "weekly_scoped", scope };
+}
 
 export function parseWindowsQuery(text: string): WindowsQuery {
   const p = new URLSearchParams(text);
+  const raw = p.get("limit");
   return {
     ...parseSpan(p, DEFAULT_WINDOWS_QUERY.range),
     tab: oneOf(p.get("tab"), WINDOWS_TABS) ?? DEFAULT_WINDOWS_QUERY.tab,
+    limit: limitOf(raw) ? raw : null,
   };
 }
 
@@ -117,13 +163,34 @@ export function toWindowsQuery(q: WindowsQuery): string {
   const p = new URLSearchParams();
   if (q.tab !== DEFAULT_WINDOWS_QUERY.tab) p.set("tab", q.tab);
   writeSpan(p, q, DEFAULT_WINDOWS_QUERY.range);
+  if (q.limit != null && limitOf(q.limit)) p.set("limit", q.limit);
   return queryText(p);
+}
+
+/**
+ * What "Export…" writes on the windows page, following the tab (Step 18i, ADR-079): the weekly
+ * cycles, the 5-hour windows of the strip, or the list with its limit.
+ */
+export function windowsExport(q: WindowsQuery, range: TimeRange): ExportRequest {
+  switch (q.tab) {
+    case "weeks":
+      return { kind: "weeks", range };
+    case "strip":
+      return { kind: "windows", range, limit: { kind: "session", scope: null } };
+    case "list":
+      return { kind: "windows", range, limit: limitOf(q.limit) };
+  }
 }
 
 export const HEAT_METRICS: readonly HeatMetric[] = ["percent", "cost", "tokens"];
 
+/** The model mix as shares of each week (default) or as the weeks' cost (Step 18i). */
+export type MixScale = "share" | "cost";
+export const MIX_SCALES: readonly MixScale[] = ["share", "cost"];
+
 export interface PatternsQuery extends SpanQuery {
   metric: HeatMetric;
+  mix: MixScale;
 }
 
 export const DEFAULT_PATTERNS_QUERY: PatternsQuery = {
@@ -131,6 +198,7 @@ export const DEFAULT_PATTERNS_QUERY: PatternsQuery = {
   from: null,
   to: null,
   metric: "cost",
+  mix: "share",
 };
 
 export function parsePatternsQuery(text: string): PatternsQuery {
@@ -138,6 +206,7 @@ export function parsePatternsQuery(text: string): PatternsQuery {
   return {
     ...parseSpan(p, DEFAULT_PATTERNS_QUERY.range),
     metric: oneOf(p.get("metric"), HEAT_METRICS) ?? DEFAULT_PATTERNS_QUERY.metric,
+    mix: oneOf(p.get("mix"), MIX_SCALES) ?? DEFAULT_PATTERNS_QUERY.mix,
   };
 }
 
@@ -145,5 +214,27 @@ export function toPatternsQuery(q: PatternsQuery): string {
   const p = new URLSearchParams();
   writeSpan(p, q, DEFAULT_PATTERNS_QUERY.range);
   if (q.metric !== DEFAULT_PATTERNS_QUERY.metric) p.set("metric", q.metric);
+  if (q.mix !== DEFAULT_PATTERNS_QUERY.mix) p.set("mix", q.mix);
   return queryText(p);
+}
+
+/**
+ * The sessions list behind a heat map cell (Step 18i, ADR-079): the same span and the cell's
+ * week-day and hour, sorted by cost. Week presets start at the aligned span's start (`since`),
+ * a custom span keeps its days, "all" is all time.
+ */
+export function heatSessionsQuery(q: SpanQuery, range: TimeRange | null, slot: WeekSlot): string {
+  const base = { ...DEFAULT_QUERY, sort: "cost" as const, slot };
+  switch (q.range) {
+    case "custom":
+      return toQuery({ ...base, range: "custom", from: q.from, to: q.to });
+    case "all":
+      return toQuery({ ...base, range: "all" });
+    default: {
+      const at = range?.from ?? null;
+      return at != null && at > 0
+        ? toQuery({ ...base, range: "since", at: Math.floor(at) })
+        : toQuery({ ...base, range: "all" });
+    }
+  }
 }

@@ -16,7 +16,6 @@ const id = $derived.by(() => {
 
 <WindowsPage {query} />
 {#if id != null}
-  {#key id}
-    <WindowDrawer {id} {query} />
-  {/key}
+  <!-- One drawer: a step to a neighbouring window (Step 18i) loads in place. -->
+  <WindowDrawer {id} {query} />
 {/if}

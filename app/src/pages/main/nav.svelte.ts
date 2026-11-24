@@ -54,7 +54,9 @@ export function originOf(prev: Location, name: string | null): Origin {
 
 /**
  * The origin of the entry just reached: the one it already holds (back and forward), the
- * current one for a filter change on the same page, a new one when the page or item changed.
+ * current one for a filter change on the same page or a step from one window's drawer to its
+ * neighbour (Step 18i: "Close" still returns where the drawer was opened), a new one when the
+ * page or item changed.
  */
 export function nextOrigin(
   saved: unknown,
@@ -66,6 +68,8 @@ export function nextOrigin(
   const stored = readOrigin(saved);
   if (stored !== undefined) return stored;
   if (prev.route === next.route && prev.param === next.param) return current;
+  const drawers = prev.route === "windows" && next.route === "windows";
+  if (drawers && prev.param != null && next.param != null) return current;
   return originOf(prev, name);
 }
 

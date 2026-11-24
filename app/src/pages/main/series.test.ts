@@ -63,3 +63,23 @@ describe("chartOf", () => {
     expect(m.thresholds).toEqual([75, 90]);
   });
 });
+
+describe("chartOf scoped lines (Step 18i)", () => {
+  const fable: TimeSeries = {
+    ...series("weekly_all", [band(9, 0, 100, true)]),
+    limit: { kind: "weekly_scoped", scope: { model: "Fable" } },
+  };
+
+  it("adds a scoped line after the others, in its own tone, without bands", () => {
+    const m = chartOf([series("weekly_all")], 0, 100, [fable]);
+    expect(m.lines.map((l) => [l.id, l.tone])).toEqual([
+      ["weekly", "secondary"],
+      ["scoped-Fable", "scoped"],
+    ]);
+    expect(m.bands).toEqual([]);
+  });
+
+  it("leaves a scoped series passed among the main ones out", () => {
+    expect(chartOf([series("weekly_all"), fable], 0, 100).lines).toHaveLength(1);
+  });
+});

@@ -4,24 +4,28 @@
   - Weekly cycles (default): one row per weekly window.
   - 5-hour windows: the day strip, offered only when the account has 5-hour windows at all
     (verified Ultra has none, ADR-041). Opened by URL without them it explains why it is empty.
-  - List: every window of every kind.
+  - List: every window of every kind, or one limit's (`limit=`, Step 18i).
 
   The latest week's summary sits on top of every tab (Step 18g-b), until the user closes it; a
   newer week's summary shows again. Loaded lazily with its messages (`lazyDigest.ts`).
 
   The range and the tab live in the URL fragment (`filter.ts`). A window opens in a drawer at
   `#windows/<id>` over the page. Refreshes while visible on new usage, at most every 10 s;
-  each query fails on its own with a retry (Step 18f).
+  each query fails on its own with a retry (Step 18f). "Export…" writes what the tab shows
+  (Step 18i): the weekly cycles, the 5-hour windows, or the list with its limit.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import EmptyState from "../../../lib/components/EmptyState.svelte";
+import { limitName } from "../../../lib/components/limit";
 import Segmented from "../../../lib/components/Segmented.svelte";
+import Select from "../../../lib/components/Select.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { t } from "../../../lib/i18n/i18n.svelte";
 import {
   type CoreEvent,
   commands,
+  type LimitRef,
   type WindowStrip as StripData,
   type TimeRange,
   type WeekCycles as WeekData,
@@ -34,6 +38,8 @@ import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { hrefFor } from "../router";
 import {
+  limitKey,
+  limitOf,
   parseWindowsQuery,
   resolveSpan,
   spanRange,
@@ -41,6 +47,7 @@ import {
   WINDOWS_TABS,
   type WindowsQuery,
   type WindowsTab,
+  windowsExport,
 } from "./filter";
 import {
   type DigestCardComponent,
@@ -58,6 +65,8 @@ export interface WindowsPreset {
   weeks: WeekData;
   strip: StripData;
   rows: WindowRow[];
+  /** The list's limit choices; none hides the filter. */
+  limits?: LimitRef[];
   /** The latest week's summary; `null` for none. */
   digest?: WeeklySummary | null;
 }
@@ -81,6 +90,7 @@ let current = $state<WindowsQuery>(untrack(() => parseWindowsQuery(query)));
 let weeks = $state<WeekData | null>(untrack(() => preset?.weeks) ?? null);
 let strip = $state<StripData | null>(untrack(() => preset?.strip) ?? null);
 let rows = $state<WindowRow[]>(untrack(() => preset?.rows) ?? []);
+let limits = $state<LimitRef[]>(untrack(() => preset?.limits) ?? []);
 let digest = $state<WeeklySummary | null>(null);
 let DigestCard = $state<DigestCardComponent | null>(null);
 let dismissed = $state<number | null>(dismissedDigest());
@@ -116,15 +126,17 @@ async function load(q: WindowsQuery): Promise<number | null | undefined> {
   if (mine !== generation) return undefined;
   range = span;
   // The strip says whether the account has 5-hour windows, which decides the tabs.
-  const [s, second, latest] = await Promise.all([
+  const [s, second, latest, choices] = await Promise.all([
     commands.windowStrip(span),
     q.tab === "list"
-      ? commands.listWindows({ range: span, limit: null }, null, PAGE)
+      ? commands.listWindows({ range: span, limit: limitOf(q.limit) }, null, PAGE)
       : q.tab === "weeks"
         ? commands.listWeeks(span)
         : Promise.resolve(null),
     commands.latestDigest(),
+    q.tab === "list" ? commands.windowLimits(span) : Promise.resolve(null),
   ]);
+  if (choices?.status === "ok") limits = choices.data;
   // The card's code comes with its data, so it appears with the rest instead of moving it.
   if (latest.status === "ok" && latest.data) await showDigest(latest.data);
   if (mine !== generation) return undefined;
@@ -178,7 +190,7 @@ async function loadMore() {
   const mine = generation;
   loading = true;
   const result = await commands.listWindows(
-    { range: range ?? spanRange(current, new Date()), limit: null },
+    { range: range ?? spanRange(current, new Date()), limit: limitOf(current.limit) },
     cursor,
     PAGE,
   );
@@ -205,6 +217,18 @@ const tabs = $derived(
   })),
 );
 const text = $derived(toWindowsQuery(current));
+// The limit in the URL stays a choice even when the range has no window of it.
+const limitOptions = $derived.by(() => {
+  const keyed = limits.flatMap((l) => {
+    const key = limitKey(l);
+    return key ? [{ value: key, label: limitName(l) }] : [];
+  });
+  const asked = limitOf(current.limit);
+  if (current.limit && asked && !keyed.some((o) => o.value === current.limit)) {
+    keyed.push({ value: current.limit, label: limitName(asked) });
+  }
+  return [{ value: "", label: t("windows-limit-all") }, ...keyed];
+});
 
 onMount(() => {
   if (preset) return;
@@ -223,8 +247,16 @@ const missing = $derived(
   <search class="filters" aria-label={t("windows-filters")}>
     <Segmented value={current.tab} options={tabs} label={t("windows-tabs")} onchange={(tab: WindowsTab) => apply({ tab })} />
     <SpanFilter value={current} onchange={apply} />
+    {#if current.tab === "list" && limitOptions.length > 2}
+      <Select
+        value={current.limit ?? ""}
+        options={limitOptions}
+        label={t("windows-limit")}
+        onchange={(v: string) => apply({ limit: v === "" ? null : v })}
+      />
+    {/if}
     <span class="grow"></span>
-    <ExportButton kind="windows" request={() => ({ kind: "windows", range: range ?? spanRange(current, new Date()), limit: null })} />
+    <ExportButton kind="windows" request={() => windowsExport(current, range ?? spanRange(current, new Date()))} />
   </search>
 
   {#if digest && DigestCard}

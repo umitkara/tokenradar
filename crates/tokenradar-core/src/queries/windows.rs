@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use rusqlite::{Connection, params_from_iter, types::Value};
+use rusqlite::{Connection, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -24,6 +24,59 @@ pub struct WindowFilter {
     pub range: Option<TimeRange>,
     /// One limit; all when `None`.
     pub limit: Option<LimitRef>,
+}
+
+/// The limits with a window overlapping `range` (all time when `None`): the windows list's limit
+/// filter (Step 18i). 5-hour first, then the whole-account weekly limit, then scoped ones by
+/// scope; unknown kinds and scopes are left out.
+pub fn window_limits(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    range: Option<TimeRange>,
+) -> Result<Vec<LimitRef>> {
+    let (from, to) = range.map_or((i64::MIN, i64::MAX), |r| {
+        (r.from.as_millis(), r.to.as_millis())
+    });
+    let rows: Vec<(String, Option<String>)> = store.read(|c| {
+        Ok(c.prepare_cached(
+            "SELECT DISTINCT limit_kind, scope FROM limit_windows
+             WHERE account_id = ?1 AND resets_at > ?2 AND starts_at < ?3",
+        )?
+        .query_map(params![ctx.account.0, from, to], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+    })?;
+    let mut out: Vec<LimitRef> = rows
+        .into_iter()
+        .filter_map(|(kind, scope)| {
+            let kind = LimitKind::from(kind.as_str());
+            let scope = match scope {
+                Some(s) => Some(s.parse().ok()?),
+                None => None,
+            };
+            matches!(
+                kind,
+                LimitKind::Session | LimitKind::WeeklyAll | LimitKind::WeeklyScoped
+            )
+            .then(|| LimitRef::new(kind, scope))
+        })
+        .collect();
+    let rank = |l: &LimitRef| match l.kind {
+        LimitKind::Session => 0,
+        LimitKind::WeeklyAll if l.scope.is_none() => 1,
+        _ => 2,
+    };
+    out.sort_by(|a, b| {
+        rank(a).cmp(&rank(b)).then_with(|| {
+            a.scope
+                .as_ref()
+                .map(ToString::to_string)
+                .cmp(&b.scope.as_ref().map(ToString::to_string))
+        })
+    });
+    out.dedup();
+    Ok(out)
 }
 
 /// One window in a list.

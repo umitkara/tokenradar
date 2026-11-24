@@ -13,9 +13,14 @@
   - Live while open (Step 18f): reloads on new usage, at most every 10 s, with its own
     "Refreshed" row and retry. Low-confidence shares are faint, stale ones marked, and "Other"
     carries the same notes as the overview (suspect, above the breakdown, the breakdown itself).
+  - Step 18i (ADR-079): "Previous" and "Next" (← and →) step to the same limit's neighbouring
+    windows in place, keeping the old window on screen until the new one arrives; a sentence
+    names what made the peak (`≈`, from attribution, never for an estimated window); "Export…"
+    writes this window's shares. The action row stays at the drawer's foot, so loading moves
+    nothing under it.
 -->
 <script lang="ts">
-import { onMount } from "svelte";
+import { onMount, untrack } from "svelte";
 import Chart from "../../../lib/chart/Chart.svelte";
 import type { ChartModel } from "../../../lib/chart/model";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
@@ -25,6 +30,7 @@ import {
   type CoreEvent,
   commands,
   type LimitKind,
+  type PeakCause,
   type Scope,
   type WeeklySummary,
   type WindowDetail,
@@ -32,12 +38,14 @@ import {
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
 import { basisStyle, peakStyle } from "../basis";
+import ExportButton from "../ExportButton.svelte";
 import Freshness from "../Freshness.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { nav } from "../nav.svelte";
 import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
+import { middleEllipsis } from "../sessions/view";
 import { type DigestCardComponent, isLastWeek, loadDigestCard } from "./lazyDigest";
 import { contribColor, contribSeries, nearestIndex, stackMax, stackPaths } from "./view";
 
@@ -62,6 +70,8 @@ let detail = $state<WindowDetail | null>(null);
 let loaded = $state(false);
 let hover = $state<number | null>(null);
 let digest = $state<WeeklySummary | null>(null);
+/** The id `detail` belongs to: a step to a neighbour keeps the old one until the new arrives. */
+let shownId = $state<number | null>(null);
 let DigestCard = $state<DigestCardComponent | null>(null);
 
 /** Only a closed weekly window (the whole-account limit) has a summary. */
@@ -88,18 +98,67 @@ const live = createLive({
     "calibration_suspect",
   ]),
   load: async () => {
-    const r = await commands.getWindow(id);
+    const asked = id;
+    const r = await commands.getWindow(asked);
+    if (asked !== id) return undefined;
+    if (shownId !== asked) digest = null;
     if (r.status === "ok" && summarized(r.data) && !digest) {
       // Its code and data before the first paint, so the summary does not push the rest down.
       const g = await commands.getDigest(id);
       if (g.status === "ok") await loadDigest(g.data);
     }
+    if (asked !== id) return undefined;
     loaded = true;
     if (r.status !== "ok") return null;
     detail = r.data;
+    shownId = asked;
+    hover = null;
     return r.data?.generated_at ?? null;
   },
 });
+
+// A step to a neighbour (the drawer stays open): load the new window; the first load is onMount's.
+let seenId: number | null = null;
+$effect(() => {
+  const asked = id;
+  untrack(() => {
+    if (seenId != null && seenId !== asked && !preset && inTauri()) void live.run();
+    seenId = asked;
+  });
+});
+
+/** Steps to the same limit's older (`previous`) or newer window, if there is one. */
+function step(to: "previous" | "next") {
+  const target = detail?.[to];
+  if (target == null || inline) return;
+  location.hash = hrefFor("windows", String(target), query);
+}
+
+function onkeydown(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  // Keys that belong to a control, or to the export dialog opened over the drawer.
+  const el = e.target as HTMLElement | null;
+  if (el?.closest("input, textarea, select, [contenteditable], dialog dialog")) return;
+  if (el?.closest("dialog") !== dialog) return;
+  if (e.key === "ArrowLeft" && detail?.previous != null) {
+    e.preventDefault();
+    step("previous");
+  } else if (e.key === "ArrowRight" && detail?.next != null) {
+    e.preventDefault();
+    step("next");
+  }
+}
+
+/** "orbit-api took ≈35 % of this window's use; the 3 largest sessions together ≈76 %." */
+function causeText(c: PeakCause): string {
+  return t("window-cause", {
+    name: middleEllipsis(c.name.text, 60),
+    top: value(c.top_share, true),
+    all: value(c.sessions_share, true),
+    sessions: c.sessions,
+    unit: c.unit,
+  });
+}
 
 onMount(() => {
   if (inline) dialog.show();
@@ -206,7 +265,14 @@ function time(ms: number): string {
 }
 </script>
 
-<dialog bind:this={dialog} class:inline aria-labelledby="window-title" onclose={close}>
+<dialog
+  bind:this={dialog}
+  class:inline
+  aria-labelledby="window-title"
+  aria-busy={detail != null && shownId !== id}
+  onclose={close}
+  {onkeydown}
+>
   {#if !loaded}
     <Skeleton width="100%" height="320px" />
   {:else if !detail && live.state.failed}
@@ -231,6 +297,11 @@ function time(ms: number): string {
         <span class="readout">{t("windows-col-sessions")}: {w.sessions}</span>
         {#if w.estimated}<span class="tag">{t("windows-estimated")}</span>{/if}
       </div>
+      {#if detail.cause}
+        <p class="cause" class:faint={share.dim} title={share.dim ? t("main-dim-tip") : undefined}>
+          {causeText(detail.cause)}<Stale on={share.stale} />
+        </p>
+      {/if}
     </header>
 
     {#if digest && DigestCard}
@@ -350,6 +421,26 @@ function time(ms: number): string {
     </section>
   {/if}
   <div class="actions">
+    {#if detail}
+      <button
+        type="button"
+        class="close"
+        disabled={detail.previous == null}
+        aria-keyshortcuts="ArrowLeft"
+        title={t("window-previous-tip")}
+        onclick={() => step("previous")}
+      >{t("window-previous")}</button>
+      <button
+        type="button"
+        class="close"
+        disabled={detail.next == null}
+        aria-keyshortcuts="ArrowRight"
+        title={t("window-next-tip")}
+        onclick={() => step("next")}
+      >{t("window-next")}</button>
+      <span class="grow"></span>
+      <ExportButton kind="window" request={() => ({ kind: "window", id })} />
+    {/if}
     <button type="button" class="close" onclick={() => dialog.close()}>{t("window-close")}</button>
   </div>
 </dialog>
@@ -516,10 +607,30 @@ function time(ms: number): string {
     flex-direction: column;
     gap: var(--space-1);
   }
+  /* Pinned to the drawer's foot, loaded or not, so nothing moves under it (Step 18i). */
   .actions {
+    position: sticky;
+    bottom: calc(-1 * var(--space-4));
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
-    margin-top: auto;
+    gap: var(--space-2);
+    margin: auto calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--stroke);
+    background: var(--surface-0-solid);
+  }
+  dialog.inline .actions {
+    position: static;
+  }
+  .grow {
+    flex: 1 1 0;
+  }
+  .cause {
+    margin: var(--space-2) 0 0;
+    font: var(--type-body);
+    color: var(--text-1);
   }
   .close {
     min-height: 32px;
@@ -529,6 +640,9 @@ function time(ms: number): string {
     background: var(--surface-1);
     color: var(--text-1);
     font: var(--type-body);
+  }
+  .close:disabled {
+    color: var(--text-3);
   }
   @media (forced-colors: active) {
     path {

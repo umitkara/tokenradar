@@ -31,7 +31,9 @@ let { query }: { param: string | null; query: string } = $props();
 
 let overview = $state<Overview | null>(null);
 let loaded = $state(!inTauri());
-const range = $derived(parseOverviewQuery(query).chart);
+const parsed = $derived(parseOverviewQuery(query));
+const range = $derived(parsed.chart);
+const scoped = $derived(parsed.scoped);
 let extra = $state<ChartExtra | null>(null);
 let extraFailed = $state(false);
 /** The range `extra` belongs to: a range change shows a placeholder, not the old range's data. */
@@ -83,7 +85,12 @@ $effect(() => {
 });
 
 function setRange(next: ChartRange) {
-  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: next }));
+  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: next, scoped }));
+}
+
+/** The legend's scoped toggle, kept in the URL like the range; the data is already loaded. */
+function setScoped(on: boolean) {
+  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: range, scoped: on }));
 }
 
 /** `overview:data`: from navigation to the first paint with data (perf budget, Step 15b). */
@@ -116,6 +123,8 @@ onMount(() => {
         extra: extraRange === range ? extra : null,
         failed: extraFailed,
         onrange: setRange,
+        scoped,
+        onscoped: setScoped,
         onretry: () => void loadChart(range),
       }}
     />

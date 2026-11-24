@@ -3,21 +3,53 @@
 // week's start); these functions only order the layers, pick their weight and say which sentence
 // the values support. Nothing here computes a value.
 
-import type { PaceWeek, WeekPace } from "../ipc/bindings";
+import type { PaceScoped, PaceWeek, WeekPace } from "../ipc/bindings";
 
 export const DAY = 86_400_000;
 
 /**
  * One drawn series. `previous` lines are told apart by weight and opacity, never by colour: the
  * colour belongs to the limit (ADR-066). `band` is the low or high edge of the older weeks.
+ * `scoped` is a scoped weekly limit open now (Step 18i), in its own colour.
  */
 export interface PaceLayer {
   key: string;
-  role: "current" | "previous" | "low" | "high";
+  role: "current" | "previous" | "low" | "high" | "scoped";
   /** Previous lines: 0 is the newest week before this one. */
   rank: number;
   values: (number | null)[];
   week: PaceWeek | null;
+  scoped?: PaceScoped;
+}
+
+/** The window a layer's line belongs to (a click opens it); none for the band edges. */
+export function layerWindow(layer: PaceLayer): number | null {
+  return layer.week?.window_id ?? layer.scoped?.window_id ?? null;
+}
+
+/**
+ * The line nearest to `value` at `index` among the drawn weeks and scoped limits: what a click
+ * at that point means. `null` when no line has a value there.
+ */
+export function nearestLayer(
+  layers: readonly PaceLayer[],
+  index: number,
+  value: number,
+): PaceLayer | null {
+  let best: PaceLayer | null = null;
+  let gap = Number.POSITIVE_INFINITY;
+  for (const l of layers) {
+    if (l.role === "low" || l.role === "high") continue;
+    const v = l.values[index];
+    if (v == null) continue;
+    const d = Math.abs(v - value);
+    // Ties go to the later layer: the one drawn on top.
+    if (d <= gap) {
+      gap = d;
+      best = l;
+    }
+  }
+  return best;
 }
 
 export interface PaceLayout {
@@ -38,7 +70,8 @@ export function previousAlpha(rank: number): number {
   return PREVIOUS_ALPHA[Math.min(rank, PREVIOUS_ALPHA.length - 1)] ?? 0.26;
 }
 
-export function paceLayout(p: WeekPace): PaceLayout {
+/** `scoped`: draw the scoped limits too (the legend's toggle, off by default). */
+export function paceLayout(p: WeekPace, scoped = false): PaceLayout {
   const layers: PaceLayer[] = [];
   if (p.band) {
     layers.push({ key: "low", role: "low", rank: 0, values: p.band.low, week: null });
@@ -57,6 +90,19 @@ export function paceLayout(p: WeekPace): PaceLayout {
       values: p.current.values,
       week: p.current,
     });
+  }
+  if (scoped) {
+    for (const s of p.scoped) {
+      const name = s.scope.model ?? s.scope.surface ?? "";
+      layers.push({
+        key: `scoped-${name}`,
+        role: "scoped",
+        rank: 0,
+        values: s.values,
+        week: null,
+        scoped: s,
+      });
+    }
   }
   const length = p.starts_at != null && p.resets_at != null ? p.resets_at - p.starts_at : 7 * DAY;
   const last = p.offsets[p.offsets.length - 1] ?? 0;

@@ -8,14 +8,28 @@ import { hrefFor } from "./router";
 
 /** Color follows the limit, never its rank: weekly keeps its tone on a single-limit account. */
 export function toneOf(series: TimeSeries): Tone {
+  if (series.limit.kind === "weekly_scoped") return "scoped";
   return series.limit.kind === "session" ? "primary" : "secondary";
 }
 
+/** A scoped limit's line id, the same in the chart and its legend toggle. */
+export function scopedId(series: Pick<TimeSeries, "limit">): string {
+  const s = series.limit.scope;
+  return `scoped-${s?.model ?? s?.surface ?? ""}`;
+}
+
 /**
- * Lines for the 5-hour window and the weekly limit, in that order. Window bands come from the
- * shortest-window line shown (5-hour if present); hit-limit and estimated windows from every line.
+ * Lines for the 5-hour window and the weekly limit, in that order, then the `scoped` weekly limits
+ * shown (Step 18i). Window bands come from the shortest-window line shown (5-hour if present);
+ * hit-limit and estimated windows from the 5-hour and weekly lines. A scoped line adds no bands:
+ * its windows reset with the weekly one, and a point in time keeps leading to one window.
  */
-export function chartOf(series: readonly TimeSeries[], from: number, to: number): ChartModel {
+export function chartOf(
+  series: readonly TimeSeries[],
+  from: number,
+  to: number,
+  scoped: readonly TimeSeries[] = [],
+): ChartModel {
   const shown = series
     .filter((s) => s.limit.kind === "session" || s.limit.kind === "weekly_all")
     .sort((a, b) => Number(b.limit.kind === "session") - Number(a.limit.kind === "session"));
@@ -44,8 +58,13 @@ export function chartOf(series: readonly TimeSeries[], from: number, to: number)
     yMax: 100,
     thresholds: [75, 90],
     bands,
-    lines: shown.map((s) => ({
-      id: s.limit.kind === "session" ? "five_hour" : "weekly",
+    lines: [...shown, ...scoped].map((s) => ({
+      id:
+        s.limit.kind === "weekly_scoped"
+          ? scopedId(s)
+          : s.limit.kind === "session"
+            ? "five_hour"
+            : "weekly",
       label: limitName(s.limit),
       tone: toneOf(s),
       points: s.points.flatMap((p) =>

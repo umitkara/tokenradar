@@ -224,6 +224,10 @@ pub struct MixWeek {
     /// The weekly window (whole account) that overlaps this calendar week the most: a click on
     /// the week opens it (Step 18i). `None` without one.
     pub window_id: Option<i64>,
+    /// That window's own span: it runs reset to reset, not along the calendar week, so the UI
+    /// says which days it opens (honest numbers: its cost differs from the column's).
+    pub window_starts_at: Option<Timestamp>,
+    pub window_resets_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
@@ -310,17 +314,19 @@ pub fn model_mix_trend(
         .map(|wk| {
             let c = cost.get(&wk).copied().unwrap_or_default();
             let (a, b) = (start_of(wk).as_millis(), start_of(wk + 1).as_millis());
-            let window_id = windows
+            let window = windows
                 .iter()
-                .map(|&(id, s, e)| (id, e.min(b) - s.max(a)))
+                .map(|&(id, s, e)| ((id, s, e), e.min(b) - s.max(a)))
                 .filter(|&(_, overlap)| overlap > 0)
-                .max_by_key(|&(id, overlap)| (overlap, id))
-                .map(|(id, _)| id);
+                .max_by_key(|&((id, _, _), overlap)| (overlap, id))
+                .map(|(w, _)| w);
             MixWeek {
                 starts_at: start_of(wk),
                 total: MicroUsd(c.iter().sum()),
                 parts: used.iter().map(|&i| MicroUsd(c[i])).collect(),
-                window_id,
+                window_id: window.map(|w| w.0),
+                window_starts_at: window.map(|w| Timestamp::from_millis(w.1)),
+                window_resets_at: window.map(|w| Timestamp::from_millis(w.2)),
             }
         })
         .collect();
