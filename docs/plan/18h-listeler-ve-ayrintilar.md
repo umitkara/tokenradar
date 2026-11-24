@@ -29,6 +29,7 @@ Oturumlar ve Projeler sayfalarında bir listeden doğal olarak beklenenleri yeri
 - (2026-11-24) **Proje seçici (karar 9):** aranabilir ARIA 1.2 combobox.
   - Geçici olmayan bütün projeleri listeler; ad ve yolda aranır.
   - Kararlar ADR-078'de.
+- (2026-11-24, adımın sonunda) Uygulamada seçilenler onaylandı; ADR-078 kabul edildi.
 
 ## Önce oku
 
@@ -143,7 +144,6 @@ node scripts/audit-layout.mjs main --only sessions,projects
 
 **Açık konular**
 
-- ADR-078 "Önerildi" durumunda. "Uygulamada seçilenler" maddeleri kullanıcı onayı bekliyor.
 - Uygulamada uçtan uca ölçümler ve `audit-layout` kurulu uygulamanın kapatılmasını gerektiriyor:
   - filtre yanıtı ≤ 150 ms;
   - veriyle boyama (17b'de 94,8 / 91,4 ms, bütçe 100);

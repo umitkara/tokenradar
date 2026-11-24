@@ -1980,7 +1980,7 @@
 
 ### ADR-078 — Listeler ve ayrıntılar: toplam satırı, başlıktan sıralama, sayfa aralığı, aranabilir proje seçici
 
-**Durum:** Önerildi (2026-11-24, Adım 18h). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı.
+**Durum:** Kabul edildi (2026-11-24, Adım 18h). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı. "Uygulamada seçilenler" maddeleri uygulama sırasında seçildi ve kullanıcı adımın sonunda onayladı.
 
 - **Bağlam:**
   - Oturumlar ve Projeler listesi bir listeden beklenenleri tam vermiyordu: toplam yoktu, sıralama ayrı bir açılır listedeydi ve yalnızca azalan yöndeydi.
@@ -2007,7 +2007,7 @@
   - **Proje seçici (kullanıcı kararı):**
     - 200 sınırı kalkar. Seçici, ad ve yolda aranabilen bir ARIA 1.2 combobox olur. Bu, ADR-068'deki yerel `<select>` kararının yerini alır.
     - Geçici dizinler seçicide görünmez (ADR-069).
-- **Uygulamada seçilenler (onay bekliyor):**
+- **Uygulamada seçilenler (kullanıcı 2026-11-24'te onayladı):**
   - Proje listesinde sıralanabilir başlıklar: oturum, son etkinlik, maliyet, haftalık ortalama. Etkide artan sıralamada payı olmayan oturumlar yine sonda kalır.
   - Yön oku etiketin dışında, sütun boşluğunda durur. Böylece dar sütunda başlık kısalmaz ("Oturum", "API karşılığı").
   - Proje satırı token taşımaz (`ProjectRow.tokens` = `None`). Liste onu göstermiyor; toplamak sorgusunu %28 yavaşlatıyordu (`docs/perf/2026-11-24-lists.md`). Ayrıntı, dışa aktarma ve özet okur.
