@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { extendI18n, initI18n, setLocale } from "../../../lib/i18n/i18n.svelte";
 import type { WeeklySummary } from "../../../lib/ipc/bindings";
-import { mainCatalog } from "../catalog";
+import { messages as mainEn } from "../catalog-en";
+import { messages as mainTr } from "../catalog-tr";
 import { summaryText } from "./digest";
 import { notifyCatalog } from "./digestCatalog";
+
+const mainCatalog = { en: mainEn, tr: mainTr };
 
 beforeEach(() => {
   initI18n(mainCatalog, "en");

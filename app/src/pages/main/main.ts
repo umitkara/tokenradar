@@ -11,5 +11,5 @@ if (!target) {
   throw new Error("Missing #app mount point");
 }
 
-boot(mainCatalog);
-export default mount(Main, { target });
+// The window's language loads first (ADR-084), so the first render is already translated.
+void boot(mainCatalog).then(() => mount(Main, { target }));

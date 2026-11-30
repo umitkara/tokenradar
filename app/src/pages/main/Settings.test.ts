@@ -6,9 +6,11 @@ import { describe, expect, it } from "vitest";
 import { extendI18n, initI18n, t } from "../../lib/i18n/i18n.svelte";
 import { settingsCatalog } from "../settings/catalog";
 import { TABS, tabKey } from "../settings/tabs";
-import { mainCatalog } from "./catalog";
+import { messages as mainEn } from "./catalog-en";
+import { messages as mainTr } from "./catalog-tr";
 import Settings from "./routes/Settings.svelte";
 
+const mainCatalog = { en: mainEn, tr: mainTr };
 const LOCALES = resolve(import.meta.dirname, "../../../../locales");
 
 function ids(locale: string, file: string): string[] {

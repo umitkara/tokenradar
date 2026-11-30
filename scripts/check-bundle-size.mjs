@@ -7,6 +7,8 @@
 // The main window has two JS limits (ADR-075): the first load (the entry, the opening page and
 // what they share) and the total (every page chunk the entry can `import()`). The window reopens
 // on the last page, so every page it can open on is checked; the settings are never restored.
+// The window's messages are a chunk per language loaded before the first render (ADR-084): the
+// first load counts the larger one.
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,7 +33,11 @@ const MAIN_PAGES = ["Overview", "Windows", "Sessions", "Projects", "Patterns"].m
 const BUDGETS = {
   "panel.html": { js: 60 * KB, css: 15 * KB },
   "main.html": {
-    first: { js: 100 * KB, pages: MAIN_PAGES },
+    first: {
+      js: 100 * KB,
+      pages: MAIN_PAGES,
+      locales: ["src/pages/main/catalog-en.ts", "src/pages/main/catalog-tr.ts"],
+    },
     total: { js: 240 * KB },
   },
 };
@@ -95,6 +101,20 @@ for (const [entry, budget] of Object.entries(BUDGETS)) {
     );
   }
   if (budget.first !== undefined) {
+    // The entry, and the larger language chunk: one of them is always loaded before the page.
+    const base = collect(entry, false);
+    let messages = null;
+    for (const key of budget.first.locales ?? []) {
+      if (!manifest[key]) {
+        console.error(`FAIL ${entry}: language chunk ${key} is not in the manifest`);
+        failed = true;
+        continue;
+      }
+      const keys = collect(key, false, new Set(base));
+      const js = measure(keys).js;
+      if (messages === null || js > messages.js) messages = { js, keys };
+    }
+    const start = messages?.keys ?? base;
     let largest = null;
     for (const page of budget.first.pages) {
       if (!manifest[page]) {
@@ -102,7 +122,7 @@ for (const [entry, budget] of Object.entries(BUDGETS)) {
         failed = true;
         continue;
       }
-      const m = measure(collect(page, false, collect(entry, false)));
+      const m = measure(collect(page, false, new Set(start)));
       if (largest === null || m.js > largest.js) largest = { ...m, page };
     }
     if (largest !== null) {

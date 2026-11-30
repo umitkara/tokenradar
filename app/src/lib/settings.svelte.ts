@@ -3,7 +3,13 @@
 // (src-tauri/src/chrome.rs), so the first render is already right; later changes arrive as
 // `settings-changed` events.
 
-import { type Catalog, initI18n, setLocale } from "./i18n/i18n.svelte";
+import {
+  type Catalog,
+  type CatalogLoaders,
+  initI18n,
+  initI18nLazy,
+  setLocale,
+} from "./i18n/i18n.svelte";
 import { commands, events, type SettingsView, type ThemePref } from "./ipc/bindings";
 import { inTauri } from "./ipc/runtime";
 
@@ -43,10 +49,18 @@ function apply(view: SettingsView): void {
   setLocale(view.locale, view.hour12);
 }
 
-/** Call first in every page's `main.ts`, before mounting. */
-export function boot(catalog: Catalog): void {
+/**
+ * Call first in every page's `main.ts`, before mounting. With loaders (the main window, ADR-084)
+ * mount once the promise resolves: the page's language is loaded then.
+ */
+export async function boot(catalog: Catalog | CatalogLoaders): Promise<void> {
   const view = window.__TOKENRADAR_BOOT__ ?? fallback();
-  initI18n(catalog, view.locale, view.hour12);
+  if (typeof catalog.en === "function") {
+    // A failed load still mounts the page, with message ids for text, rather than nothing.
+    await initI18nLazy(catalog as CatalogLoaders, view.locale, view.hour12).catch(() => {});
+  } else {
+    initI18n(catalog as Catalog, view.locale, view.hour12);
+  }
   apply(view);
   darkQuery()?.addEventListener("change", () => {
     if (settings.view.theme_pref === "system") applyTheme("system");
