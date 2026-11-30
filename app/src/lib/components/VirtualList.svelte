@@ -15,6 +15,10 @@
     under it when the list goes away, and restored when a list with the same key comes back
     (back from a detail). Pages are fetched until the remembered row count is there again.
     Memory only: a new window starts at the top.
+  - `onmenu` (Step 18k, ADR-081): a row menu. A right click on a row, Shift+F10 (or the
+    context-menu key) on the active row and a `⋯` button open it, always through `onmenu`. The
+    button sits in an extra last column and is drawn only on the active and the hovered row, so
+    scrolling does not pay for it. A right click outside the rows keeps the browser's menu.
 -->
 <script lang="ts" module>
 interface Position {
@@ -40,6 +44,7 @@ function remember(key: string, p: Position) {
 <script lang="ts" generics="T">
 import { onDestroy, type Snippet, untrack } from "svelte";
 import { isNavKey, moveSelection, scrollToShow, visibleRange } from "../virtual";
+import { type Anchor, isMenuKey, pointAnchor } from "./menu";
 
 interface Props {
   items: readonly T[];
@@ -63,6 +68,12 @@ interface Props {
   width?: number;
   /** Keeps the position under this key while the list is away (its page and filters). */
   memoryKey?: string;
+  /** Opens a row's menu at `anchor` (a click point, or the `⋯` cell). */
+  onmenu?: (item: T, index: number, anchor: Anchor) => void;
+  /** Rows that have a menu (a folder in a tree may not); all by default. */
+  hasMenu?: (item: T) => boolean;
+  /** The `⋯` button's accessible name. */
+  menuLabel?: string;
 }
 
 let {
@@ -81,6 +92,9 @@ let {
   onkey,
   width = $bindable(0),
   memoryKey,
+  onmenu,
+  hasMenu = () => true,
+  menuLabel = "",
 }: Props = $props();
 
 const OVERSCAN = 6;
@@ -91,6 +105,12 @@ let viewport = $state(0);
 /** The scrollbar's width: the gutter is always there, so it is the same with three rows. */
 let bar = $state(0);
 let active = $state<number | null>(null);
+let hovered = $state<number | null>(null);
+let grid: HTMLDivElement;
+/** When Shift+F10 last opened a menu: the `contextmenu` event that follows it is the same. */
+let keyMenuAt = 0;
+// The menu button's column comes last, after the caller's.
+const template = $derived(onmenu ? `${columns} 24px` : columns);
 
 const range = $derived(visibleRange(scrollTop, viewport, rowHeight, items.length, OVERSCAN));
 const slice = $derived(items.slice(range.start, range.end));
@@ -148,6 +168,12 @@ function show(index: number) {
 function onkeydown(e: KeyboardEvent) {
   // A control in the header (a sortable column, Step 18h) handles its own keys.
   if (e.target instanceof Element && e.target.closest(".head")) return;
+  if (onmenu && isMenuKey(e)) {
+    e.preventDefault();
+    keyMenuAt = e.timeStamp;
+    menuFromKeyboard();
+    return;
+  }
   if (isNavKey(e.key)) {
     const next = moveSelection(e.key, active, items.length, page);
     if (next == null) return;
@@ -164,6 +190,47 @@ function onkeydown(e: KeyboardEvent) {
       e.preventDefault();
     }
   }
+}
+
+/** The active row's menu, anchored at its `⋯` cell (or the row, if it is not drawn). */
+function menuFromKeyboard() {
+  if (active == null) return;
+  const index = active;
+  const item = items[index];
+  if (item === undefined || !hasMenu(item)) return;
+  show(index);
+  const row = document.getElementById(`${id}-r${index}`);
+  const cell = row?.querySelector(".menu-cell") ?? row;
+  const r = cell?.getBoundingClientRect();
+  onmenu?.(item, index, r ? { left: r.left, top: r.top, width: r.width, height: r.height } : pointAnchor(0, 0));
+}
+
+function oncontextmenu(e: MouseEvent) {
+  if (!onmenu) return;
+  const row = e.target instanceof Element ? e.target.closest<HTMLElement>(".row") : null;
+  if (row) {
+    e.preventDefault();
+    const index = Number(row.dataset.index);
+    const item = items[index];
+    active = index;
+    if (item !== undefined && hasMenu(item)) onmenu(item, index, pointAnchor(e.clientX, e.clientY));
+  } else if (e.target === grid && active != null) {
+    // The keyboard's context-menu event lands on the focused grid.
+    e.preventDefault();
+    if (e.timeStamp - keyMenuAt > 500) menuFromKeyboard();
+  }
+}
+
+function onmenubutton(e: MouseEvent, item: T, index: number) {
+  e.stopPropagation();
+  active = index;
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  onmenu?.(item, index, { left: r.left, top: r.top, width: r.width, height: r.height });
+}
+
+/** Moves the focus back to the list (after its row menu closed). */
+export function focus() {
+  grid?.focus();
 }
 
 function onclick(index: number) {
@@ -188,20 +255,23 @@ export function reset() {
 </script>
 
 <div
+  bind:this={grid}
   class="grid"
   role="grid"
   tabindex="0"
   aria-label={label}
   aria-rowcount={hasMore ? -1 : items.length + 1}
   aria-activedescendant={active != null ? `${id}-r${active}` : undefined}
-  style:--columns={columns}
+  style:--columns={template}
   style:--row-h="{rowHeight}px"
   style:--bar="{bar}px"
   bind:clientWidth={width}
   {onkeydown}
+  {oncontextmenu}
 >
   <div class="head" role="row" aria-rowindex={1}>
     {@render header()}
+    {#if onmenu}<span role="columnheader"><span class="visually-hidden">{menuLabel}</span></span>{/if}
   </div>
   <div
     class="scroller"
@@ -223,9 +293,29 @@ export function reset() {
             id="{id}-r{index}"
             aria-rowindex={index + 2}
             aria-selected={active === index}
+            data-index={index}
             onclick={() => onclick(index)}
+            onpointerenter={() => (hovered = index)}
+            onpointerleave={() => {
+              if (hovered === index) hovered = null;
+            }}
           >
             {@render row(item, index)}
+            {#if onmenu}
+              <span role="gridcell" class="menu-cell">
+                {#if (active === index || hovered === index) && hasMenu(item)}
+                  <button
+                    type="button"
+                    class="menu-button"
+                    tabindex="-1"
+                    aria-label={menuLabel}
+                    aria-haspopup="menu"
+                    title={menuLabel}
+                    onclick={(e) => onmenubutton(e, item, index)}
+                  >⋯</button>
+                {/if}
+              </span>
+            {/if}
           </div>
         {/each}
       </div>
@@ -300,7 +390,30 @@ export function reset() {
     background: var(--surface-2);
     box-shadow: inset 2px 0 0 var(--accent);
   }
+  .menu-cell {
+    display: flex;
+    justify-content: center;
+  }
+  .menu-button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-2);
+    font: var(--type-body);
+    line-height: 1;
+    cursor: default;
+  }
+  .menu-button:hover {
+    background: color-mix(in oklab, var(--text-1) 10%, transparent);
+    color: var(--text-1);
+  }
   @media (forced-colors: active) {
+    .menu-button {
+      color: ButtonText;
+    }
     .row.active {
       outline: 1px solid Highlight;
       outline-offset: -1px;

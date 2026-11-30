@@ -194,14 +194,19 @@ sessions-model-all = Tüm modeller
 sessions-live = Yalnızca çalışanlar
 sessions-sort = Sıralama
 sessions-sort-last-active = Son etkinlik
-sessions-sort-duration = Süre
+sessions-sort-duration = Etkin süre
 sessions-sort-cost = Maliyet
 sessions-sort-tokens = Token
 sessions-sort-impact = Etki
 sessions-list = Oturumlar
 sessions-col-name = Oturum
 sessions-col-last = Son etkinlik
-sessions-col-duration = Süre
+sessions-col-duration = Etkin süre
+# Adım 18k (ADR-081): etkin sürenin neyi saydığı.
+sessions-active-tip = Oturumda ya da alt ajanlarında kullanım olan 5 dakikalık dilimler; her dilim bir kez sayılır. Aradaki boş zaman sayılmaz.
+# $span ilk ve son etkinlik arasındaki süredir.
+sessions-active-row-tip = İlk ve son etkinlik arası: { $span }
+sessions-requests = { NUM($n, 0) } istek
 sessions-col-models = Modeller
 sessions-col-cost = Maliyet
 sessions-col-tokens = Token
@@ -573,3 +578,25 @@ patterns-threshold-legend = Geçilen eşik
 patterns-threshold-legend-gap = Boşlukta geçildi
 patterns-threshold-unmeasured = Okuması olmayan { $n } tahmini hafta dahil edilmedi.
 patterns-mix-single = Bu aralıkta tek hafta var ({ $week }): payları tek çubukta.
+
+## Satır menüsü ve eylemler (Adım 18k, ADR-081)
+
+action-menu = Eylemler
+action-resume = Devam et
+action-resume-tip = Oturumun ilk klasöründe, yeni bir terminalde claude --resume çalıştırır.
+action-terminal = Terminalde aç
+action-terminal-session-tip = Oturumun ilk klasöründe.
+action-refused-running = Oturum çalışıyor; ikinci bir kopya aynı transcript'e yazardı.
+action-refused-transcript-deleted = Claude Code bu oturumun transcript'ini silmiş; devam edilecek bir şey yok.
+
+session-requests = İstek
+session-requests-tip = Tekilleştirilmiş model yanıtları; alt ajanlar ve advisor çağrıları dahil.
+session-per-request = İstek başına
+session-thinking = Çıktının içinde düşünme
+session-thinking-tip = Düşünme token'ları çıktı olarak faturalanır ve zaten çıktının içindedir.
+session-thinking-unknown-tip = Yalnızca ham olaylardan sayılır; ham olaylar saklama süresi dolunca silinir ve bu oturumun bir kısmı daha eski.
+project-active-days = Etkin gün
+project-active-days-tip = Bu aralıkta kullanım olan yerel gün sayısı.
+project-per-session = Oturum başına
+# $at yerel bir tarihtir.
+project-first-seen = İlk görülme { $at }

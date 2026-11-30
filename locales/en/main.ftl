@@ -194,14 +194,22 @@ sessions-model-all = All models
 sessions-live = Running only
 sessions-sort = Sort by
 sessions-sort-last-active = Last active
-sessions-sort-duration = Duration
+sessions-sort-duration = Active time
 sessions-sort-cost = Cost
 sessions-sort-tokens = Tokens
 sessions-sort-impact = Impact
 sessions-list = Sessions
 sessions-col-name = Session
 sessions-col-last = Last active
-sessions-col-duration = Duration
+sessions-col-duration = Active time
+# Step 18k (ADR-081): what active time counts.
+sessions-active-tip = 5-minute slices with usage in the session or its subagents, each counted once. Idle time between them is left out.
+# $span is the time from the first to the last activity.
+sessions-active-row-tip = First to last activity: { $span }
+sessions-requests = { $n ->
+        [one] 1 request
+       *[other] { NUM($n, 0) } requests
+    }
 sessions-col-models = Models
 sessions-col-cost = Cost
 sessions-col-tokens = Tokens
@@ -598,3 +606,25 @@ patterns-threshold-unmeasured = { $n ->
    *[other] { $n } estimated weeks without readings are left out.
 }
 patterns-mix-single = One week in this range ({ $week }): its shares in a single bar.
+
+## Row menu and actions (Step 18k, ADR-081)
+
+action-menu = Actions
+action-resume = Resume
+action-resume-tip = Runs claude --resume in a new terminal, in the session's first folder.
+action-terminal = Open in terminal
+action-terminal-session-tip = In the session's first folder.
+action-refused-running = The session is running; a second copy would write to the same transcript.
+action-refused-transcript-deleted = Claude Code deleted this session's transcript; there is nothing to resume.
+
+session-requests = Requests
+session-requests-tip = Deduplicated model responses; subagents and advisor calls included.
+session-per-request = Per request
+session-thinking = Thinking within output
+session-thinking-tip = Thinking tokens are billed as output and are already part of it.
+session-thinking-unknown-tip = Counted only from raw events, which are deleted after the retention period; part of this session is older.
+project-active-days = Active days
+project-active-days-tip = Local days with usage in this range.
+project-per-session = Per session
+# $at is a local date.
+project-first-seen = First seen { $at }

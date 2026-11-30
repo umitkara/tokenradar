@@ -13,10 +13,13 @@
     same on every page and in the tree), sortable column headers (`dir=asc`; compact keeps the
     drop-down), export, a dot on projects with a running session, an end-of-list note. A
     project opens with the list's range.
+  - Step 18k (ADR-081): project rows have a menu (right click, `⋯`, Shift+F10), in the flat
+    list and the tree; a folder without a project has none. Loaded on first use.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import EmptyState from "../../../lib/components/EmptyState.svelte";
+import type { Anchor } from "../../../lib/components/menu";
 import Select from "../../../lib/components/Select.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Sparkline from "../../../lib/components/Sparkline.svelte";
@@ -35,6 +38,7 @@ import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
+import type { ProjectTarget } from "../actions";
 import ExportButton from "../ExportButton.svelte";
 import ListSummary from "../ListSummary.svelte";
 import LoadError from "../LoadError.svelte";
@@ -42,6 +46,7 @@ import { createLive } from "../live.svelte";
 import { reportPage } from "../nav.svelte";
 import { countOf } from "../overview/view";
 import RangePicker from "../RangePicker.svelte";
+import type RowActionsComponent from "../RowActions.svelte";
 import { hrefFor } from "../router";
 import SortHeader from "../SortHeader.svelte";
 import { nextSort, type RangeQuery } from "../sessions/filter";
@@ -250,6 +255,25 @@ function projectHref(id: number): string {
 
 function open(id: number) {
   location.hash = projectHref(id);
+}
+
+// The row menu, loaded on first use (Step 18k).
+let RowActions = $state<typeof RowActionsComponent | null>(null);
+let menu = $state<{ target: ProjectTarget; anchor: Anchor; nonce: number } | null>(null);
+let menuNonce = 0;
+
+async function openMenu(p: ProjectRow, anchor: Anchor) {
+  RowActions ??= (await import("../RowActions.svelte")).default;
+  menu = {
+    target: { kind: "project", id: p.id, name: p.name, path: p.path, href: projectHref(p.id) },
+    anchor,
+    nonce: ++menuNonce,
+  };
+}
+
+function closeMenu(refocus: boolean) {
+  menu = null;
+  if (refocus) (current.view === "tree" ? treeList : list)?.focus();
 }
 
 function sortBy(by: ProjectSort) {
@@ -520,6 +544,11 @@ onMount(() => {
       {header}
       onactivate={activateNode}
       onkey={treeKey}
+      onmenu={(n, _i, anchor) => {
+        if (n.project) void openMenu(n.project, anchor);
+      }}
+      hasMenu={(n) => n.project != null}
+      menuLabel={t("action-menu")}
     >
       {#snippet row(n: ProjectNode)}
         {@const folder = n.children > 0}
@@ -570,6 +599,8 @@ onMount(() => {
       {loading}
       onmore={loadMore}
       onactivate={(r) => open(r.id)}
+      onmenu={(r, _i, anchor) => void openMenu(r, anchor)}
+      menuLabel={t("action-menu")}
     >
       {#snippet footer()}
         {#if moreFailed}
@@ -601,6 +632,7 @@ onMount(() => {
   {#if loading && loaded}
     <p class="visually-hidden" role="status">{t("projects-loading")}</p>
   {/if}
+  {#if RowActions}<RowActions request={menu} onclose={closeMenu} />{/if}
 </div>
 
 <style>

@@ -9,6 +9,9 @@
     embedded list's own, in this page's fragment, so the two cannot disagree.
   - "Open folder" asks the backend, which opens the path the database records
     (`open_project_dir`); "Copy path" copies it. Neither shows for an unresolved path.
+  - Step 18k (ADR-081): "Open in terminal" joins them in one action row (text buttons; the
+    action code loads on first click), "First seen" goes under the path, and the header adds
+    active days and cost per session.
 
   - Weekly shares are split from usage, so they are always `≈`. Weeks without a share yet
     (no attribution) are drawn by cost and the note says so.
@@ -29,8 +32,9 @@ import {
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { usd } from "../../panel/detail";
+import ActionStatus from "../ActionStatus.svelte";
+import type { ActionId, Outcome, ProjectTarget } from "../actions";
 import BackLink from "../BackLink.svelte";
-import CopyButton from "../CopyButton.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { setItemName } from "../nav.svelte";
@@ -67,7 +71,6 @@ let { id, query, preset = null, presetSessions = null }: Props = $props();
 let detail = $state<ProjectDetail | null>(untrack(() => preset));
 let loaded = $state(untrack(() => preset) != null || !inTauri());
 let failed = $state(false);
-let dirError = $state<string | null>(null);
 
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "calibration_updated"]);
 
@@ -150,12 +153,27 @@ function count(n: number): string {
   return t("overview-count", countOf(n));
 }
 
-async function openDir() {
-  dirError = null;
-  if (!inTauri()) return;
-  const result = await commands.openProjectDir(id);
-  if (result.status === "error") {
-    dirError = result.error === "missing" ? t("session-dir-missing") : t("session-dir-failed");
+let outcome = $state<Outcome | null>(null);
+let busy = $state(false);
+
+/** Runs an action; its code loads on the first click (Step 18k). */
+async function act(action: ActionId) {
+  if (!detail || busy) return;
+  busy = true;
+  outcome = null;
+  const p = detail.project;
+  const target: ProjectTarget = {
+    kind: "project",
+    id: p.id,
+    name: p.name,
+    path: p.path,
+    href: hrefFor("projects", String(p.id)),
+  };
+  try {
+    const { runAction } = await import("../actions");
+    outcome = await runAction(target, action);
+  } finally {
+    busy = false;
   }
 }
 
@@ -203,18 +221,32 @@ function span(from: number, to: number): string {
     </h2>
     <p class="where">
       <code class="path" title={p.path}>{p.path}</code>
-      {#if resolved}
-        <button type="button" class="link" onclick={openDir}>{t("session-open-dir")}</button>
-        <CopyButton text={p.path} label={t("project-copy-path")} />
+      {#if detail.first_seen != null}
+        <span class="seen">{t("project-first-seen", { at: new Date(detail.first_seen).toLocaleDateString(locale(), { dateStyle: "medium" }) })}</span>
       {/if}
-      {#if dirError}<span class="dir-error" role="status">{dirError}</span>{/if}
     </p>
+    {#if resolved}
+      <div class="actions">
+        <button type="button" class="link" onclick={() => void act("terminal")}>{t("action-terminal")}</button>
+        <button type="button" class="link" onclick={() => void act("folder")}>{t("session-open-dir")}</button>
+        <button type="button" class="link" onclick={() => void act("copy-path")}>{t("project-copy-path")}</button>
+        <ActionStatus {outcome} />
+      </div>
+    {/if}
     <div class="range">
       <RangePicker value={filters} fallback={DEFAULT_QUERY.range} onchange={setRange} />
     </div>
     <dl class="stats">
       <div><dt title={t("main-cost-tip")}>{t("main-cost")}</dt><dd class="readout">{money(p.cost)}</dd></div>
       <div><dt>{t("projects-col-sessions")}</dt><dd class="readout">{p.sessions}</dd></div>
+      <div>
+        <dt>{t("project-per-session")}</dt>
+        <dd class="readout">{detail.per_session != null ? money(detail.per_session) : t("value-none")}</dd>
+      </div>
+      <div>
+        <dt title={t("project-active-days-tip")}>{t("project-active-days")}</dt>
+        <dd class="readout">{p.active_days ?? t("value-none")}</dd>
+      </div>
       <div>
         <dt>{t("projects-col-last")}</dt>
         <dd class="readout" title={p.last_active != null ? new Date(p.last_active).toLocaleString(locale()) : undefined}>
@@ -360,9 +392,15 @@ function span(from: number, to: number): string {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
-  .dir-error {
+  .seen {
     font: var(--type-caption);
     color: var(--text-2);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
   }
   .dot {
     display: inline-block;

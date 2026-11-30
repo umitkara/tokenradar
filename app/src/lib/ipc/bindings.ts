@@ -186,6 +186,11 @@ export const commands = {
 	 */
 	openTerminal: (target: TerminalTarget) => typedError<Refusal | null, string>(__TAURI_INVOKE("open_terminal", { target })),
 	/**
+	 *  Opens a session tree's first folder in the file manager (Step 18k, the row menu). Only the
+	 *  id crosses the bridge.
+	 */
+	openSessionFolder: (id: SessionId) => typedError<Refusal | null, string>(__TAURI_INVOKE("open_session_folder", { id })),
+	/**
 	 *  Runs `claude --resume` for a session tree in its first folder (Step 18k). Refused while the
 	 *  session runs or after its transcript was deleted, whatever the frontend shows.
 	 */

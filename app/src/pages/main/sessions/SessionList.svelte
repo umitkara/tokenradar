@@ -16,10 +16,14 @@
     outside temporary folders.
   - A project's detail embeds this list with `locked` (the project filter fixed, its picker
     hidden) and `base` (filters go to `#projects/<id>?…`).
+  - Step 18k (ADR-081): the duration column is the active time (5-minute buckets with usage;
+    first to last activity in its tooltip), the token tooltip adds the request count, and rows
+    have a menu (right click, `⋯`, Shift+F10) loaded on first use.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import EmptyState from "../../../lib/components/EmptyState.svelte";
+import type { Anchor } from "../../../lib/components/menu";
 import Select from "../../../lib/components/Select.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import Toggle from "../../../lib/components/Toggle.svelte";
@@ -41,6 +45,7 @@ import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
 import { COMPACT_LIST_WIDTH } from "../../../lib/virtual";
 import { usd } from "../../panel/detail";
+import type { SessionTarget } from "../actions";
 import ExportButton from "../ExportButton.svelte";
 import FilterChip from "../FilterChip.svelte";
 import ListSummary from "../ListSummary.svelte";
@@ -49,6 +54,7 @@ import { createLive } from "../live.svelte";
 import { reportPage } from "../nav.svelte";
 import { countOf } from "../overview/view";
 import RangePicker from "../RangePicker.svelte";
+import type RowActionsComponent from "../RowActions.svelte";
 import { hrefFor } from "../router";
 import SortHeader from "../SortHeader.svelte";
 import Stale from "../Stale.svelte";
@@ -265,6 +271,34 @@ function open(row: SessionRow) {
   location.hash = hrefFor("sessions", String(row.id));
 }
 
+// The row menu, loaded on first use (Step 18k).
+let RowActions = $state<typeof RowActionsComponent | null>(null);
+let menu = $state<{ target: SessionTarget; anchor: Anchor; nonce: number } | null>(null);
+let menuNonce = 0;
+
+async function openMenu(r: SessionRow, _index: number, anchor: Anchor) {
+  RowActions ??= (await import("../RowActions.svelte")).default;
+  menu = {
+    target: {
+      kind: "session",
+      id: r.id,
+      uuid: r.uuid,
+      name: r.name.text,
+      running: r.live,
+      deleted: r.transcript_deleted,
+      project: r.project?.id ?? null,
+      inProject: locked != null,
+    },
+    anchor,
+    nonce: ++menuNonce,
+  };
+}
+
+function closeMenu(refocus: boolean) {
+  menu = null;
+  if (refocus) list?.focus();
+}
+
 function money(micro: number): string {
   return t("sessions-usd", { usd: usd(micro) });
 }
@@ -277,15 +311,24 @@ function tokensOf(row: SessionRow): string {
   return t("overview-count", countOf(tokenTotal(row.tokens)));
 }
 
-/** The token cell's tooltip: the four kinds (ADR-078). */
-function tokenTip(s: TokenSums): string {
+/** The token cell's tooltip: the four kinds (ADR-078) and the request count (Step 18k). */
+function tokenTip(s: TokenSums, requests: number): string {
   const c = (n: number) => t("overview-count", countOf(n));
   return [
     `${t("overview-token-input")} ${c(s.input)}`,
     `${t("overview-token-output")} ${c(s.output)}`,
     `${t("overview-token-cache-read")} ${c(s.cache_read)}`,
     `${t("overview-token-cache-write")} ${c(s.cache_write)}`,
+    t("sessions-requests", { n: requests }),
   ].join(" · ");
+}
+
+/** The active time cell's tooltip: first to last activity, which it is not (ADR-081). */
+function activeTip(r: SessionRow): string {
+  const span = durationOf(r);
+  return t("sessions-active-row-tip", {
+    span: span != null ? dur(locale(), span) : t("value-none"),
+  });
 }
 
 function at(ms: number | null): string | undefined {
@@ -448,6 +491,8 @@ onMount(() => {
       {loading}
       onmore={loadMore}
       onactivate={open}
+      onmenu={openMenu}
+      menuLabel={t("action-menu")}
     >
       {#snippet footer()}
         {#if moreFailed}
@@ -477,6 +522,7 @@ onMount(() => {
         <SortHeader
           num
           label={t("sessions-col-duration")}
+          title={t("sessions-active-tip")}
           active={shownSort === "duration"}
           dir={current.dir}
           onsort={() => sortBy("duration")}
@@ -510,7 +556,6 @@ onMount(() => {
       {/snippet}
       {#snippet row(r: SessionRow)}
         {@const impact = impactOf(r)}
-        {@const duration = durationOf(r)}
         <span role="gridcell">
           {#if r.live}<span class="dot" title={t("sessions-running")}></span>
             <span class="visually-hidden">{t("sessions-running")}</span>{/if}
@@ -542,14 +587,14 @@ onMount(() => {
             {ago(r.last_ts)}
           </span>
         {/if}
-        <span role="gridcell" class="num readout">{duration != null ? dur(locale(), duration) : t("value-none")}</span>
+        <span role="gridcell" class="num readout" title={activeTip(r)}>{dur(locale(), r.active_ms)}</span>
         {@const models = realModels(r.models)}
         <span role="gridcell" class="models" title={models.map(modelLabel).join(", ")}>
           {#each models.slice(0, shown) as m (m)}<Badge>{modelLabel(m)}</Badge>{/each}
           {#if models.length > shown}<span class="more">+{models.length - shown}</span>{/if}
         </span>
         <span role="gridcell" class="num readout">{money(r.cost)}</span>
-        <span role="gridcell" class="num readout" title={tokenTip(r.tokens)}>{tokensOf(r)}</span>
+        <span role="gridcell" class="num readout" title={tokenTip(r.tokens, r.requests)}>{tokensOf(r)}</span>
         {#if !current.slot}
           <span
             role="gridcell"
@@ -571,6 +616,7 @@ onMount(() => {
       <p class="visually-hidden" role="status">{t("sessions-loading-more")}</p>
     {/if}
   {/if}
+  {#if RowActions}<RowActions request={menu} onclose={closeMenu} />{/if}
 </div>
 
 <style>

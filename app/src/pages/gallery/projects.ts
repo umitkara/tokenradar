@@ -139,9 +139,27 @@ export function projectDetailDemo(now: number): ProjectDetail {
     project,
     weeks,
     models: [
-      { model: "claude-opus-5-5", family: "opus", cost: 41 * USD, tokens: 9_400_000, requests: 156 },
-      { model: "claude-fable-5-2", family: "fable", cost: 12 * USD, tokens: 2_100_000, requests: 35 },
-      { model: "claude-sonnet-5-5", family: "sonnet", cost: 4 * USD, tokens: 1_800_000, requests: 30 },
+      {
+        model: "claude-opus-5-5",
+        family: "opus",
+        cost: 41 * USD,
+        tokens: 9_400_000,
+        requests: 156,
+      },
+      {
+        model: "claude-fable-5-2",
+        family: "fable",
+        cost: 12 * USD,
+        tokens: 2_100_000,
+        requests: 35,
+      },
+      {
+        model: "claude-sonnet-5-5",
+        family: "sonnet",
+        cost: 4 * USD,
+        tokens: 1_800_000,
+        requests: 30,
+      },
       {
         model: "claude-haiku-4-5-20251001",
         family: "haiku",

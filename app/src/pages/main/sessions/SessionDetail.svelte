@@ -11,9 +11,14 @@
     and "copy resume command" (`claude --resume <id>`: the id only, the tooltip says to run it
     in the session's folder), the token breakdown, cost and tokens per model, subagent times,
     and when each folder and effort level was first and last seen.
+  - Step 18k (ADR-081): an action row under the title ("Resume" as a button; open in terminal,
+    open folder and the copies as text buttons; the action code loads on first click), active
+    time with first to last activity in its tooltip, requests and cost per request, thinking
+    inside the output, and requests per model.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
+import Button from "../../../lib/components/Button.svelte";
 import Card from "../../../lib/components/Card.svelte";
 import { limitName } from "../../../lib/components/limit";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
@@ -28,9 +33,10 @@ import {
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
+import ActionStatus from "../ActionStatus.svelte";
+import type { ActionId, Outcome, SessionTarget } from "../actions";
 import BackLink from "../BackLink.svelte";
 import { basisStyle, peakStyle } from "../basis";
-import CopyButton from "../CopyButton.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
 import { setItemName } from "../nav.svelte";
@@ -129,6 +135,36 @@ function hitText(r: ImpactRow): string {
   return r.hit_limit ? t("session-impact-yes") : t("session-impact-no");
 }
 
+let outcome = $state<Outcome | null>(null);
+let busy = $state(false);
+
+function target(d: SessionDetail): SessionTarget {
+  const s = d.session;
+  return {
+    kind: "session",
+    id: s.id,
+    uuid: s.uuid,
+    name: s.name.text,
+    running: s.live,
+    deleted: s.transcript_deleted,
+    project: s.project?.id ?? null,
+    inProject: false,
+  };
+}
+
+/** Runs an action; its code loads on the first click (Step 18k). */
+async function act(action: ActionId) {
+  if (!detail || busy) return;
+  busy = true;
+  outcome = null;
+  try {
+    const { runAction } = await import("../actions");
+    outcome = await runAction(target(detail), action);
+  } finally {
+    busy = false;
+  }
+}
+
 async function openDir(path: string) {
   dirError = null;
   if (!inTauri()) return;
@@ -155,6 +191,7 @@ async function openDir(path: string) {
   {@const s = detail.session}
   {@const tokens = s.tokens.input + s.tokens.output + s.tokens.cache_read + s.tokens.cache_write}
   {@const duration = durationOf(s)}
+  {@const block = s.live ? "action-refused-running" : s.transcript_deleted ? "action-refused-transcript-deleted" : null}
   <header class="head">
     <h2 class:fallback={s.name.fallback}>
       {#if s.live}<span class="dot" title={t("sessions-running")}></span>{/if}
@@ -188,21 +225,41 @@ async function openDir(path: string) {
       <span aria-hidden="true">·</span>
       <span>{t("session-last", { at: when(s.last_ts) })}</span>
     </p>
-    <p class="ident">
-      <code title={t("session-id")}>{s.uuid}</code>
-      <CopyButton text={s.uuid} label={t("session-copy-id")} />
-      <CopyButton
-        text={resumeCommand(s.uuid)}
-        label={t("session-copy-resume")}
+    <p class="ident"><code title={t("session-id")}>{s.uuid}</code></p>
+    <div class="actions">
+      <span title={t(block ?? "action-resume-tip")}>
+        <Button variant="primary" disabled={block != null || busy} onclick={() => void act("resume")}>
+          {t("action-resume")}
+        </Button>
+      </span>
+      <button type="button" class="link" title={t("action-terminal-session-tip")} onclick={() => void act("terminal")}>{t("action-terminal")}</button>
+      <button type="button" class="link" onclick={() => void act("folder")}>{t("session-open-dir")}</button>
+      <button type="button" class="link" onclick={() => void act("copy-id")}>{t("session-copy-id")}</button>
+      <button
+        type="button"
+        class="link"
         title={t("session-copy-resume-tip", { command: resumeCommand(s.uuid) })}
-      />
-    </p>
+        onclick={() => void act("copy-resume")}
+      >{t("session-copy-resume")}</button>
+      <ActionStatus {outcome} />
+    </div>
     <dl class="stats">
       <div><dt title={t("main-cost-tip")}>{t("main-cost")}</dt><dd class="readout">{money(s.cost)}</dd></div>
       <div><dt>{t("session-tokens")}</dt><dd class="readout">{count(tokens)}</dd></div>
       <div>
-        <dt>{t("sessions-col-duration")}</dt>
-        <dd class="readout">{duration != null ? dur(locale(), duration) : t("value-none")}</dd>
+        <dt title={t("sessions-active-tip")}>{t("sessions-col-duration")}</dt>
+        <dd
+          class="readout"
+          title={t("sessions-active-row-tip", { span: duration != null ? dur(locale(), duration) : t("value-none") })}
+        >{dur(locale(), s.active_ms)}</dd>
+      </div>
+      <div>
+        <dt title={t("session-requests-tip")}>{t("session-requests")}</dt>
+        <dd class="readout">{count(s.requests)}</dd>
+      </div>
+      <div>
+        <dt>{t("session-per-request")}</dt>
+        <dd class="readout">{s.requests > 0 ? money(Math.round(s.cost / s.requests)) : t("value-none")}</dd>
       </div>
       <div><dt>{t("sessions-col-subagents")}</dt><dd class="readout">{s.subagents}</dd></div>
     </dl>
@@ -255,7 +312,7 @@ async function openDir(path: string) {
 
   <div class="pair">
     <Card title={t("session-tokens")}>
-      <TokenBreakdown tokens={s.tokens} />
+      <TokenBreakdown tokens={s.tokens} thinking={detail.thinking} />
     </Card>
     <Card title={t("session-models")}>
       {#if realModelRows(detail.by_model).length === 0}
@@ -267,6 +324,7 @@ async function openDir(path: string) {
               <th scope="col">{t("session-model")}</th>
               <th scope="col" class="num" title={t("main-cost-tip")}>{t("main-cost")}</th>
               <th scope="col" class="num">{t("sessions-col-tokens")}</th>
+              <th scope="col" class="num" title={t("session-requests-tip")}>{t("session-requests")}</th>
             </tr>
           </thead>
           <tbody>
@@ -275,6 +333,7 @@ async function openDir(path: string) {
                 <th scope="row">{modelLabel(m.model)}</th>
                 <td class="num readout">{money(m.cost)}</td>
                 <td class="num readout">{count(m.tokens)}</td>
+                <td class="num readout">{count(m.requests)}</td>
               </tr>
             {/each}
           </tbody>
@@ -435,6 +494,13 @@ async function openDir(path: string) {
   .ident code {
     color: var(--text-1);
   }
+  /* Step 18k: "Resume" as the one filled button, the other actions as text buttons. */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
   .seen,
   .time {
     font: var(--type-caption);
@@ -588,6 +654,11 @@ async function openDir(path: string) {
     text-decoration: underline;
     font: var(--type-caption);
     cursor: pointer;
+    border-radius: 2px;
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   .dir-error {
     font: var(--type-caption);

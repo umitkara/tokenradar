@@ -125,6 +125,17 @@ pub fn open_terminal(app: &AppHandle, target: TerminalTarget) -> Result<Option<R
     Ok(None)
 }
 
+/// The folder a session's terminal opens in (its first folder), for the file manager.
+pub fn session_folder(app: &AppHandle, id: SessionId) -> Result<Result<PathBuf, Refusal>, String> {
+    let Some(s) = history::run(app, |q, ctx| {
+        queries::session_launch(&q.store, ctx, id, &q.live)
+    })?
+    else {
+        return Ok(Err(Refusal::Unknown));
+    };
+    Ok(launch::session_folder(&s, is_dir))
+}
+
 /// Runs `claude --resume <id>` in the session's first folder.
 pub fn resume_session(app: &AppHandle, id: SessionId) -> Result<Option<Refusal>, String> {
     let Some(s) = history::run(app, |q, ctx| {

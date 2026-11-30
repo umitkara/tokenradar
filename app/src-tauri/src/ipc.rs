@@ -136,6 +136,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             get_project,
             open_project_dir,
             open_terminal,
+            open_session_folder,
             resume_session,
             project_choices,
             get_timeseries,
@@ -654,6 +655,27 @@ async fn open_terminal(
     target: crate::launcher::TerminalTarget,
 ) -> Result<Option<tokenradar_core::launch::Refusal>, String> {
     blocking(move || crate::launcher::open_terminal(&app, target)).await
+}
+
+/// Opens a session tree's first folder in the file manager (Step 18k, the row menu). Only the
+/// id crosses the bridge.
+#[tauri::command]
+#[specta::specta]
+async fn open_session_folder(
+    app: AppHandle,
+    id: SessionId,
+) -> Result<Option<tokenradar_core::launch::Refusal>, String> {
+    use tauri_plugin_opener::OpenerExt as _;
+    let opener = app.clone();
+    let dir = match blocking(move || crate::launcher::session_folder(&app, id)).await? {
+        Ok(d) => d,
+        Err(r) => return Ok(Some(r)),
+    };
+    opener
+        .opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())?;
+    Ok(None)
 }
 
 /// Runs `claude --resume` for a session tree in its first folder (Step 18k). Refused while the
