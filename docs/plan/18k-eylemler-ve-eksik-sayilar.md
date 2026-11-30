@@ -121,16 +121,16 @@ Aşağıdaki on bir öneri adımın başında kullanıcıya soruldu. Kullanıcı
 
 ## Görevler
 
-- [ ] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
-- [ ] Spike: `wt.exe` ve `claude` çözümü, boşluklu ve Türkçe karakterli yolda başlatma, klasör değiştirmiş bir oturumda devam. Sonuç ADR'ye.
-- [ ] Çekirdek: etkin süre, `Duration` sıralaması; testler ve benchmark (önce ve sonra).
-- [ ] Çekirdek: istek sayısı, düşünme toplamı, proje okumaları; testler.
-- [ ] Çekirdek: argüman kurucular ve denetimler; dışa aktarma alanları.
-- [ ] Uygulama kabuğu: `open_terminal`, `resume_session`.
-- [ ] Arayüz: `RowMenu`, `⋯`, sağ tık, klavye.
-- [ ] Arayüz: eylem satırları, yeni okumalar, token ve model kartları.
-- [ ] i18n (`locales/{en,tr}`), galeri, testler.
-- [ ] Ölçüm (`docs/perf/`), `design-language.md`, `CHANGELOG.md`.
+- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
+- [x] Spike: `wt.exe` ve `claude` çözümü, boşluklu ve Türkçe karakterli yolda başlatma, klasör değiştirmiş bir oturumda devam. Sonuç ADR'ye.
+- [x] Çekirdek: etkin süre, `Duration` sıralaması; testler ve benchmark (önce ve sonra).
+- [x] Çekirdek: istek sayısı, düşünme toplamı, proje okumaları; testler.
+- [x] Çekirdek: argüman kurucular ve denetimler; dışa aktarma alanları.
+- [x] Uygulama kabuğu: `open_terminal`, `resume_session`.
+- [x] Arayüz: `RowMenu`, `⋯`, sağ tık, klavye.
+- [x] Arayüz: eylem satırları, yeni okumalar, token ve model kartları.
+- [x] i18n (`locales/{en,tr}`), galeri, testler.
+- [x] Ölçüm (`docs/perf/`), `design-language.md`, `CHANGELOG.md`.
 
 ## Teknik notlar ve tuzaklar
 
@@ -153,14 +153,14 @@ Aşağıdaki on bir öneri adımın başında kullanıcıya soruldu. Kullanıcı
 
 ## Kabul kriterleri
 
-- [ ] "Etkin süre" başlıktan iki yönde sıralanır; değer ayrıntı sayfasındakiyle ve dışa aktarılan dosyayla eşleşir.
-- [ ] Sağ tık, `⋯` ve Shift+F10 aynı menüyü açar; menü yalnızca klavyeyle kullanılır.
-- [ ] "Devam et", boşluklu ve Türkçe karakterli bir yolda doğru klasörde `claude --resume` başlatır.
-- [ ] Çalışan ve transcript'i silinmiş oturumda "Devam et" kapalıdır; komut doğrudan çağrılsa da reddeder.
-- [ ] Ön yüz yol ya da komut göndermez (test).
-- [ ] İstek sayısı model tablosundaki satırların toplamına eşittir.
-- [ ] Ham olayı eksik oturumda düşünme değeri `–` görünür.
-- [ ] Sorgular p95 ≤ 50 ms; kaydırma ve paket bütçeleri geçer.
+- [x] "Etkin süre" başlıktan iki yönde sıralanır; değer ayrıntı sayfasındakiyle ve dışa aktarılan dosyayla eşleşir.
+- [x] Sağ tık, `⋯` ve Shift+F10 aynı menüyü açar; menü yalnızca klavyeyle kullanılır.
+- [x] "Devam et", boşluklu ve Türkçe karakterli bir yolda doğru klasörde `claude --resume` başlatır.
+- [x] Çalışan ve transcript'i silinmiş oturumda "Devam et" kapalıdır; komut doğrudan çağrılsa da reddeder.
+- [x] Ön yüz yol ya da komut göndermez (test).
+- [x] İstek sayısı model tablosundaki satırların toplamına eşittir.
+- [x] Ham olayı eksik oturumda düşünme değeri `–` görünür.
+- [ ] Sorgular p95 ≤ 50 ms; kaydırma ve paket bütçeleri geçer. _(Sorgular ve paket geçer; kaydırma ölçülmedi. Devir notuna bakın.)_
 
 ## Doğrulama
 
@@ -175,13 +175,76 @@ node scripts/audit-layout.mjs main --only project
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+**Yapılanlar (2026-11-30)**
 
-<!-- Taslak; adım sonunda tamamlanacak. -->
-**Açık konular (taslak)**
+- **Kararlar:** ADR-081 (eylemler, başlatıcı, spike sonucu) ve ADR-082 (etkin süre için kalıcı ağaç dilim tablosu, şema v7). İkisi de kullanıcı kararı.
+- **Çekirdek:**
+  - Etkin süre: kullanılan 5 dakikalık dilimler, ağaçta her dilim bir kez. Yeni `tree_buckets` tablosu `usage_5m` ile aynı işlemde güncellenir; kök değişince (geç gelen ana oturum) o ağaç yeniden kurulur. Göç 7 mevcut veriden doldurur.
+  - `Duration` sıralaması artık etkin süreye göredir, iki yönde.
+  - İstek sayısı, düşünme toplamı (saklama süresinden eski oturumda `None`), model başına istek.
+  - Proje okumaları: etkin gün, oturum başına maliyet, ilk görülme.
+  - Başlatma bilgisi: ilk `cwd`, çalışıyor ve transcript silinmiş bayrakları. Dışa aktarmaya `active_ms`, `requests` ve `active_days` eklendi (CSV'de sona).
+- **Uygulama kabuğu** (`launcher.rs`): `open_terminal`, `resume_session` ve `open_session_folder`. Ön yüz yalnızca kimlik gönderir; yol, `claude` ve argümanlar arka uçta çözülür. Windows Terminal yoksa yeni konsol açılır. Aynı eylem 1,5 sn içinde ikinci kez başlamaz.
+- **Arayüz:**
+  - `RowMenu` (ARIA menüsü, üst katman, kenarlarda yön değiştirir) ve `⋯` sütunu `VirtualList`'te. Sağ tık, `⋯` ve Shift+F10 aynı menüyü açar.
+  - Oturum ve proje ayrıntısında eylem satırları ("Devam et" tek dolu düğme). `CopyButton` kaldırıldı.
+  - Yeni okumalar, "Çıktının içinde düşünme" satırı ve model tablosunda istek sütunu.
+  - Menü kodu ve metinleri tembel yüklenir (`actions.ts`, `RowActions.svelte`, `locales/*/actions.ftl`).
+- `docs/design-language.md` (satır menüsü, eylem satırları, okumalar, sözlük), `CHANGELOG.md`, `docs/perf/2026-11-30-actions.md`.
+
+**Doğrulama**
+
+- `pnpm check:all` temiz: çekirdek 671, uygulama 110, ön yüz 338 test; clippy ve fmt.
+- `cargo bench --bench queries`: bütün sorgular p95 ≤ 50 ms. En yakınları:
+  - `list_sessions/duration_asc` 46,6 ms;
+  - `list_sessions/last_active` 45,5 ms.
+
+  Ayrıntılar `docs/perf/2026-11-30-actions.md` içinde. İlk uygulama bütçeyi aşmıştı (≈ 270 ms); ADR-082 bunun çözümüdür.
+- Paket: panel JS 46,7 / 60 KB; ana pencere ilk yükleme 99,5 / 100 KB; toplam 218,5 / 240 KB.
+- `audit-layout.mjs main --only session` ve `--only project`, sentetik veritabanıyla, 3 boyut × TR/EN × açık/koyu:
+  - Taşma, kırpılma ya da yükleme kayması yok.
+  - Bulguların hepsi `title` ipuçlu `ellipsis`. 900 px'te sentetik oturum adları 3 px kısalıyor (iki dilde), 1180 px'te proje yolları 5 px.
+- Gerçek kabukta CDP ile (sentetik veri, 1180 px, TR):
+  - Sağ tık, `⋯` ve Shift+F10 aynı menüyü açar. Klavyede ↓ ilk öğeden sonrakine geçer. Esc'ten sonra odak listeye döner.
+  - Alt ve sağ kenarda menü yukarı ve sola açılır.
+- **Uçtan uca "Devam et":**
+  - Boşluklu ve Türkçe karakterli bir geçici klasörde (`…\Deneme Çalışma Ö`) Haiku ile tek istekli bir oturum açıldı. Portable kopyada ayrıntı sayfasından "Devam et" basıldı.
+  - Windows Terminal `claude --resume <kimlik>` başlattı. Claude doğru klasörü gösterdi.
+  - Claude bu klasör için çalışma alanı güven sorusunu sordu: `-p` ile açılan oturumda sorulmamıştı. Soru yanıtlanmadı, süreç kapatıldı.
+
+**Sapmalar**
+
+- **Etkin süre için kalıcı tablo** (ADR-082). Plan sorgu anında `COUNT(DISTINCT bucket_ts)` öngörüyordu; bu bütçeyi aştı.
+- **Menü sütununun aralığı geri kazanıldı** (kullanıcı kararı):
+  - Neden: düzen denetimi, 24 px'lik sütun ve aralığıyla ad ve yol sütunlarının 36 px daraldığını gösterdi.
+  - Çözüm: düğme önceki sütunla arasındaki boşluğa uzanır; bedel 24 px.
+  - Yanlış tahmin: proje yollarının sığacağını tahmin etmiştim, sığmadı. Yol sütunu boş genişliği ad sütunuyla paylaştığı için kazancın yarısı yola gitti.
+- `open_session_folder` komutu plana eklendi: oturum menüsündeki "Klasörü aç" için. Yine yalnızca kimlik alır.
+- Menünün yinelenen öğeleri var olan anahtarları kullanır (`session-copy-id`, `project-copy-path` vb.). Ayrı `action-*` kopyaları kaldırıldı.
+- Düzen denetiminin ilk iki koşusu yanlış veride yapıldı; 18j'deki tuzağın aynısı:
+  - Birincide `prepare`'den sonra sentetik veritabanı konmamıştı.
+  - İkincide `config.toml`'daki `claude_config_dir` `[general]` bölümünün dışındaydı. Kopya iki koşuda da gerçek transcript'leri dizinledi.
+  - Görüntüleri silindi. Sonuçlar üçüncü, temiz koşudandır.
+
+**Açık konular**
 
 - **Bazı oturumlar alt klasör projesine yazılıyor** (adım başındaki veri denetiminde görüldü; bu adımda düzeltilmedi):
   - Claude Code transcript'i oturumun başladığı klasörde tutar. TokenRadar ise projeyi ilk kullanım kaydının `cwd`'sinden belirliyor.
   - Oturum bir alt klasöre geçtikten sonra ilk kullanım yazıldıysa, oturum o alt klasörün projesine düşüyor. Gerçek veride 956 ana oturumdan 7'si böyle.
   - Sonuç: bu oturumların maliyeti Projeler sayfasında yanlış projede sayılıyor. "Devam et" etkilenmiyor, çünkü en eski `cwd`'yi ayrıca okuyor (ADR-081).
   - Düzeltilip düzeltilmeyeceği kullanıcının kararı. Olası yol: proje anahtarı olarak transcript dizinine karşılık gelen en eski `cwd`'yi kullanmak, ardından yeniden atama.
+- **Windows dışında başlatma yok.** Komutlar `Unsupported` döner ve arayüz hatayı yazar. macOS ve Linux başlatıcısı o platformların desteğiyle birlikte ele alınmalı.
+- **PATH uygulama başladığındaki haliyle kalır.** `claude` uygulama açıldıktan sonra kurulduysa "PATH'te claude bulunamadı" denir ve komutu kopyalama önerilir. Uygulama yeniden başlatılınca düzelir.
+- **Güven sorusu.** Claude'un hiç güvenilmemiş bir klasöründe (ör. yalnızca `claude -p` ile kullanılmış) "Devam et" önce Claude'un güven sorusunu açar. Bu Claude'un davranışıdır; uygulama bir şey yapmaz.
+- **İlk yükleme payı 0,5 KB.** 18l Genel Bakış'a ya da ortak parçalara bir şey ekleyecekse önce yer açmalı ya da tembel yüklemeli.
+- **Kaydırma bütçesi ölçülmedi.** Satıra eklenen tek şey boş bir hücre; `⋯` yalnızca etkin ve fare altındaki satırda çizilir. Kabul kriterlerinin kaydırma kısmı bu yüzden açık.
+- **Görülen ve düzeltilmeyen küçük şeyler:**
+  - Aralık geri kazanıldıktan sonra `⋯` son sütuna yakın duruyor: "Ajan" sayısının hemen sağında ("2 ⋯"), proje listesinde kıvılcımın son noktasına ≈ 5 px.
+  - Bir istekli kısa oturum "5 dk" etkin süre gösterir: ölçü 5 dakikalık dilimdir (ADR-082).
+  - Açık temada liste satırının fare altı zemini (`--surface-2`) kart zemininden ayırt edilmiyor; bu adımdan önce de böyleydi.
+
+**Sonraki adıma notlar (18l)**
+
+- Oturum hikâyesi etkin dilimleri `tree_buckets`'tan okuyabilir: ağaç başına, birincil anahtarla, hızlı. Oturum başına (alt ajansız) dilim gerekirse kaynak `usage_5m`'dir.
+- Sayfa satırı başına bir sayım daha eklenecekse önce `list_sessions/duration_asc` ölçülmeli (pay 3,4 ms).
+- Satır menüsü yeni öğe alacaksa: `actions.ts`'teki `sessionMenu` ve `projectMenu`, metinler `locales/*/actions.ftl`.

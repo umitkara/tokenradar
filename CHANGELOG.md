@@ -10,13 +10,16 @@ All notable changes to TokenRadar are recorded here. The format follows
 
 - **Breaking:** JSON exports are now an object instead of a bare array: `{ "kind", "format": 2, "version", "generated_at", "range", "rows" }`. Scripts that read the array should read `rows`.
 - Export on the Windows page follows the open tab: weekly cycles give one row per week, the list gives its windows. The export dialog says what it writes and how many rows.
+- Sessions: the "Duration" column is now **Active time**: the 5-minute slices with usage in the session or its subagents, each counted once. A session left open overnight no longer looks like hours of work. Sorting by it uses the new meaning; the first-to-last activity span is in the tooltip and the detail.
 
 ### Added
 
 - Patterns: the heat map can be read with the keyboard (arrow keys, Home/End), and a cell opens the sessions of that weekday and hour. The model mix can show cost instead of share, and a week opens its weekly window.
 - Windows: the drawer steps to the previous or next window (also with ← and →), says which sessions caused the peak (≈), and exports that one window. The list can be filtered by limit.
 - Overview: scoped weekly limits (e.g. Fable) can be added to the chart from its legend. A click on the weekly chart opens that week's window.
-- Exports: windows gain `confidence`, `stale` and `hit_at`; daily totals gain an estimated weekly share.
+- Exports: windows gain `confidence`, `stale` and `hit_at`; daily totals gain an estimated weekly share. Sessions gain `active_ms` and `requests`, projects gain `active_days` (new CSV columns come last).
+- Row menus on the Sessions and Projects lists (right click, the `⋯` button or Shift+F10): resume a session with `claude --resume` in a new terminal, open a terminal or the folder, copy the ID, the resume command or the path. The session and project pages have the same actions in a row under the title. Resume is unavailable while the session runs or after its transcript was deleted.
+- Sessions show their request count, cost per request, the thinking tokens inside the output and requests per model. Projects show active days, cost per session and when they were first seen.
 
 ## [0.2.0] - 2026-11-21
 

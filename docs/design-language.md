@@ -158,7 +158,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Oturum listesi (Adım 16a)
 
 - Sabit 44 px satır, yalnızca görünen satırlar ve her yanda 6 satır tampon çizilir. Kart içinde kendi kaydırma alanı; başlık satırı sabittir.
-- Sütunlar: durum noktası · ad (ortadan kısaltılır, tam ad ipucunda) + proje + "Transcript silindi" rozeti · son etkinlik (göreli; başlangıç ve son etkinlik ipucunda, Adım 18h) · süre · ilk iki model rozeti (+N) · maliyet · token (dört türün kırılımı ipucunda) · etki · alt ajan sayısı (başlığı "Ajan"; Adım 18j'den önce yalnızca `↳` idi).
+- Sütunlar: durum noktası · ad (ortadan kısaltılır, tam ad ipucunda) + proje + "Transcript silindi" rozeti · son etkinlik (göreli; başlangıç ve son etkinlik ipucunda, Adım 18h) · etkin süre (Adım 18k; ilk ve son etkinlik arası ipucunda) · ilk iki model rozeti (+N) · maliyet · token (dört türün kırılımı ve istek sayısı ipucunda) · etki · alt ajan sayısı (başlığı "Ajan"; Adım 18j'den önce yalnızca `↳` idi) · satır menüsü düğmesi.
 - Claude Code'un API çağrısı olmadan yazdığı `<synthetic>` kaydı model sayılmaz (Adım 18j): rozetlerde, model tablosunda ve model karışımında gösterilmez.
 - **Filtre satırı iki sıraya bölünür** (Adım 18j), sayfa genişliği bir sıraya yetmediğinde: üst sırada arama (kalan genişliği alır), aralık ve varsa "… beri" çipi, sağda "Dışa aktar…"; alt sırada seçiciler, anahtarlar ve sıralama. Öğeler tek tek alt satıra düşmez. Eşik: oturumlarda 1.140 px (projeye kilitli listede 700 px), projelerde 950 px (ağaçta 1.140 px). Dar düzende açılır kutular 140 px'e, proje seçici 150 px'e iner.
 - **Açılır kutu (`Select`)** proje seçiciyle aynı görünür (Adım 18j): tarayıcının oku yerine `▾`. Ok sarmalayıcının `::after` öğesidir, ayrı bir DOM öğesi değildir.
@@ -174,10 +174,23 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **Sıralanabilir başlık (`SortHeader`):** başlık hücresinde metin düğmesi. Sıralı sütun `--text-1`, diğerleri başlık rengindedir. Yön oku (`↓`/`↑`) yalnızca sıralı sütunda ve etiketin dışında, sütun boşluğunda durur: sayı sütunlarında etiketin solunda, diğerlerinde sağında. Böylece ok etiketi kaydırmaz ve dar sütunun başlığını kısaltmaz.
   - İlk tıklama azalan yönde sıralar (en çok, en uzun, en yeni önce), ikinci tıklama yönü çevirir. Yön URL'de `dir=asc` olarak durur.
   - Erişilebilirlik: hücre `aria-sort` taşır; düğme Tab ile odaklanır ve kendi tuşlarını tutar (`VirtualList` başlıktan gelen tuşları satırlara uygulamaz).
-  - Oturumlar: son etkinlik, süre, maliyet, token, etki. Projeler: oturum, son etkinlik, maliyet, haftalık ortalama.
+  - Oturumlar: son etkinlik, etkin süre (Adım 18k; önce ilk ve son etkinlik arasıydı), maliyet, token, etki. Projeler: oturum, son etkinlik, maliyet, haftalık ortalama.
   - Dar düzende sıralama açılır listesi kalır; seçim azalan yönde başlar.
 - **Liste sonu:** son sayfa yüklendiğinde kaydırma alanının en altında ortalanmış "Listenin sonu", `--text-3`.
 - **Ters tarih:** özel aralıkta başlangıç bitişten sonra seçilirse günler yer değiştirir ve tarih alanlarının yanında `--signal-warn` renkli tek satırlık bir not bunu söyler; bir sonraki değişiklikte kalkar.
+
+### Satır menüsü (Adım 18k, ADR-081)
+
+- Oturum listesi, proje listesi ve proje ağacındaki satırlarda aynı menüyü üç yol açar: satıra sağ tık, Shift+F10 (ya da menü tuşu) ve `⋯` düğmesi. Ağaçta projesi olmayan klasör satırının menüsü yoktur.
+- **`⋯` düğmesi** (24 px) listenin en sağındaki ayrı sütundadır. Düğme önceki sütunla arasındaki boşluğa uzanır; sütun ad ve yol sütunlarından 24 px alır, aralığıyla 36 değil. Yalnızca etkin satırda ve fare altındaki satırda çizilir; kaydırma her satır için düğme ödemez. Düğme Tab sırasında değildir; klavye Shift+F10 kullanır.
+- **Menü:** üst katmanda (`popover`) açılır, kaydırma kabı kırpmaz. Sağ tıkta tıklanan noktanın, düğmede ve klavyede `⋯` hücresinin altından başlar. Pencerenin altına sığmazsa yukarı, sağına sığmazsa sola açılır.
+  - Zemin `--surface-0-solid`, 1 px `--stroke` çerçeve, `--radius-card`, gölge yok (açılır kutularla aynı). Öğeler `--type-body`, en az 28 px; odaklı öğe `--surface-2`. Gruplar arasında 1 px `--stroke` çizgi.
+  - Kapalı öğe listede kalır, metni `--text-3`'tür; nedeni ipucunda ve açıklama olarak durur. Oklar kapalı öğeyi atlar.
+  - Klavye: açılınca odak ilk öğededir. ↑↓ döner, Home/End uçlara gider, Enter ve Boşluk seçer, Esc ve Tab kapatır. Kapanınca odak listeye, yani aynı satıra döner. Dışarı tıklama, pencerenin odağı kaybetmesi ve kaydırma menüyü kapatır.
+  - Sağ tık yalnızca satırlarda bastırılır; başlıkta ve metin alanlarında tarayıcının menüsü kalır.
+- Oturum menüsü: Aç · Devam et · Terminalde aç · Klasörü aç | Kimliği kopyala · Devam komutunu kopyala | Projeyi aç (projenin kendi sayfasındaki listede yoktur). Proje menüsü: Aç · Terminalde aç · Klasörü aç | Yolu kopyala | Oturumlarını listele.
+- Sonuç (kopyalandı, terminal açılıyor ya da neden başlamadığı) pencerenin altında ortada, kart görünümlü bir `role="status"` satırında 5 saniye görünür. `claude` bulunamazsa satırda "Komutu kopyala" metin düğmesi de vardır ve satır 12 saniye kalır.
+- Menü kodu ve metinleri ilk kullanımda yüklenir (`import()`, `locales/*/actions.ftl`); listelerin ilk yüklemesi taşımaz.
 
 ### Proje seçici (Adım 18h, ADR-078)
 
@@ -204,7 +217,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Proje ayrıntısı (Adım 16b)
 
 - Üstte "← Geri" bağlantısı (Adım 18e): geldiği sayfaya, yoksa listenin son filtreleriyle döner.
-- Başlık: ad (çalışıyorsa önünde nokta), tam yol (mono) ve yanında "Klasörü aç" ile "Yolu kopyala" metin düğmeleri (çözülmemiş yolda gösterilmez), altında aralık seçici, sonra dört okuma: maliyet, oturum, son etkinlik, haftalık ortalama (`≈`, soluk).
+- Başlık: ad (çalışıyorsa önünde nokta), tam yol (mono) ve yanında "İlk görülme …" (`--type-caption`, `--text-2`; Adım 18k). Altında eylem satırı: "Terminalde aç", "Klasörü aç" ve "Yolu kopyala" metin düğmeleri (çözülmemiş yolda gösterilmez); sonuç satırın sonunda durur. Sonra aralık seçici ve altı okuma: maliyet, oturum, oturum başına maliyet, etkin gün (Adım 18k), son etkinlik, haftalık ortalama (`≈`, soluk).
 - Aralık seçici (Adım 18h, ADR-078) sayfanın tek seçicisidir: başlık, model karışımı, token kırılımı, en pahalı oturumlar ve liste onu izler; 8 haftalık çubuklar izlemez. Listeden açılan sayfa listenin aralığıyla gelir, varsayılan 30 gündür.
 - "Haftalık etki" kartı son 8 haftalık pencereyi çubuklarla gösterir. Rengi `--series-2`'dir, çünkü haftalık limit (ADR-066). Tahmini pencereler kesikli çerçeveli ve içi boştur; değerleri soluktur. 8'den az hafta varsa çubuklar kartın genişliğini paylaşır (Adım 18j; önceden sağa yaslanıyor, kartın solu boş kalıyordu). Ölçek en az 1 puandır (maliyette 1 $): tek haftası `≈%0` olan projede çubuk tam boy çizilmez. Hiçbir haftada pay yoksa çubuklar maliyeti gösterir ve not bunu söyler.
 - Yan yana iki kart: model karışımı (Genel Bakış'taki büyüklük listesi; değer "maliyet · token") ve token kırılımı. Altında tam genişlikte en pahalı 5 oturum: başlıklar uzun olduğu için üçüncü sütuna sıkıştırılmaz. Oturumlar tek ızgarada durur, böylece sayı sütunları hizalı kalır. Payı olmayan oturumda sütun boş kalmaz, `–` yazar (Adım 18j).
@@ -213,8 +226,10 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 ### Oturum ayrıntısı (Adım 18h, ADR-078)
 
-- Başlığın altında `--type-caption` iki satır: "Başlangıç … · son etkinlik …" ve oturum kimliği (mono) ile "Kimliği kopyala" ve "Devam komutunu kopyala" metin düğmeleri. Komut yalnızca kimliği taşır (`claude --resume <kimlik>`); ipucu oturumun klasöründe çalıştırılması gerektiğini söyler. Sonuç düğmenin yanında 3 saniye görünür (`role="status"`).
-- Yan yana iki kart: token kırılımı (büyüklük listesi, altında tam toplam) ve model tablosu (model · maliyet · token, en pahalı önce).
+- Başlığın altında `--type-caption` iki satır: "Başlangıç … · son etkinlik …" ve oturum kimliği (mono).
+- **Eylem satırı (Adım 18k, ADR-081):** "Devam et" sayfanın tek dolu (`primary`) düğmesidir; ardından "Terminalde aç", "Klasörü aç", "Kimliği kopyala" ve "Devam komutunu kopyala" metin düğmeleri gelir. Çalışan oturumda ve transcript'i silinmiş oturumda "Devam et" kapalıdır ve ipucu nedenini söyler. Sonuç satırın sonunda durur (`role="status"`). Kopyalanan komut yalnızca kimliği taşır (`claude --resume <kimlik>`).
+- Okumalar: maliyet, token, etkin süre (ilk ve son etkinlik arası ipucunda), istek, istek başına maliyet, alt ajan (Adım 18k).
+- Yan yana iki kart: token kırılımı (büyüklük listesi, altında "Çıktının içinde düşünme" satırı ve tam toplam) ve model tablosu (model · maliyet · token · istek, en pahalı önce). Ham olayları saklama süresinden eski olan oturumda düşünme `–` yazar ve ipucu nedenini söyler.
 - Tablolarda ad sütunu boş genişliği alır; sayı sütunları metinleri kadardır ve satırın sonunda yan yana durur (Adım 18j).
 - Alt ajanlar maliyete göre sıralıdır; her satırın sonunda başlangıç saati ve süre (`01:22 · 31 dk`) vardır, tam zamanlar ipucundadır.
 - Efor rozetlerinin ipucunda ilk ve son görülme vardır. "Ayrıntılar" kartında efor ve klasör satırları ilk ve son görülmeyi `--text-2` ile yazar.
@@ -529,6 +544,11 @@ Native çizilir (`tiny-skia` + layered window, ADR-058). Üst çubuk haftalık, 
 | Select font / Undo | Fontu seç / Geri al | Terminal satırındaki eylemler; ikisi de diff ve onayla |
 | Undo everything / Restore previous state… | Hepsini geri al / Eski haline getir… | Tek tıkla geri dönüş: ayarlar ve kurulan font, tek bir özet onayıyla |
 | (statusline labels) | `in` / `out` / `time` → `girdi` / `çıktı` / `süre` | Token ve süre öğelerinin varsayılan etiketleri; `ctx`, `api`, `git` her dilde aynı |
+| Active time | Etkin süre | Kullanım olan 5 dakikalık dilimler, ağaçta her dilim bir kez (Adım 18k). "Süre" tek başına kullanılmaz |
+| Requests | İstek | Tekilleştirilmiş model yanıtları; alt ajanlar ve advisor çağrıları dahil |
+| Thinking within output | Çıktının içinde düşünme | Çıktının alt kalemi, çıktıya eklenmez |
+| Resume / Open in terminal | Devam et / Terminalde aç | Satır menüsü ve ayrıntı eylem satırı |
+| Active days / First seen | Etkin gün / İlk görülme | Proje okumaları |
 
 **Türkçe yazım kuralları:**
 - Yüzde işareti sayıdan önce yazılır: `%72`.
