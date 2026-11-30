@@ -75,6 +75,9 @@ export function sessionsDemo(now: number, count = 40): SessionRow[] {
         cache_write: Math.round(cost / 6),
       },
       subagents: i % 3 === 0 ? Math.round(r() * 6) : 0,
+      // Active time is at most the span, in whole 5-minute buckets.
+      active_ms: Math.max(1, Math.round((length * (0.3 + 0.6 * r())) / (5 * MINUTE))) * 5 * MINUTE,
+      requests: Math.max(1, Math.round(cost / (0.09 * USD))),
       weekly_percent: i % 9 === 4 ? null : Math.round((cost / USD) * 0.6 * 10) / 10,
       session_percent: null,
       impact_basis: {
@@ -186,7 +189,11 @@ export function sessionDetailDemo(now: number): SessionDetail {
       subagents: 3,
       weekly_percent: 6.4,
       transcript_deleted: false,
+      // 31 of the 38 buckets between first and last activity.
+      active_ms: 31 * bucket,
+      requests: 412,
     },
+    thinking: Math.round(row.tokens.output * 0.38),
     git_branch: "feat/calibration-notes",
     cc_version: "2.4.1",
     entrypoint: "cli",
@@ -209,18 +216,21 @@ export function sessionDetailDemo(now: number): SessionDetail {
         family: "opus",
         cost: Math.round(cost * 0.74),
         tokens: 26_300_000,
+        requests: 438,
       },
       {
         model: "claude-fable-5-2",
         family: "fable",
         cost: Math.round(cost * 0.21),
         tokens: 7_500_000,
+        requests: 125,
       },
       {
         model: "claude-haiku-4-5-20251001",
         family: "haiku",
         cost: Math.round(cost * 0.05),
         tokens: 1_800_000,
+        requests: 30,
       },
     ],
     fast: true,

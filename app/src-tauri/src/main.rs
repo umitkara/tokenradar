@@ -9,6 +9,7 @@ mod core_bridge;
 mod gallery;
 mod history;
 mod ipc;
+mod launcher;
 mod logging;
 mod main_window;
 mod notify;

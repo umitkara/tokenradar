@@ -61,6 +61,7 @@ describe("modelRows", () => {
       family: "opus" as const,
       cost: c,
       tokens: 0,
+      requests: 0,
     }));
     const rows = modelRows(models, 2);
     expect(rows.map((r) => [r.key, r.value])).toEqual([
@@ -77,6 +78,7 @@ describe("modelRows", () => {
       family: "opus" as const,
       cost: c,
       tokens: c * 100,
+      requests: 0,
     }));
     expect(modelRows(models, 2).map((r) => r.tokens)).toEqual([500, 400, 500]);
   });
@@ -87,6 +89,7 @@ describe("modelRows", () => {
       family,
       cost: 3 - i,
       tokens: 0,
+      requests: 0,
     }));
     const rows = modelRows(models, 2);
     expect(rows.map((r) => r.family)).toEqual(["sonnet", "synthetic", null]);

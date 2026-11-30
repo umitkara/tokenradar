@@ -118,9 +118,9 @@ export function overviewDemo(): Overview {
       cache_write_1h: 2_100_000,
     },
     models: [
-      { model: "claude-opus-5-5", family: "opus", cost: 231.4 * USD, tokens: 81_000_000 },
-      { model: "claude-sonnet-5-5", family: "sonnet", cost: 49.8 * USD, tokens: 22_000_000 },
-      { model: "claude-haiku-5-5", family: "haiku", cost: 3.4 * USD, tokens: 1_850_000 },
+      { model: "claude-opus-5-5", family: "opus", cost: 231.4 * USD, tokens: 81_000_000, requests: 1_350 },
+      { model: "claude-sonnet-5-5", family: "sonnet", cost: 49.8 * USD, tokens: 22_000_000, requests: 366 },
+      { model: "claude-haiku-5-5", family: "haiku", cost: 3.4 * USD, tokens: 1_850_000, requests: 30 },
     ],
     top_sessions: topSessions,
     top_projects: topProjects,

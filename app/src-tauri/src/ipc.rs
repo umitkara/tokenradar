@@ -135,6 +135,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             project_tree,
             get_project,
             open_project_dir,
+            open_terminal,
+            resume_session,
             project_choices,
             get_timeseries,
             scoped_series,
@@ -641,6 +643,28 @@ async fn open_project_dir(app: AppHandle, id: ProjectId) -> Result<(), String> {
         .opener()
         .open_path(path, None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+/// Opens a terminal in a session's first folder or a project's folder (Step 18k). Only an id
+/// crosses the bridge; `Ok(Some(_))` says why nothing started.
+#[tauri::command]
+#[specta::specta]
+async fn open_terminal(
+    app: AppHandle,
+    target: crate::launcher::TerminalTarget,
+) -> Result<Option<tokenradar_core::launch::Refusal>, String> {
+    blocking(move || crate::launcher::open_terminal(&app, target)).await
+}
+
+/// Runs `claude --resume` for a session tree in its first folder (Step 18k). Refused while the
+/// session runs or after its transcript was deleted, whatever the frontend shows.
+#[tauri::command]
+#[specta::specta]
+async fn resume_session(
+    app: AppHandle,
+    id: SessionId,
+) -> Result<Option<tokenradar_core::launch::Refusal>, String> {
+    blocking(move || crate::launcher::resume_session(&app, id)).await
 }
 
 /// A limit's fused readings in `range`, thinned to `max_points` (at most 1,500), with its

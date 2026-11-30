@@ -62,6 +62,7 @@ function row(i: number, now: number): ProjectRow {
     weekly_percent: i % 5 === 3 ? null : Math.round((18 / (1 + i)) * 10) / 10,
     trend: t,
     tokens: null,
+    active_days: null,
     live: i === 0 || i === 4,
   };
 }
@@ -117,7 +118,7 @@ export function projectTreeDemo(now: number): ProjectNode[] {
 }
 
 export function projectDetailDemo(now: number): ProjectDetail {
-  const project = { ...row(0, now), tokens: tokensOf(0) };
+  const project = { ...row(0, now), tokens: tokensOf(0), active_days: 17 };
   const weekStart = now - 2 * DAY;
   const weeks: ProjectWeek[] = Array.from({ length: 6 }, (_, i) => {
     const starts = weekStart - (5 - i) * WEEK;
@@ -138,17 +139,20 @@ export function projectDetailDemo(now: number): ProjectDetail {
     project,
     weeks,
     models: [
-      { model: "claude-opus-5-5", family: "opus", cost: 41 * USD, tokens: 9_400_000 },
-      { model: "claude-fable-5-2", family: "fable", cost: 12 * USD, tokens: 2_100_000 },
-      { model: "claude-sonnet-5-5", family: "sonnet", cost: 4 * USD, tokens: 1_800_000 },
+      { model: "claude-opus-5-5", family: "opus", cost: 41 * USD, tokens: 9_400_000, requests: 156 },
+      { model: "claude-fable-5-2", family: "fable", cost: 12 * USD, tokens: 2_100_000, requests: 35 },
+      { model: "claude-sonnet-5-5", family: "sonnet", cost: 4 * USD, tokens: 1_800_000, requests: 30 },
       {
         model: "claude-haiku-4-5-20251001",
         family: "haiku",
         cost: Math.round(0.6 * USD),
         tokens: 900_000,
+        requests: 15,
       },
     ],
     top_sessions: sessions,
+    first_seen: now - 142 * DAY,
+    per_session: project.sessions > 0 ? Math.round(project.cost / project.sessions) : null,
   };
 }
 

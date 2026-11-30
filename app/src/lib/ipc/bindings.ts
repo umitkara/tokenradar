@@ -181,6 +181,16 @@ export const commands = {
 	 */
 	openProjectDir: (id: ProjectId) => typedError<null, string>(__TAURI_INVOKE("open_project_dir", { id })),
 	/**
+	 *  Opens a terminal in a session's first folder or a project's folder (Step 18k). Only an id
+	 *  crosses the bridge; `Ok(Some(_))` says why nothing started.
+	 */
+	openTerminal: (target: TerminalTarget) => typedError<Refusal | null, string>(__TAURI_INVOKE("open_terminal", { target })),
+	/**
+	 *  Runs `claude --resume` for a session tree in its first folder (Step 18k). Refused while the
+	 *  session runs or after its transcript was deleted, whatever the frontend shows.
+	 */
+	resumeSession: (id: SessionId) => typedError<Refusal | null, string>(__TAURI_INVOKE("resume_session", { id })),
+	/**
 	 *  Every project outside temporary folders, most recently active first: the sessions list's
 	 *  picker (Step 18h).
 	 */
@@ -1150,6 +1160,8 @@ export type ModelSlice = {
 	family: ModelFamily,
 	cost: MicroUsd,
 	tokens: number,
+	/**  Deduplicated model responses (Step 18k). */
+	requests: number,
 };
 
 /**  Notifications were muted or unmuted (tray menu, panel, or the mute running out). */
@@ -1504,6 +1516,10 @@ export type ProjectDetail = {
 	models: ModelSlice[],
 	/**  The most expensive session trees in the range. */
 	top_sessions: SessionRow[],
+	/**  Start of the project's first session, all time (Step 18k). */
+	first_seen: Timestamp | null,
+	/**  Cost in the range per session; `None` without sessions there (Step 18k). */
+	per_session: MicroUsd | null,
 	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
 	generated_at: Timestamp,
 };
@@ -1582,6 +1598,11 @@ export type ProjectRow = {
 	 */
 	tokens: TokenSums | null,
 	/**
+	 *  Local days with usage in the range (Step 18k): only in the detail and the export, like
+	 *  `tokens`.
+	 */
+	active_days: number | null,
+	/**
 	 *  `≈` points per weekly window: the project's share of the weekly windows the range
 	 *  touches, summed over its sessions and divided by the number of those windows.
 	 */
@@ -1659,6 +1680,24 @@ export type RateMethod =
 "cost_rate" | 
 /**  Local cost rate times the learned percent-per-dollar (Step 13, ADR-061). */
 "calibrated";
+
+/**
+ *  Why a launch was refused. The frontend's disabled button is not trusted: the command checks
+ *  again.
+ */
+export type Refusal = 
+/**  No such session or project in this account. */
+"unknown" | 
+/**  The session is running; resuming it would open a second writer on the transcript. */
+"running" | 
+/**  Claude Code deleted the transcript, so there is nothing to resume. */
+"transcript_deleted" | 
+/**  The stored session id has characters outside `[A-Za-z0-9-]`. */
+"invalid_id" | 
+/**  No folder is recorded, or it no longer exists. */
+"folder_missing" | 
+/**  `claude` is not on `PATH`. */
+"claude_not_found";
 
 /**  How a limit shows its reset (Step 12m). */
 export type ResetFormat = 
@@ -1828,6 +1867,11 @@ export type SessionDetail = {
 	subagents: SubagentRow[],
 	cache: CacheStats,
 	impact: ImpactRow[],
+	/**
+	 *  Thinking tokens inside `session.tokens.output` (Step 18k). Raw events are the only
+	 *  source: `None` once retention has pruned some of the tree's events (ADR-020).
+	 */
+	thinking: number | null,
 	/**  When the query ran (the core's clock): the page's "updated" time (Step 18f). */
 	generated_at: Timestamp,
 };
@@ -1897,6 +1941,13 @@ export type SessionRow = {
 	models: string[],
 	cost: MicroUsd,
 	tokens: TokenSums,
+	/**
+	 *  Active time in ms: distinct 5-minute buckets with usage anywhere in the tree, × 5 min
+	 *  (Step 18k). A bucket where the main session and a subagent both ran counts once.
+	 */
+	active_ms: number,
+	/**  Deduplicated model responses, subagents and advisor calls included (Step 18k). */
+	requests: number,
 	subagents: number,
 	/**  `≈` points of weekly windows in the range, summed; `None` without a percentage. */
 	weekly_percent: number | null,
@@ -1929,7 +1980,7 @@ export type SessionShareView = {
 
 /**  What a session list sorts by. */
 export type SessionSort = "last_active" | "started" | 
-/**  First to last activity of the main session (Step 18h). */
+/**  Active time: distinct 5-minute buckets with usage in the tree (Step 18k, ADR-081). */
 "duration" | "cost" | "tokens" | 
 /**  Weekly share. */
 "impact";
@@ -2232,6 +2283,9 @@ export type TerminalFontView = {
 
 /**  The terminal a statusline call came from, told apart by its environment. */
 export type TerminalKind = "windows_terminal" | "vscode" | "other";
+
+/**  What "Open in terminal" opens. */
+export type TerminalTarget = { kind: "session"; id: SessionId } | { kind: "project"; id: ProjectId };
 
 export type Theme = "plain" | 
 /**  Colored blocks joined by U+E0B0; needs a Nerd Font. */
