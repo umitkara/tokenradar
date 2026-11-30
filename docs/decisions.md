@@ -2146,3 +2146,30 @@
 - **Sonuçlar:**
   - Uygulama ilk kez kullanıcının gördüğü bir süreç başlatıyor. Başlattığı yalnızca `wt.exe`, `cmd.exe` ve PATH'te çözülmüş `claude`'dur; argümanlar veritabanından gelir.
   - `list_sessions` sıralamasında etkin süre keyset anahtarına girer. Ölçüm `docs/perf/` altındadır.
+
+### ADR-082 — Etkin süre için kalıcı ağaç dilim tablosu (şema v7)
+
+**Durum:** Kabul edildi (2026-11-30, Adım 18k, kullanıcı kararı). ADR-081'deki etkin süre tanımını değiştirmez, yalnızca nasıl sayıldığını belirler.
+
+- **Bağlam:**
+  - Etkin süre, bir oturum ağacındaki farklı 5 dakikalık dilimlerin sayısıdır (ADR-081). İlk uygulama bunu sorgu anında `usage_5m`'den sayıyordu.
+  - Sentetik yıl veritabanında (`cargo bench --bench queries`) `list_sessions` p95 32 ms'den 270 ms'ye, `get_project` 32 ms'den 61 ms'ye çıktı. Bütçe 50 ms.
+    - **Neden:** sorgu planlayıcı, ağaç başına dilim sayımını tutan CTE'ye her satırda indekssiz tarama yaptı.
+  - Denenen kesin sorgu biçimleri en iyi ≈ 65 ms verdi. Her biri ya kökleri ve alt ajanları birleştiriyordu ya da (oturum, dilim) çiftlerini tekilleştiriyordu.
+  - Kullanıcıya üç yol sunuldu: kalıcı tablo, bu sıralamaya bütçe istisnası, sıralamayı kaldırmak. Kullanıcı kalıcı tabloyu seçti.
+- **Karar:**
+  - Göç 7 `tree_buckets (account_id, root_id, bucket_ts, events)` tablosunu ekler. Birincil anahtar `(account_id, root_id, bucket_ts)`, tablo `WITHOUT ROWID`'dir.
+    - Her satır, bir ağacın bir dilimdeki olay sayısıdır. Olayı kalmayan satır silinir. Etkin süre, aralıktaki satır sayısıdır.
+    - Göç tabloyu `usage_5m`'den doldurur.
+  - Tablo `usage_5m` ile aynı işlemde ve aynı deltalarla güncellenir (`apply_deltas` → `apply_tree_deltas`). Ham olay budaması dokunmaz, çünkü `usage_5m` de budanmaz.
+  - Bir oturumun kökü sonradan değişirse (alt ajan ana oturumundan önce indekslendiyse) `upsert_session` eski ve yeni ağacın satırlarını `usage_5m`'den yeniden kurar.
+  - Kullanım:
+    - Liste satırlarında etkin süre, sayfa satırı başına birincil anahtarla sayılır.
+    - "Etkin süre" sıralamasında aynı sayım, her kök için bağlı alt sorgu olarak keyset anahtarına girer.
+    - Projede "Etkin gün", ana oturumlar ile `tree_buckets` birleşiminden sayılır.
+  - Testler, her senaryodan sonra tablonun `usage_5m`'den türetilenle satır satır eşit olduğunu doğrular. Kökü geç gelen alt ajan da bu senaryolar arasındadır.
+- **Sonuçlar:**
+  - Sentetik yılda (126 bin `usage_5m` satırı) tablo 78 bin satırdır ve göç 0,1 s sürer.
+  - Bütün liste sorguları yeniden bütçe içindedir. En yakını "Etkin süre" sıralamasıdır, ≈ 47 ms p95. Ölçümler `docs/perf/` altındadır.
+  - Yazma yolu her toplu yazmada, dokunulan oturum başına bir kök okuması ve ağaç başına bir upsert ekler. `store` bench'i anlamlı bir fark göstermedi.
+  - Tablo türetilmiş bir veridir. Tutarsızlık şüphesinde `usage_5m`'den yeniden kurulabilir; bunun için şimdilik bir arayüz yoktur.

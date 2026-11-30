@@ -309,6 +309,64 @@ fn apply_deltas(tx: &Transaction<'_>, deltas: &HashMap<BucketKey, Delta>) -> Res
             delete_empty.execute(params![k.account, k.session, k.model, k.bucket])?;
         }
     }
+    apply_tree_deltas(tx, deltas)
+}
+
+/// The same event counts per session tree and bucket (`tree_buckets`, Step 18k).
+fn apply_tree_deltas(tx: &Transaction<'_>, deltas: &HashMap<BucketKey, Delta>) -> Result<()> {
+    let mut root_of =
+        tx.prepare_cached("SELECT COALESCE(root_id, id) FROM sessions WHERE id = ?1")?;
+    let mut roots: HashMap<SessionId, i64> = HashMap::new();
+    let mut tree: HashMap<(AccountId, i64, Timestamp), i64> = HashMap::new();
+    for (k, d) in deltas {
+        if d.events == 0 {
+            continue;
+        }
+        let root = if let Some(r) = roots.get(&k.session) {
+            *r
+        } else {
+            let r: i64 = root_of.query_row([k.session], |r| r.get(0))?;
+            roots.insert(k.session, r);
+            r
+        };
+        *tree.entry((k.account, root, k.bucket)).or_default() += d.events;
+    }
+    let mut upsert = tx.prepare_cached(
+        "INSERT INTO tree_buckets (account_id, root_id, bucket_ts, events) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (account_id, root_id, bucket_ts) DO UPDATE SET events = events + excluded.events",
+    )?;
+    let mut delete_empty = tx.prepare_cached(
+        "DELETE FROM tree_buckets
+         WHERE account_id = ?1 AND root_id = ?2 AND bucket_ts = ?3 AND events <= 0",
+    )?;
+    for ((account, root, bucket), n) in tree {
+        if n == 0 {
+            continue;
+        }
+        upsert.execute(params![account, root, bucket, n])?;
+        if n < 0 {
+            delete_empty.execute(params![account, root, bucket])?;
+        }
+    }
+    Ok(())
+}
+
+/// Rebuilds the `tree_buckets` rows of `roots` from `usage_5m`: after a session moved to
+/// another tree (its `root_id` arrived late or changed).
+pub(crate) fn rebuild_tree_buckets(conn: &rusqlite::Connection, roots: &[i64]) -> Result<()> {
+    let mut delete = conn.prepare_cached("DELETE FROM tree_buckets WHERE root_id = ?1")?;
+    let mut fill = conn.prepare_cached(
+        "INSERT INTO tree_buckets (account_id, root_id, bucket_ts, events)
+         SELECT u.account_id, ?1, u.bucket_ts, SUM(u.events)
+         FROM usage_5m u
+         WHERE u.session_id IN (SELECT id FROM sessions WHERE id = ?1 AND root_id IS NULL
+                                UNION ALL SELECT id FROM sessions WHERE root_id = ?1)
+         GROUP BY u.account_id, u.bucket_ts HAVING SUM(u.events) > 0",
+    )?;
+    for root in roots {
+        delete.execute([root])?;
+        fill.execute([root])?;
+    }
     Ok(())
 }
 

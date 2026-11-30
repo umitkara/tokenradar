@@ -119,6 +119,15 @@ pub(crate) fn upsert_session(conn: &Connection, spec: &SessionSpec) -> Result<Se
         Some(t) => (Some(t.text.as_str()), Some(t.source.as_str())),
         None => (None, None),
     };
+    // The tree a known session belongs to before the merge: `tree_buckets` follows a move.
+    let before: Option<(i64, i64)> = conn
+        .prepare_cached(
+            "SELECT id, COALESCE(root_id, id) FROM sessions WHERE account_id = ?1 AND uuid = ?2",
+        )?
+        .query_row(params![spec.account_id, spec.uuid], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
     let id = conn
         .prepare_cached(
             "INSERT INTO sessions (account_id, uuid, kind, parent_id, root_id, project_id, title,
@@ -163,6 +172,14 @@ pub(crate) fn upsert_session(conn: &Connection, spec: &SessionSpec) -> Result<Se
             ],
             |r| r.get(0),
         )?;
+    if let Some((sid, old_root)) = before {
+        let new_root: i64 = conn
+            .prepare_cached("SELECT COALESCE(root_id, id) FROM sessions WHERE id = ?1")?
+            .query_row([sid], |r| r.get(0))?;
+        if new_root != old_root {
+            super::events::rebuild_tree_buckets(conn, &[old_root, new_root])?;
+        }
+    }
     Ok(id)
 }
 

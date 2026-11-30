@@ -2,7 +2,6 @@
 //! every window it touched.
 
 use std::collections::{BTreeMap, HashMap};
-use std::fmt::Write as _;
 
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
@@ -80,19 +79,9 @@ impl SlotSql {
     /// `AND …` keeping the buckets of `col` in the slot. 1970-01-01 was a Thursday, so the
     /// local hour count plus 72 is a Monday-zero week hour.
     pub(crate) fn condition(&self, col: &str) -> String {
-        let Some(target) = self.target.filter(|_| !self.spans.is_empty()) else {
+        let (Some(target), Some(offset)) = (self.target, super::zone::offset_sql(&self.spans, col))
+        else {
             return "AND 0".to_owned();
-        };
-        let offset = match self.spans.as_slice() {
-            [(_, o)] => o.to_string(),
-            spans => {
-                let mut case = String::from("CASE");
-                for (end, o) in &spans[..spans.len() - 1] {
-                    let _ = write!(case, " WHEN {col} < {end} THEN {o}");
-                }
-                let _ = write!(case, " ELSE {} END", spans[spans.len() - 1].1);
-                case
-            }
         };
         format!("AND (({col} + {offset}) / {HOUR_MS} + 72) % 168 = {target}")
     }
@@ -107,7 +96,7 @@ pub enum SessionSort {
     #[default]
     LastActive,
     Started,
-    /// First to last activity of the main session (Step 18h).
+    /// Active time: distinct 5-minute buckets with usage in the tree (Step 18k, ADR-081).
     Duration,
     Cost,
     Tokens,
@@ -154,6 +143,11 @@ pub struct SessionRow {
     pub models: Vec<String>,
     pub cost: MicroUsd,
     pub tokens: TokenSums,
+    /// Active time in ms: distinct 5-minute buckets with usage anywhere in the tree, × 5 min
+    /// (Step 18k). A bucket where the main session and a subagent both ran counts once.
+    pub active_ms: i64,
+    /// Deduplicated model responses, subagents and advisor calls included (Step 18k).
+    pub requests: i64,
     pub subagents: u32,
     /// `≈` points of weekly windows in the range, summed; `None` without a percentage.
     pub weekly_percent: Option<f64>,
@@ -266,6 +260,9 @@ pub struct SessionDetail {
     pub subagents: Vec<SubagentRow>,
     pub cache: CacheStats,
     pub impact: Vec<ImpactRow>,
+    /// Thinking tokens inside `session.tokens.output` (Step 18k). Raw events are the only
+    /// source: `None` once retention has pruned some of the tree's events (ADR-020).
+    pub thinking: Option<i64>,
     /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
     pub generated_at: Timestamp,
 }
@@ -274,7 +271,8 @@ fn sort_expr(order: SessionOrder) -> String {
     match order.by {
         SessionSort::LastActive => "COALESCE(s.last_ts, 0)".to_owned(),
         SessionSort::Started => "COALESCE(s.first_ts, 0)".to_owned(),
-        SessionSort::Duration => "COALESCE(s.last_ts - s.first_ts, 0)".to_owned(),
+        // The list puts its active-time subquery here (it needs the slot).
+        SessionSort::Duration => String::new(),
         SessionSort::Cost => "u.cost".to_owned(),
         SessionSort::Tokens => "u.tokens".to_owned(),
         SessionSort::Impact => format!("COALESCE(i.weekly, {})", order.dir.missing()),
@@ -287,6 +285,9 @@ fn sort_expr(order: SessionOrder) -> String {
 /// the range.
 struct TreeQuery {
     ctes: String,
+    /// The tree's bucket count in the range and slot (active time), as a column of
+    /// `sessions s`. Only the list reads it.
+    active: String,
     conditions: String,
     args: Vec<Value>,
 }
@@ -349,27 +350,37 @@ impl TreeQuery {
         } else {
             super::TREE_BUCKET
         };
-        let slot = slot.map(|s| s.condition(b)).unwrap_or_default();
+        let bslot = slot.map(|s| s.condition(b)).unwrap_or_default();
         // Per session in key order first, then per tree: joining `sessions` for every bucket
         // row costs more than the aggregation itself.
         let ctes = format!(
             "ps AS MATERIALIZED (
                SELECT u.session_id AS sid, SUM(u.cost_micro_usd) AS cost,
                       SUM(u.input) AS input, SUM(u.output) AS output, SUM(u.cache_read) AS cr,
-                      SUM(u.cache_w5m + u.cache_w1h) AS cw {family_col}
+                      SUM(u.cache_w5m + u.cache_w1h) AS cw, SUM(u.events) AS req {family_col}
                FROM usage_5m u
-               WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only} {slot}
+               WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 {only} {bslot}
                GROUP BY u.session_id),
              u AS MATERIALIZED (
                SELECT COALESCE(s.root_id, s.id) AS root, SUM(ps.cost) AS cost,
                       SUM(ps.input) AS input, SUM(ps.output) AS output, SUM(ps.cr) AS cr,
-                      SUM(ps.cw) AS cw, SUM(ps.input + ps.output + ps.cr + ps.cw) AS tokens
+                      SUM(ps.cw) AS cw, SUM(ps.input + ps.output + ps.cr + ps.cw) AS tokens,
+                      SUM(ps.req) AS req
                FROM ps JOIN sessions s ON s.id = ps.sid
                GROUP BY root {family_having})"
+        );
+        // Per root through `tree_buckets`' key: a join from `u` to a CTE found no index and
+        // scanned it once per row (ADR-081).
+        let tslot = slot.map(|s| s.condition("t.bucket_ts")).unwrap_or_default();
+        let active = format!(
+            "(SELECT COUNT(*) FROM tree_buckets t
+              WHERE t.account_id = ?1 AND t.root_id = s.id
+                AND t.bucket_ts >= ?2 AND t.bucket_ts < ?3 {tslot})"
         );
         let conditions = wheres.iter().flat_map(|w| [" AND ", w.as_str()]).collect();
         Self {
             ctes,
+            active,
             conditions,
             args,
         }
@@ -395,6 +406,7 @@ pub fn session_totals(
         ctes,
         conditions,
         args,
+        ..
     } = TreeQuery::new(ctx, filter, live, slot_sql(store, ctx, filter)?.as_ref());
     let sql = format!(
         "WITH {ctes}
@@ -448,6 +460,7 @@ pub fn list_sessions(
     let slot = slot_sql(store, ctx, filter)?;
     let TreeQuery {
         ctes,
+        active,
         conditions,
         mut args,
     } = TreeQuery::new(ctx, filter, live, slot.as_ref());
@@ -469,6 +482,7 @@ pub fn list_sessions(
            SELECT s.id, s.uuid, s.title, s.first_ts, s.last_ts, p.id, p.display_name,
                   u.cost, u.input, u.output, u.cr, u.cw, i.weekly, i.five,
                   (SELECT COUNT(*) FROM sessions c WHERE c.root_id = s.id),
+                  0, u.req,
                   {key} AS k
            FROM u JOIN sessions s ON s.id = u.root
            LEFT JOIN projects p ON p.id = s.project_id
@@ -476,7 +490,10 @@ pub fn list_sessions(
            WHERE 1 {conditions})
          WHERE {after}
          ORDER BY k {dir}, id {dir} LIMIT {limit}",
-        key = sort_expr(order),
+        key = match order.by {
+            SessionSort::Duration => active.clone(),
+            _ => sort_expr(order),
+        },
         after = order.dir.after(k, id),
         dir = order.dir.sql(),
         limit = n + 1,
@@ -513,10 +530,12 @@ pub fn list_sessions(
                 weekly_percent: r.get(12)?,
                 session_percent: r.get(13)?,
                 subagents: u32::try_from(r.get::<_, i64>(14)?).unwrap_or(0),
+                active_ms: 0,
+                requests: r.get(16)?,
                 impact_basis: None,
                 transcript_deleted: false,
             });
-            keys.push(r.get::<_, f64>(15)?);
+            keys.push(r.get::<_, f64>(17)?);
         }
         Ok((items, keys))
     })?;
@@ -535,6 +554,7 @@ pub fn list_sessions(
     store.read(|c| {
         for row in &mut items {
             row.models = tree_models(c, row.id, from, to, slot.as_ref())?;
+            row.active_ms = tree_active(c, row.id, from, to, slot.as_ref())? * BUCKET_MS;
             row.impact_basis = impact_basis(c, ctx, row.id, from, to)?;
             row.transcript_deleted = transcript_deleted(c, row.id)?;
         }
@@ -578,6 +598,24 @@ fn tree_models(
     ))?
     .query_map(params![root.0, from, to], |r| r.get(0))?
     .collect::<rusqlite::Result<_>>()?)
+}
+
+/// A session tree's bucket count in `[from, to)` (and the slot): its active time. Per page
+/// row, so sorts other than active time never count every tree (ADR-081).
+fn tree_active(
+    c: &Connection,
+    root: SessionId,
+    from: i64,
+    to: i64,
+    slot: Option<&SlotSql>,
+) -> Result<i64> {
+    let slot = slot.map(|s| s.condition("t.bucket_ts")).unwrap_or_default();
+    Ok(c.prepare_cached(&format!(
+        "SELECT COUNT(*) FROM tree_buckets t
+         WHERE t.account_id = (SELECT account_id FROM sessions WHERE id = ?1)
+           AND t.root_id = ?1 AND t.bucket_ts >= ?2 AND t.bucket_ts < ?3 {slot}"
+    ))?
+    .query_row(params![root.0, from, to], |r| r.get(0))?)
 }
 
 /// Basis of every unscoped window share of a tree in the range, combined.
@@ -738,6 +776,7 @@ pub fn get_session(
             )?;
             Ok(SessionDetail {
                 generated_at: ctx.now,
+                thinking: thinking(c, root, session.requests)?,
                 cwds,
                 by_model,
                 efforts: efforts
@@ -777,7 +816,10 @@ fn tree_row(
                     COALESCE(SUM(u.cost_micro_usd), 0), COALESCE(SUM(u.input), 0),
                     COALESCE(SUM(u.output), 0), COALESCE(SUM(u.cache_read), 0),
                     COALESCE(SUM(u.cache_w5m + u.cache_w1h), 0),
-                    (SELECT COUNT(*) FROM sessions c WHERE c.root_id = s.id)
+                    (SELECT COUNT(*) FROM sessions c WHERE c.root_id = s.id),
+                    (SELECT COUNT(*) FROM tree_buckets t
+                     WHERE t.account_id = s.account_id AND t.root_id = s.id),
+                    COALESCE(SUM(u.events), 0)
              FROM sessions s LEFT JOIN projects p ON p.id = s.project_id
              LEFT JOIN usage_5m u
                ON u.account_id = s.account_id
@@ -809,6 +851,8 @@ fn tree_row(
                     cache_write: r.get(10)?,
                 },
                 subagents: u32::try_from(r.get::<_, i64>(11)?).unwrap_or(0),
+                active_ms: r.get::<_, i64>(12)? * BUCKET_MS,
+                requests: r.get(13)?,
                 weekly_percent: None,
                 session_percent: None,
                 impact_basis: None,
@@ -868,6 +912,19 @@ fn tree_attrs(
             Some((kind, value, first, last))
         })
         .collect())
+}
+
+/// Thinking tokens of a tree from its raw events, or `None` when they are incomplete: every
+/// event is counted once in `usage_5m.events`, so fewer raw rows than `requests` means
+/// retention pruned some of them.
+fn thinking(c: &Connection, root: SessionId, requests: i64) -> Result<Option<i64>> {
+    let (rows, sum): (i64, i64) = c
+        .prepare_cached(
+            "SELECT COUNT(*), COALESCE(SUM(thinking), 0) FROM usage_events
+             WHERE session_id IN (SELECT id FROM sessions WHERE id = ?1 OR root_id = ?1)",
+        )?
+        .query_row([root.0], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok((rows >= requests).then_some(sum))
 }
 
 /// The main transcript was indexed and every file of it is gone now.
@@ -1049,5 +1106,55 @@ pub fn session_dirs(store: &Store, ctx: &QueryContext<'_>, id: SessionId) -> Res
             .optional()?;
         dirs.extend(project.filter(|p| !p.starts_with("unresolved:")));
         Ok(dirs)
+    })
+}
+
+/// What a launch needs to know about a session tree (Step 18k): the main session's id, its
+/// first working directory (else the project's path), and whether it runs or lost its
+/// transcript. `None` for an unknown id. A subagent id stands for its main session.
+pub fn session_launch(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    id: SessionId,
+    live: &[String],
+) -> Result<Option<crate::launch::SessionLaunch>> {
+    store.read(|c| {
+        let root: Option<(i64, String)> = c
+            .prepare_cached(
+                "SELECT t.id, t.uuid FROM sessions s JOIN sessions t ON t.id = COALESCE(s.root_id, s.id)
+                 WHERE s.id = ?1 AND s.account_id = ?2",
+            )?
+            .query_row(params![id.0, ctx.account.0], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let Some((root, uuid)) = root else {
+            return Ok(None);
+        };
+        // Claude Code files a transcript under the folder the session started in, and
+        // `--resume` looks for it there (ADR-081): the main session's oldest cwd.
+        let first_cwd: Option<String> = c
+            .prepare_cached(
+                "SELECT value FROM session_attrs WHERE session_id = ?1 AND kind = 'cwd'
+                 ORDER BY first_ts, value LIMIT 1",
+            )?
+            .query_row([root], |r| r.get(0))
+            .optional()?;
+        let project: Option<String> = c
+            .prepare_cached(
+                "SELECT COALESCE(p.display_path, p.path_norm) FROM sessions s
+                 JOIN projects p ON p.id = s.project_id WHERE s.id = ?1",
+            )?
+            .query_row([root], |r| r.get(0))
+            .optional()?
+            .filter(|p: &String| !p.starts_with("unresolved:"));
+        let tree: Vec<String> = c
+            .prepare_cached("SELECT uuid FROM sessions WHERE id = ?1 OR root_id = ?1")?
+            .query_map([root], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some(crate::launch::SessionLaunch {
+            running: tree.iter().any(|u| live.contains(u)),
+            transcript_deleted: transcript_deleted(c, SessionId(root))?,
+            dir: first_cwd.or(project),
+            uuid,
+        }))
     })
 }

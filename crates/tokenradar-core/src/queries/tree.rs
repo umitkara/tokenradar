@@ -232,6 +232,7 @@ mod tests {
             cost: MicroUsd(cost),
             weekly_percent: (id % 2 == 0).then_some(1.5),
             tokens: None,
+            active_days: None,
             trend: vec![MicroUsd(cost); TREND_WEEKS],
             live: false,
         }

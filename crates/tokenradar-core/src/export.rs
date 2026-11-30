@@ -381,7 +381,11 @@ fn sessions(
             ("five_hour_percent", "export-col-session-share"),
         ]);
     }
-    columns.push(("subagents", "export-col-subagents"));
+    columns.extend([
+        ("subagents", "export-col-subagents"),
+        ("active_ms", "export-col-active-ms"),
+        ("requests", "export-col-requests"),
+    ]);
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -423,7 +427,11 @@ fn sessions(
             if shares {
                 row.extend([opt_num(s.weekly_percent, 2), opt_num(s.session_percent, 2)]);
             }
-            row.push(Cell::Int(i64::from(s.subagents)));
+            row.extend([
+                Cell::Int(i64::from(s.subagents)),
+                Cell::Int(s.active_ms),
+                Cell::Int(s.requests),
+            ]);
             rows.push(row);
         }
         match page.next {
@@ -456,6 +464,7 @@ fn projects(
             "weekly_percent_per_window_estimate",
             "export-col-weekly-average",
         ),
+        ("active_days", "export-col-active-days"),
     ]);
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
@@ -483,6 +492,8 @@ fn projects(
                 Cell::Int(tokens.cache_read),
                 Cell::Int(tokens.cache_write),
                 opt_num(p.weekly_percent, 2),
+                p.active_days
+                    .map_or(Cell::Empty, |d| Cell::Int(i64::from(d))),
             ]);
             rows.push(row);
         }

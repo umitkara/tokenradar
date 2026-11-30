@@ -70,7 +70,7 @@ pub use series::{
 pub use sessions::{
     CacheStats, CwdRow, EffortRow, ImpactRow, SessionDetail, SessionFilter, SessionOrder,
     SessionPage, SessionRow, SessionSort, SessionTotals, SubagentRow, TimelineBucket, WeekSlot,
-    get_session, get_session_impact, list_sessions, session_dirs, session_totals,
+    get_session, get_session_impact, list_sessions, session_dirs, session_launch, session_totals,
 };
 pub use temp::temp_like_patterns;
 pub use weekly::{

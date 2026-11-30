@@ -16,6 +16,8 @@ use super::{
     Cursor, QueryContext, Result, SessionFilter, SessionRow, SessionSort, SortDir, TimeRange,
     TokenSums, WEEK_MS, page_size,
 };
+
+const DAY_MS: i64 = 86_400_000;
 use crate::domain::{MicroUsd, ProjectId, Timestamp};
 use crate::store::Store;
 
@@ -76,6 +78,9 @@ pub struct ProjectRow {
     /// Tokens in the range (Step 18h): only in the detail and the export. The list shows none,
     /// and summing them costs a quarter of its query.
     pub tokens: Option<TokenSums>,
+    /// Local days with usage in the range (Step 18k): only in the detail and the export, like
+    /// `tokens`.
+    pub active_days: Option<u32>,
     /// `≈` points per weekly window: the project's share of the weekly windows the range
     /// touches, summed over its sessions and divided by the number of those windows.
     pub weekly_percent: Option<f64>,
@@ -161,6 +166,10 @@ pub struct ProjectDetail {
     pub models: Vec<super::ModelSlice>,
     /// The most expensive session trees in the range.
     pub top_sessions: Vec<SessionRow>,
+    /// Start of the project's first session, all time (Step 18k).
+    pub first_seen: Option<Timestamp>,
+    /// Cost in the range per session; `None` without sessions there (Step 18k).
+    pub per_session: Option<MicroUsd>,
     /// When the query ran (the core's clock): the page's "updated" time (Step 18f).
     pub generated_at: Timestamp,
 }
@@ -430,6 +439,9 @@ fn page(
         });
     fill_trends(store, ctx, &mut items)?;
     fill_live(store, ctx, &mut items, live)?;
+    if tokens {
+        fill_active_days(store, ctx, &mut items, from, to)?;
+    }
     Ok(ProjectPage {
         generated_at: ctx.now,
         items,
@@ -524,6 +536,7 @@ fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRow> {
                 cache_write: r.get(10)?,
             }),
         },
+        active_days: None,
         trend: Vec::new(),
         live: false,
     })
@@ -617,6 +630,91 @@ fn fill_trends(store: &Store, ctx: &QueryContext<'_>, items: &mut [ProjectRow]) 
     Ok(())
 }
 
+/// Local days with usage in `[from, to)` for the listed projects. Each span of constant UTC
+/// offset shifts its buckets by that offset, so a day is the local calendar day across DST.
+fn fill_active_days(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    items: &mut [ProjectRow],
+    from: i64,
+    to: i64,
+) -> Result<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    // The zone is probed hourly: clamp an open range to the account's usage and the clock.
+    let span_to = to.min(ctx.now.as_millis());
+    let span_from = match store.earliest_bucket(ctx.account)? {
+        Some(e) => from.max(e.as_millis()),
+        None => span_to,
+    };
+    let spans: Vec<(i64, i64)> = super::zone::spans(ctx.zone, span_from, span_to)
+        .into_iter()
+        .map(|(_, end, offset)| (end, offset))
+        .collect();
+    let Some(offset) = super::zone::offset_sql(&spans, "t.bucket_ts") else {
+        for p in items.iter_mut() {
+            p.active_days = Some(0);
+        }
+        return Ok(());
+    };
+    let ids: Vec<String> = items.iter().map(|p| p.id.0.to_string()).collect();
+    // Main sessions by project, then their trees' buckets by key: no join per usage row.
+    let sql = format!(
+        "SELECT r.project_id, COUNT(DISTINCT (t.bucket_ts + {offset}) / {DAY_MS})
+         FROM sessions r JOIN tree_buckets t ON t.account_id = r.account_id AND t.root_id = r.id
+         WHERE r.account_id = ?1 AND r.project_id IN ({ids}) AND r.root_id IS NULL
+           AND t.bucket_ts >= ?2 AND t.bucket_ts < ?3
+         GROUP BY 1",
+        ids = ids.join(","),
+    );
+    let days: HashMap<i64, i64> = store.read(|c| {
+        Ok(c.prepare(&sql)?
+            .query_map(params![ctx.account.0, from, to], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    })?;
+    for p in items {
+        let n = days.get(&p.id.0).copied().unwrap_or(0);
+        p.active_days = Some(u32::try_from(n).unwrap_or(u32::MAX));
+    }
+    Ok(())
+}
+
+/// A project's last [`TREND_WEEKS`] weekly windows, oldest first.
+fn project_weeks(store: &Store, ctx: &QueryContext<'_>, id: ProjectId) -> Result<Vec<ProjectWeek>> {
+    store.read(|c| {
+        let mut rows: Vec<ProjectWeek> = c
+            .prepare_cached(
+                "SELECT w.id, w.starts_at, w.resets_at, w.estimated,
+                    SUM(a.est_percent), COALESCE(SUM(a.cost_micro_usd), 0)
+             FROM limit_windows w
+             LEFT JOIN attributions a ON a.window_id = w.id
+               AND a.root_session_id IN (SELECT id FROM sessions WHERE project_id = ?2)
+             WHERE w.account_id = ?1 AND w.limit_kind = 'weekly_all' AND w.scope IS NULL
+               AND w.starts_at <= ?3
+             GROUP BY w.id ORDER BY w.resets_at DESC LIMIT ?4",
+            )?
+            .query_map(
+                params![ctx.account.0, id.0, ctx.now, TREND_WEEKS_I64],
+                |r| {
+                    Ok(ProjectWeek {
+                        window_id: r.get(0)?,
+                        starts_at: r.get(1)?,
+                        resets_at: r.get(2)?,
+                        estimated: r.get::<_, i64>(3)? != 0,
+                        percent: r.get(4)?,
+                        cost: MicroUsd(r.get(5)?),
+                    })
+                },
+            )?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.reverse();
+        Ok(rows)
+    })
+}
+
 /// One project over `range` (all time when `None`); `None` for an unknown id. A project without
 /// usage in the range still opens, with zero totals. The weekly trend ignores the range.
 pub fn get_project(
@@ -653,6 +751,7 @@ pub fn get_project(
                 last_active: None,
                 cost: MicroUsd(0),
                 tokens: Some(TokenSums::default()),
+                active_days: Some(0),
                 weekly_percent: None,
                 trend: Vec::new(),
                 live: false,
@@ -665,35 +764,18 @@ pub fn get_project(
     };
     fill_trends(store, ctx, std::slice::from_mut(&mut project))?;
     fill_live(store, ctx, std::slice::from_mut(&mut project), live)?;
-    let weeks = store.read(|c| {
-        let mut rows: Vec<ProjectWeek> = c
-            .prepare_cached(
-                "SELECT w.id, w.starts_at, w.resets_at, w.estimated,
-                        SUM(a.est_percent), COALESCE(SUM(a.cost_micro_usd), 0)
-                 FROM limit_windows w
-                 LEFT JOIN attributions a ON a.window_id = w.id
-                   AND a.root_session_id IN (SELECT id FROM sessions WHERE project_id = ?2)
-                 WHERE w.account_id = ?1 AND w.limit_kind = 'weekly_all' AND w.scope IS NULL
-                   AND w.starts_at <= ?3
-                 GROUP BY w.id ORDER BY w.resets_at DESC LIMIT ?4",
-            )?
-            .query_map(
-                params![ctx.account.0, id.0, ctx.now, TREND_WEEKS_I64],
-                |r| {
-                    Ok(ProjectWeek {
-                        window_id: r.get(0)?,
-                        starts_at: r.get(1)?,
-                        resets_at: r.get(2)?,
-                        estimated: r.get::<_, i64>(3)? != 0,
-                        percent: r.get(4)?,
-                        cost: MicroUsd(r.get(5)?),
-                    })
-                },
-            )?
-            .collect::<rusqlite::Result<_>>()?;
-        rows.reverse();
-        Ok(rows)
+    if project.sessions > 0 {
+        fill_active_days(store, ctx, std::slice::from_mut(&mut project), from, to)?;
+    }
+    let first_seen: Option<Timestamp> = store.read(|c| {
+        Ok(
+            c.prepare_cached("SELECT MIN(first_ts) FROM sessions WHERE project_id = ?1")?
+                .query_row([id.0], |r| r.get(0))?,
+        )
     })?;
+    let per_session =
+        (project.sessions > 0).then(|| MicroUsd(project.cost.0 / i64::from(project.sessions)));
+    let weeks = project_weeks(store, ctx, id)?;
     let models = store.read(|c| {
         super::overview::model_slices(
             c,
@@ -724,6 +806,8 @@ pub fn get_project(
         weeks,
         models,
         top_sessions: top.items,
+        first_seen,
+        per_session,
     }))
 }
 

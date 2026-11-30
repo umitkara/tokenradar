@@ -15,6 +15,7 @@ mod fsutil;
 pub mod indexer;
 pub mod ipc;
 mod jsonc;
+pub mod launch;
 pub mod limits;
 pub mod live_sessions;
 pub mod notifier;

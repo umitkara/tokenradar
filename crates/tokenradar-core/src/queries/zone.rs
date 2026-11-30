@@ -57,6 +57,24 @@ impl LocalZone for FixedZone {
     }
 }
 
+/// The UTC offset of `col` as SQL, from `(end, offset)` spans oldest first: a constant for one
+/// span, otherwise a `CASE` on the span ends. `None` without spans.
+pub(crate) fn offset_sql(spans: &[(i64, i64)], col: &str) -> Option<String> {
+    use std::fmt::Write as _;
+    match spans {
+        [] => None,
+        [(_, o)] => Some(o.to_string()),
+        [head @ .., (_, last)] => {
+            let mut case = String::from("CASE");
+            for (end, o) in head {
+                let _ = write!(case, " WHEN {col} < {end} THEN {o}");
+            }
+            let _ = write!(case, " ELSE {last} END");
+            Some(case)
+        }
+    }
+}
+
 /// `[from, to)` cut into `(start, end, offset)` spans of constant offset. Offsets are probed
 /// hourly; a change is located to the minute.
 pub(crate) fn spans(zone: &dyn LocalZone, from: i64, to: i64) -> Vec<(i64, i64, i64)> {

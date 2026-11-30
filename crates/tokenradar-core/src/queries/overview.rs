@@ -38,6 +38,8 @@ pub struct ModelSlice {
     pub family: ModelFamily,
     pub cost: MicroUsd,
     pub tokens: i64,
+    /// Deduplicated model responses (Step 18k).
+    pub requests: i64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Type)]
@@ -483,7 +485,7 @@ pub(crate) fn model_slices(
 ) -> Result<Vec<ModelSlice>> {
     let sql = format!(
         "SELECT m.name, m.family, SUM(u.cost_micro_usd),
-                SUM(u.input + u.output + u.cache_read + u.cache_w5m + u.cache_w1h)
+                SUM(u.input + u.output + u.cache_read + u.cache_w5m + u.cache_w1h), SUM(u.events)
          FROM usage_5m u JOIN models m ON m.id = u.model_id {filter}
          GROUP BY m.id ORDER BY 3 DESC, m.name"
     );
@@ -495,6 +497,7 @@ pub(crate) fn model_slices(
                 family: family.parse().unwrap_or(ModelFamily::Unknown),
                 cost: MicroUsd(r.get(2)?),
                 tokens: r.get(3)?,
+                requests: r.get(4)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)

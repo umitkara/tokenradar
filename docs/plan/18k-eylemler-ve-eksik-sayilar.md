@@ -176,3 +176,12 @@ node scripts/audit-layout.mjs main --only project
 ## Devir notu
 
 _(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+
+<!-- Taslak; adım sonunda tamamlanacak. -->
+**Açık konular (taslak)**
+
+- **Bazı oturumlar alt klasör projesine yazılıyor** (adım başındaki veri denetiminde görüldü; bu adımda düzeltilmedi):
+  - Claude Code transcript'i oturumun başladığı klasörde tutar. TokenRadar ise projeyi ilk kullanım kaydının `cwd`'sinden belirliyor.
+  - Oturum bir alt klasöre geçtikten sonra ilk kullanım yazıldıysa, oturum o alt klasörün projesine düşüyor. Gerçek veride 956 ana oturumdan 7'si böyle.
+  - Sonuç: bu oturumların maliyeti Projeler sayfasında yanlış projede sayılıyor. "Devam et" etkilenmiyor, çünkü en eski `cwd`'yi ayrıca okuyor (ADR-081).
+  - Düzeltilip düzeltilmeyeceği kullanıcının kararı. Olası yol: proje anahtarı olarak transcript dizinine karşılık gelen en eski `cwd`'yi kullanmak, ardından yeniden atama.
