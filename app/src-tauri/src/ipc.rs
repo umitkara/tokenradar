@@ -41,11 +41,11 @@ use tokenradar_core::deeplink::MainRoute;
 use tokenradar_core::domain::{LimitRef, ProjectId, SessionId};
 use tokenradar_core::export::{ExportFormat, ExportRequest};
 use tokenradar_core::queries::{
-    self, HeatMetric, Heatmap, ImpactRow, LimitRisk, MixTrend, Overview, ProjectChoice,
-    ProjectDetail, ProjectFilter, ProjectOrder, ProjectPage, ProjectTotals, ProjectTree,
-    SessionDetail, SessionFilter, SessionOrder, SessionPage, SessionTotals, ThresholdDays,
-    TimeRange, TimeSeries, WeekCycles, WeekPace, WeeklySummary, WindowDetail, WindowFilter,
-    WindowPage, WindowStrip,
+    self, HeatMetric, Heatmap, ImpactRow, LimitRisk, MixTrend, Overview, ProjectActivity,
+    ProjectBranches, ProjectChoice, ProjectDetail, ProjectFilter, ProjectOrder, ProjectPage,
+    ProjectTotals, ProjectTree, SessionDetail, SessionFilter, SessionOrder, SessionPage,
+    SessionTotals, ThresholdDays, TimeRange, TimeSeries, WeekCycles, WeekPace, WeeklySummary,
+    WindowDetail, WindowFilter, WindowPage, WindowStrip,
 };
 
 /// Relative to the `app/src-tauri` crate. Release builds never write the bindings.
@@ -134,6 +134,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             project_totals,
             project_tree,
             get_project,
+            get_project_activity,
+            get_project_branches,
             open_project_dir,
             open_terminal,
             open_session_folder,
@@ -622,6 +624,39 @@ async fn get_project(
     blocking(move || {
         history::run(&app, |q, ctx| {
             queries::get_project(&q.store, ctx, id, range, &q.live)
+        })
+    })
+    .await
+}
+
+/// A project's activity bars over `range` (Step 18l): local days, or Monday weeks past 92
+/// days, stacked by model family. Apart from `get_project` so its header never waits.
+#[tauri::command]
+#[specta::specta]
+async fn get_project_activity(
+    app: AppHandle,
+    id: ProjectId,
+    range: Option<TimeRange>,
+) -> Result<ProjectActivity, String> {
+    blocking(move || {
+        history::run(&app, |q, ctx| {
+            queries::project_activity(&q.store, ctx, id, range)
+        })
+    })
+    .await
+}
+
+/// A project's session trees over `range` by last seen git branch (Step 18l, ADR-083).
+#[tauri::command]
+#[specta::specta]
+async fn get_project_branches(
+    app: AppHandle,
+    id: ProjectId,
+    range: Option<TimeRange>,
+) -> Result<ProjectBranches, String> {
+    blocking(move || {
+        history::run(&app, |q, ctx| {
+            queries::project_branches(&q.store, ctx, id, range)
         })
     })
     .await

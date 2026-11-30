@@ -161,7 +161,10 @@ fn table(
     opts: &ExportOptions<'_>,
 ) -> Result<(Table, Option<TimeRange>), StoreError> {
     Ok(match request {
-        ExportRequest::Sessions { filter } => (sessions(store, ctx, filter, opts)?, filter.range),
+        ExportRequest::Sessions { filter } => (
+            sessions(store, ctx, filter, opts)?,
+            filter.effective_range(),
+        ),
         ExportRequest::Projects { filter } => (projects(store, ctx, filter, opts)?, filter.range),
         ExportRequest::Windows { range, limit } => {
             (windows(store, ctx, *range, limit.clone())?, *range)
@@ -373,8 +376,8 @@ fn sessions(
         ("cache_read_tokens", "export-col-cache-read"),
         ("cache_write_tokens", "export-col-cache-write"),
     ]);
-    // A slot counts one hour of each day; a window share cannot be split by hour (ADR-079).
-    let shares = filter.slot.is_none();
+    // A slot or a span counts part of a window; a share cannot be split (ADR-079, ADR-083).
+    let shares = filter.shows_impact();
     if shares {
         columns.extend([
             ("weekly_percent_estimate", "export-col-weekly-share"),

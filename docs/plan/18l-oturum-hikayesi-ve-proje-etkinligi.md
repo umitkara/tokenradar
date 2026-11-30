@@ -2,7 +2,7 @@
 
 | Sürüm | Bağımlılık | Tahmini süre | Durum |
 |---|---|---|---|
-| v0.3 (19'dan önce) | 18k | 1–2 oturum | ⬜ |
+| v0.3 (19'dan önce) | 18k | 1–2 oturum | 🟨 18l-a ✅, 18l-b ⬜ |
 
 ## Amaç
 
@@ -17,7 +17,16 @@ Oturum sayfasının grafiği "ne kadar"ın yanında "neden"i de göstersin: bağ
 - Ayrı bir görsel tur yapılmaz; bu iki sayfanın grafikleri bu adımda iyileştirilir.
 - (18h, 2026-11-24) Proje sayfasındaki 8 haftalık çubuklar aralık seçiciyi izlemez; bu karar değişmez.
 
-## Önerilen kararlar (kullanıcı onayı bekliyor)
+## Kullanıcıyla kararlaştırılanlar (2026-11-30, ADR-083)
+
+Aşağıdaki 11 öneri olduğu gibi onaylandı. Ek kararlar:
+
+- **Aynı anda düşen istekler:** bağlamı büyük olan alınır (advisor koruması, şema değişmez).
+- **Dal tablosu:** "Diğer N dal" satırı tıklanamaz.
+- **`HEAD` "Dal yok" sayılır**, tabloda da süzgeçte de. Gerçek veride ana oturumların yaklaşık üçte biri `HEAD` taşıyor; Claude Code git deposu dışındaki klasörde bunu yazıyor.
+- **Adım ikiye bölünür:**
+  - 18l-a: çekirdek, yani sorgular, süzgeçler, üretici ve benchmark.
+  - 18l-b: iki sayfanın arayüzü.
 
 1. **Bağlam boyutunun tanımı:** bir isteğin `input + cache_read + cache_w5m + cache_w1h` toplamı, yani o istekte modele gönderilen bağlam.
    - Yalnızca ana oturumun istekleri sayılır; alt ajanların kendi bağlamı vardır.
@@ -82,11 +91,11 @@ Oturum sayfasının grafiği "ne kadar"ın yanında "neden"i de göstersin: bağ
 
 ## Görevler
 
-- [ ] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
-- [ ] Ön keşif (salt-okunur, yalnızca sayı): çok `message` elemanlı `iterations` ve advisor olaylarının bağlam serisini ne kadar bozduğu.
-- [ ] Çekirdek: bağlam serisi ve compact olayları; testler.
-- [ ] Çekirdek: proje etkinlik serisi, dal tablosu, `branch` ve gün filtresi; testler ve benchmark.
-- [ ] Sentetik üretici: compact ve bağlam.
+- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
+- [x] Ön keşif (salt-okunur, yalnızca sayı): çok `message` elemanlı `iterations` ve advisor olaylarının bağlam serisini ne kadar bozduğu.
+- [x] Çekirdek: bağlam serisi ve compact olayları; testler.
+- [x] Çekirdek: proje etkinlik serisi, dal tablosu, `branch` ve gün filtresi; testler ve benchmark.
+- [x] Sentetik üretici: compact ve bağlam.
 - [ ] Oturum grafiği: üç şerit, ortak ipucu, klavye okuması.
 - [ ] Proje ayrıntısı: etkinlik kartı, dal kartı, etiketler.
 - [ ] Galeri, testler, düzen denetimi, ölçüm, `design-language.md`.
@@ -133,4 +142,68 @@ node scripts/audit-layout.mjs main --only project
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+### 18l-a — çekirdek (2026-11-30)
+
+**Yapılanlar**
+
+- **Kararlar:** ADR-083. Önerilerin hepsi kullanıcı kararı. Bunlara ek olarak `HEAD` "Dal yok" sayılır, "Diğer N dal" tıklanamaz ve adım ikiye bölündü.
+- **Ön keşif** (salt-okunur, yalnızca sayım; gerçek sayılar git'e yazılmadı):
+  - Bugünkü transcript'lerde çok `message` elemanlı `iterations` ya da `advisor_message` yok.
+  - Veritabanında aynı oturumda aynı anda düşen olay çiftleri çok nadir.
+  - Karar: şema değişmez. Aynı anda düşen isteklerde büyük bağlam alınır.
+- **`get_session`** (`queries/sessions.rs`):
+  - `context`: ana oturumun kendi istekleri, zaman çizelgesinin kovalarında (genişlemiş kovalar dahil), kovanın son isteği.
+  - `context_coverage`: `full`, `partial` ya da `none`. Ham olay sayısı ile `usage_5m.events` karşılaştırılır.
+  - `compacts`: an, tetik ve `pre_tokens`.
+  - `SubagentRow.lane`, `subagents_unplaced`, `SUBAGENT_LANES` (6).
+- **Yeni sorgular** (`queries/activity.rs`):
+  - `project_activity`: yerel gün; etkin aralık 92 günü aşınca pazartesi haftası. Aileye göre yığılı, çubuklar aralığa kırpılmış ve bitişik. Açık aralık projenin ilk kullanımından başlar.
+  - `project_branches`: en pahalı 8 dal, `other` ve `no_branch`.
+  - Uygulama komutları: `get_project_activity` ve `get_project_branches`.
+- **`SessionFilter`:**
+  - `branch: Option<BranchFilter>`: `no_branch` ya da `named`. `HEAD`, boş dal ve `NULL` "dal yok"tur (`no_branch_sql`).
+  - `span: Option<TimeRange>`: `range` ile kesişir (`effective_range()`). `shows_impact()` saat ya da gün süzgecinde yanlış döner.
+  - Dışa aktarma aynı kümeyi verir. `span` açıkken pay sütunu yazılmaz ve zarfın `range` alanı kesişimdir.
+- **Sentetik üretici:**
+  - Ana oturumun bağlamı oturuma özgü bir adımla büyür. 160 bin token'ı aşınca compact olur; her beşinci oturum elle.
+  - Dallar: `main`, `feat/*`, `fix/*`, `HEAD` ve dal yok.
+  - Rastgele sayı akışı değişmedi. `Summary.compacts` eklendi.
+- **Galeri:** `pages/gallery/sessions.ts` yeni alanları boş değerlerle taşıyor. Gerçek örnek veri 18l-b'de.
+
+**Doğrulama**
+
+- `cargo test --workspace`: çekirdek 678 test (7'si yeni, `queries/tests/story.rs`), uygulama 110.
+- `clippy -D warnings`, `fmt`, `pnpm -C app check` temiz.
+- Bağlamalar yenilendi (`UPDATE_BINDINGS=1 cargo test -p tokenradar-app bindings_are_fresh`).
+- `cargo bench --bench queries`: bütün sorgular p95 ≤ 50 ms. Ayrıntılar `docs/perf/2026-11-30-session-story-core.md` içinde.
+  - İlk sürümde `get_session` 36,8 ms'ye çıkmıştı, çünkü `usage_5m` hesapsız süzülünce tablo taranıyordu. Düzeltmeden sonra 0,44 ms.
+- Testlerin kapsadığı durumlar:
+  - yaz saati geçişinde 23 saatlik yerel gün;
+  - çubuk toplamı = başlıktaki maliyet;
+  - dal tablosu toplamı (maliyet ve oturum) = başlık;
+  - "Dal yok" ve adlı dal süzgecinin toplamı = tablo satırı;
+  - budamadan sonra kısmi ve boş kapsam;
+  - genişlemiş kovalar;
+  - alt ajan satırlarının yeniden kullanımı ve taşma;
+  - büyük-küçük harf duyarlı dal adı.
+
+**Sapmalar**
+
+- **`HEAD`** (kullanıcı kararı): plan yalnızca boş dalı "Dal yok" sayıyordu. Gerçek veride ana oturumların yaklaşık üçte biri `HEAD` taşıyor; bunlar git deposu dışındaki klasörler.
+- **Gün süzgeci `span` olarak tasarlandı:** yerel tarih değil, çubuğun çekirdekten gelen sınırları. Böylece haftalık çubuğa tıklama da aynı süzgeçle çalışır ve arayüz takvim hesabı yapmaz.
+- **Alt ajan yerleşimi çekirdekte yapılır:** plan bunun yerini belirtmiyordu. "UI'da hesaplama yok" kuralı nedeniyle burada.
+- **Etkinlik grafiğinin başlangıcı:** belirli bir aralıkta çubuklar aralığın başından başlar, ama hesabın ilk kullanımından önceye gitmez. Bu, 1970'ten başlayan bir aralığın saat dilimini on yıllarca yoklamasını önler.
+
+**Açık konular (18l-b için)**
+
+- **Arayüzün tamamı:** oturum grafiğinin üç şeridi ve ortak ipucu, proje etkinlik ve dal kartları, gün ve dal etiketleri, URL biçimi, yer tutucular.
+- **Ölçümler:** galeri, düzen denetimi, paket ölçümü ve `design-language.md`.
+- **Etki sütunu:** `span` açıkken etki sütunu ve "etki" sıralaması gizlenmeli. Bugün `filter.ts` bunu yalnızca `slot` için yapıyor. `SessionFilter.shows_impact()` çekirdekteki karşılığıdır.
+- **Liste sorgusu etki değerini yine hesaplıyor:** saat ve gün süzgecinde `weekly_percent` dolu geliyor; saat süzgecinde de böyleydi. Arayüz bu değeri göstermemeli.
+
+**18l-b'ye notlar**
+
+- **URL önerisi:** `branch=` için ad, "Dal yok" için `branch=-` (git dal adı `-` olamaz). `span=<from>-<to>` ms cinsinden ya da çubuğun başlangıç anı. Biçim ADR-068'deki kurallarla yazılmalı.
+- **Bağlam kovaları:** `context[i].at` zaman çizelgesi kovalarının başlangıcıdır. İstek olmayan kovada nokta yoktur; çizgi orada kesilmeli mi yoksa son değeri taşımalı mı, karar verilmeli (bağlam bir durumdur).
+- **Compact anı** kova ortasına düşebilir: işaret kovaya değil kendi anına çizilmeli.
+- **Sentetik veritabanı:** compact ve bağlam görmek için yeniden üretilmeli (`gen_synthetic --end-now`). Eski veritabanlarında bağlam serisi var, compact yok.

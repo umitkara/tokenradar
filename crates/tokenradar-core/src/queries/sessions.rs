@@ -13,8 +13,8 @@ use super::{
 };
 use crate::attribution::Method;
 use crate::domain::{
-    BUCKET_MS, LimitKind, MicroUsd, ModelFamily, ProjectId, Scope, SessionAttrKind, SessionId,
-    Timestamp,
+    BUCKET_MS, CompactTrigger, LimitKind, MicroUsd, ModelFamily, ProjectId, Scope, SessionAttrKind,
+    SessionId, Timestamp,
 };
 use crate::pricing::Pricing;
 use crate::store::Store;
@@ -33,6 +33,49 @@ pub struct SessionFilter {
     /// Only the usage in this local week day and hour, as the heat map counts it (Step 18i):
     /// the sessions with usage in that hour of the range, their cost and tokens there only.
     pub slot: Option<WeekSlot>,
+    /// Only sessions whose last seen git branch matches (Step 18l, ADR-083).
+    #[serde(default)]
+    pub branch: Option<BranchFilter>,
+    /// Only the usage in this part of `range`: a bar of the project activity chart (Step 18l).
+    /// Cost and tokens count it alone, as with `slot`.
+    #[serde(default)]
+    pub span: Option<TimeRange>,
+}
+
+impl SessionFilter {
+    /// `range` narrowed to `span`: the instants every sum of the filter counts.
+    pub fn effective_range(&self) -> Option<TimeRange> {
+        match (self.range, self.span) {
+            (r, None) => r,
+            (None, s) => s,
+            (Some(r), Some(s)) => Some(TimeRange::new(
+                r.from.max(s.from),
+                r.to.min(s.to).max(r.from.max(s.from)),
+            )),
+        }
+    }
+
+    /// Whether a window share can be shown: a slot or a span cuts the usage inside a window,
+    /// and a share cannot be split by hour or day (ADR-079, ADR-083).
+    pub fn shows_impact(&self) -> bool {
+        self.slot.is_none() && self.span.is_none()
+    }
+}
+
+/// A session list's branch filter (Step 18l). Branches are case-sensitive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
+pub enum BranchFilter {
+    /// No branch recorded, or `HEAD` (outside a git repository or detached, ADR-083).
+    NoBranch,
+    /// This branch exactly.
+    Named(String),
+}
+
+/// SQL true when the branch column `col` counts as "no branch" (ADR-083): Claude Code writes
+/// `HEAD` in a folder outside a git repository.
+pub(crate) fn no_branch_sql(col: &str) -> String {
+    format!("({col} IS NULL OR {col} = '' OR {col} = 'HEAD')")
 }
 
 /// A heat map cell: a local week day (Monday = 0) and hour.
@@ -206,6 +249,42 @@ pub struct SubagentRow {
     pub cost: MicroUsd,
     pub tokens: TokenSums,
     pub models: Vec<String>,
+    /// Row of the session chart's subagent strip, 0 at the top (Step 18l); `None` when the
+    /// strip's [`SUBAGENT_LANES`] rows are taken at its start or its times are unknown.
+    pub lane: Option<u8>,
+}
+
+/// Rows of the session chart's subagent strip (ADR-083).
+pub const SUBAGENT_LANES: u8 = 6;
+
+/// The context a main session sent at the end of a timeline bucket (Step 18l, ADR-083).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+pub struct ContextPoint {
+    /// Start of the timeline bucket.
+    pub at: Timestamp,
+    /// `input + cache_read + cache writes` of the bucket's last request. A measurement.
+    pub tokens: i64,
+}
+
+/// One compaction of the main session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+pub struct CompactMark {
+    pub at: Timestamp,
+    pub trigger: CompactTrigger,
+    /// Context before the compaction; `None` when Claude Code did not write it.
+    pub pre_tokens: Option<i64>,
+}
+
+/// How much of the main session's raw events retention kept (ADR-020): the context series is
+/// drawn from them alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum RawCoverage {
+    Full,
+    /// The oldest events are gone: the series starts later than the session.
+    Partial,
+    /// None left: there is no context series.
+    None,
 }
 
 /// One `/effort` level of a session tree and when it was first and last seen.
@@ -257,7 +336,16 @@ pub struct SessionDetail {
     pub timeline: Vec<TimelineBucket>,
     /// Width of a `timeline` bucket in ms.
     pub bucket_ms: i64,
+    /// The main session's context per `timeline` bucket with requests, oldest first
+    /// (Step 18l). Empty when [`RawCoverage::None`].
+    pub context: Vec<ContextPoint>,
+    pub context_coverage: RawCoverage,
+    /// Compactions of the main session, oldest first.
+    pub compacts: Vec<CompactMark>,
+    /// Most expensive first; `lane` places each one on the chart's strip.
     pub subagents: Vec<SubagentRow>,
+    /// Subagents without a lane: the strip's "and N more".
+    pub subagents_unplaced: u32,
     pub cache: CacheStats,
     pub impact: Vec<ImpactRow>,
     /// Thinking tokens inside `session.tokens.output` (Step 18k). Raw events are the only
@@ -299,7 +387,7 @@ impl TreeQuery {
         live: &[String],
         slot: Option<&SlotSql>,
     ) -> Self {
-        let (from, to) = super::bounds(filter.range);
+        let (from, to) = super::bounds(filter.effective_range());
         let mut args: Vec<Value> = vec![ctx.account.0.into(), from.into(), to.into()];
         let (family_col, family_having) = match filter.family {
             Some(f) => {
@@ -336,6 +424,14 @@ impl TreeQuery {
                 "(s.title LIKE ?{i} ESCAPE '\\' OR p.display_name LIKE ?{i} ESCAPE '\\'
                   OR s.uuid LIKE ?{i} ESCAPE '\\' OR s.git_branch LIKE ?{i} ESCAPE '\\')"
             ));
+        }
+        match &filter.branch {
+            Some(BranchFilter::NoBranch) => wheres.push(no_branch_sql("s.git_branch")),
+            Some(BranchFilter::Named(name)) => {
+                args.push(name.clone().into());
+                wheres.push(format!("s.git_branch = ?{}", args.len()));
+            }
+            None => {}
         }
         if filter.live_only {
             let start = args.len() + 1;
@@ -456,7 +552,7 @@ pub fn list_sessions(
     }
     let n = page_size(limit);
     let after = Cursor::decode(cursor).unwrap_or(order.dir.start());
-    let (from, to) = super::bounds(filter.range);
+    let (from, to) = super::bounds(filter.effective_range());
     let slot = slot_sql(store, ctx, filter)?;
     let TreeQuery {
         ctes,
@@ -575,7 +671,7 @@ fn slot_sql(
 ) -> Result<Option<SlotSql>> {
     filter
         .slot
-        .map(|s| SlotSql::new(store, ctx, filter.range, s))
+        .map(|s| SlotSql::new(store, ctx, filter.effective_range(), s))
         .transpose()
 }
 
@@ -747,7 +843,10 @@ pub fn get_session(
                 .query_row([root.0], |r| {
                     Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
                 })?;
-            let (timeline, bucket_ms) = timeline(c, root)?;
+            let (timeline, bucket_ms, origin) = timeline(c, root)?;
+            let (context, context_coverage) = context_series(c, root, origin, bucket_ms)?;
+            let mut subagents = subagents(c, root)?;
+            let subagents_unplaced = place_subagents(&mut subagents);
             let attrs = tree_attrs(c, root)?;
             let mut cwds: Vec<CwdRow> = attrs
                 .iter()
@@ -794,7 +893,11 @@ pub fn get_session(
                 path,
                 timeline,
                 bucket_ms,
-                subagents: subagents(c, root)?,
+                context,
+                context_coverage,
+                compacts: compacts(c, &session.uuid)?,
+                subagents,
+                subagents_unplaced,
                 cache: cache_stats(c, root)?,
                 impact: impact_rows(c, ctx, root)?,
                 session,
@@ -938,8 +1041,9 @@ fn transcript_deleted(c: &Connection, root: SessionId) -> Result<bool> {
     Ok(files > 0 && present == 0)
 }
 
-/// Buckets per model, merged into wider buckets so at most 1,500 bucket times remain.
-fn timeline(c: &Connection, root: SessionId) -> Result<(Vec<TimelineBucket>, i64)> {
+/// Buckets per model, merged into wider buckets so at most 1,500 bucket times remain; with the
+/// bucket width and the first bucket (the origin the context series is cut on).
+fn timeline(c: &Connection, root: SessionId) -> Result<(Vec<TimelineBucket>, i64, i64)> {
     let rows: Vec<(i64, String, String, i64)> = c
         .prepare_cached(
             "SELECT u.bucket_ts, m.name, m.family, SUM(u.cost_micro_usd) FROM usage_5m u
@@ -953,7 +1057,7 @@ fn timeline(c: &Connection, root: SessionId) -> Result<(Vec<TimelineBucket>, i64
         })?
         .collect::<rusqlite::Result<_>>()?;
     let (Some(first), Some(last)) = (rows.first().map(|r| r.0), rows.last().map(|r| r.0)) else {
-        return Ok((Vec::new(), BUCKET_MS));
+        return Ok((Vec::new(), BUCKET_MS, 0));
     };
     let span = last - first + BUCKET_MS;
     let max = i64::from(super::MAX_SERIES_POINTS);
@@ -976,7 +1080,111 @@ fn timeline(c: &Connection, root: SessionId) -> Result<(Vec<TimelineBucket>, i64
             })
             .collect(),
         width,
+        first,
     ))
+}
+
+/// The main session's own context per timeline bucket (`origin`, `width` from [`timeline`]),
+/// from its raw events, and how many of those events retention kept (ADR-083).
+///
+/// A bucket holds its last request's context. Requests at the same instant are one record's
+/// events (an advisor call is a separate event with a small context of its own): the largest
+/// is the request the conversation sent.
+fn context_series(
+    c: &Connection,
+    root: SessionId,
+    origin: i64,
+    width: i64,
+) -> Result<(Vec<ContextPoint>, RawCoverage)> {
+    let requests: i64 = c
+        // The account leads `usage_5m`'s key: without it this scans the table.
+        .prepare_cached(
+            "SELECT COALESCE(SUM(events), 0) FROM usage_5m
+             WHERE account_id = (SELECT account_id FROM sessions WHERE id = ?1)
+               AND session_id = ?1",
+        )?
+        .query_row([root.0], |r| r.get(0))?;
+    let mut stmt = c.prepare_cached(
+        "SELECT ts, input + cache_read + cache_w5m + cache_w1h FROM usage_events
+         WHERE session_id = ?1 ORDER BY ts",
+    )?;
+    let mut rows = stmt.query([root.0])?;
+    let mut points: Vec<ContextPoint> = Vec::new();
+    let mut last_ts = i64::MIN;
+    let mut raw = 0_i64;
+    while let Some(r) = rows.next()? {
+        let (ts, tokens): (i64, i64) = (r.get(0)?, r.get(1)?);
+        raw += 1;
+        let bucket = Timestamp::from_millis(ts).bucket_5m().as_millis();
+        let at = Timestamp::from_millis(origin + (bucket - origin).div_euclid(width) * width);
+        match points.last_mut() {
+            Some(p) if p.at == at && ts == last_ts => p.tokens = p.tokens.max(tokens),
+            Some(p) if p.at == at => p.tokens = tokens,
+            _ => points.push(ContextPoint { at, tokens }),
+        }
+        last_ts = ts;
+    }
+    let coverage = if raw == 0 {
+        RawCoverage::None
+    } else if raw < requests {
+        RawCoverage::Partial
+    } else {
+        RawCoverage::Full
+    };
+    Ok((points, coverage))
+}
+
+/// Compactions of the main session with this uuid, oldest first.
+fn compacts(c: &Connection, uuid: &str) -> Result<Vec<CompactMark>> {
+    let rows: Vec<(Timestamp, String, Option<i64>)> = c
+        .prepare_cached(
+            "SELECT at, trigger, pre_tokens FROM compact_events WHERE session_uuid = ?1
+             ORDER BY at, uuid",
+        )?
+        .query_map([uuid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows
+        .into_iter()
+        .map(|(at, trigger, pre_tokens)| CompactMark {
+            at,
+            trigger: trigger.parse().unwrap_or(CompactTrigger::Other),
+            pre_tokens,
+        })
+        .collect())
+}
+
+/// Puts each subagent on the first strip row free at its start, earliest start first, in one
+/// pass (ADR-083); returns how many found no row. A row is free once its last bar has ended.
+fn place_subagents(rows: &mut [SubagentRow]) -> u32 {
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    order.sort_by_key(|&i| (rows[i].first_ts, rows[i].id.0));
+    let mut ends: Vec<Timestamp> = Vec::with_capacity(usize::from(SUBAGENT_LANES));
+    let mut unplaced = 0_u32;
+    for i in order {
+        let row = &mut rows[i];
+        let (Some(first), Some(last)) = (row.first_ts, row.last_ts) else {
+            row.lane = None;
+            unplaced += 1;
+            continue;
+        };
+        let free = ends.iter().position(|&end| end < first);
+        let lane = match free {
+            Some(l) => Some(l),
+            None if ends.len() < usize::from(SUBAGENT_LANES) => {
+                ends.push(last);
+                Some(ends.len() - 1)
+            }
+            None => None,
+        };
+        if let Some(l) = lane {
+            ends[l] = last.max(first);
+            row.lane = u8::try_from(l).ok();
+        } else {
+            row.lane = None;
+            unplaced += 1;
+        }
+    }
+    unplaced
 }
 
 fn subagents(c: &Connection, root: SessionId) -> Result<Vec<SubagentRow>> {
@@ -1005,6 +1213,7 @@ fn subagents(c: &Connection, root: SessionId) -> Result<Vec<SubagentRow>> {
                     cache_write: r.get(7)?,
                 },
                 models: Vec::new(),
+                lane: None,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;

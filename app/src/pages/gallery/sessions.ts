@@ -236,6 +236,11 @@ export function sessionDetailDemo(now: number): SessionDetail {
     fast: true,
     timeline,
     bucket_ms: bucket,
+    // Step 18l-b draws these; until then the gallery has no context series.
+    context: [],
+    context_coverage: "full",
+    compacts: [],
+    subagents_unplaced: 0,
     subagents: [
       {
         id: 2001,
@@ -246,6 +251,7 @@ export function sessionDetailDemo(now: number): SessionDetail {
         cost: Math.round(0.84 * USD),
         tokens: { input: 21_000, output: 4_800, cache_read: 310_000, cache_write: 18_000 },
         models: ["claude-haiku-4-5-20251001"],
+        lane: 0,
       },
       {
         id: 2002,
@@ -256,6 +262,7 @@ export function sessionDetailDemo(now: number): SessionDetail {
         cost: Math.round(2.1 * USD),
         tokens: { input: 48_000, output: 9_900, cache_read: 720_000, cache_write: 41_000 },
         models: ["claude-opus-5-5"],
+        lane: 0,
       },
       {
         id: 2003,
@@ -266,6 +273,7 @@ export function sessionDetailDemo(now: number): SessionDetail {
         cost: Math.round(0.31 * USD),
         tokens: { input: 6_100, output: 1_200, cache_read: 88_000, cache_write: 5_000 },
         models: ["claude-haiku-4-5-20251001"],
+        lane: 0,
       },
     ],
     cache: {

@@ -11,6 +11,7 @@
 //! - **Local time.** Day, week-day and hour boundaries come from a [`LocalZone`]; storage and
 //!   cursors stay in UTC.
 
+mod activity;
 mod cycles;
 mod digest;
 mod lttb;
@@ -38,6 +39,10 @@ use crate::domain::{AccountId, LimitWindow, Timestamp};
 use crate::limits::Confidence;
 use crate::store::StoreError;
 
+pub use activity::{
+    ActivityBar, ActivityStack, ActivityStep, BranchRow, OtherBranches, ProjectActivity,
+    ProjectBranches, project_activity, project_branches,
+};
 pub use cycles::{
     CycleDay, CycleProject, CycleRow, ScopedPeak, StripDay, StripSegment, StripSession,
     StripWindow, SurfaceShare, WeekCycles, WeekDelta, WindowStrip, list_weeks, window_strip,
@@ -68,9 +73,10 @@ pub use series::{
     get_timeseries, scoped_series,
 };
 pub use sessions::{
-    CacheStats, CwdRow, EffortRow, ImpactRow, SessionDetail, SessionFilter, SessionOrder,
-    SessionPage, SessionRow, SessionSort, SessionTotals, SubagentRow, TimelineBucket, WeekSlot,
-    get_session, get_session_impact, list_sessions, session_dirs, session_launch, session_totals,
+    BranchFilter, CacheStats, CompactMark, ContextPoint, CwdRow, EffortRow, ImpactRow, RawCoverage,
+    SUBAGENT_LANES, SessionDetail, SessionFilter, SessionOrder, SessionPage, SessionRow,
+    SessionSort, SessionTotals, SubagentRow, TimelineBucket, WeekSlot, get_session,
+    get_session_impact, list_sessions, session_dirs, session_launch, session_totals,
 };
 pub use temp::temp_like_patterns;
 pub use weekly::{

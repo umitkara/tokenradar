@@ -176,6 +176,13 @@ export const commands = {
 	 */
 	getProject: (id: ProjectId, range: TimeRange | null) => typedError<ProjectDetail | null, string>(__TAURI_INVOKE("get_project", { id, range })),
 	/**
+	 *  A project's activity bars over `range` (Step 18l): local days, or Monday weeks past 92
+	 *  days, stacked by model family. Apart from `get_project` so its header never waits.
+	 */
+	getProjectActivity: (id: ProjectId, range: TimeRange | null) => typedError<ProjectActivity, string>(__TAURI_INVOKE("get_project_activity", { id, range })),
+	/**  A project's session trees over `range` by last seen git branch (Step 18l, ADR-083). */
+	getProjectBranches: (id: ProjectId, range: TimeRange | null) => typedError<ProjectBranches, string>(__TAURI_INVOKE("get_project_branches", { id, range })),
+	/**
 	 *  Opens a project's folder in the file manager (Step 18h). The path comes from the database,
 	 *  not the frontend; `Err("missing")` when the folder is gone or was never resolved.
 	 */
@@ -315,6 +322,29 @@ export type AccountView = {
 	extra_usage_enabled: boolean | null,
 };
 
+/**
+ *  One local day or week, clipped to the range: `[from, to)` is also what a click filters the
+ *  session list to (`SessionFilter.span`).
+ */
+export type ActivityBar = {
+	from: Timestamp,
+	to: Timestamp,
+	/**  Families with usage, most expensive first; empty for a day without usage. */
+	stacks: ActivityStack[],
+};
+
+/**  One family's part of a bar. */
+export type ActivityStack = {
+	family: ModelFamily,
+	cost: MicroUsd,
+	tokens: number,
+};
+
+/**  What one activity bar covers. */
+export type ActivityStep = "day" | 
+/**  A local week starting on Monday. */
+"week";
+
 /**  A notification the window caused. */
 export type AlertRow = {
 	/**  `threshold`, `projection`, `final` or `reset`. */
@@ -399,6 +429,24 @@ export type Basis = {
 	stale: boolean,
 };
 
+/**  A session list's branch filter (Step 18l). Branches are case-sensitive. */
+export type BranchFilter = 
+/**  No branch recorded, or `HEAD` (outside a git repository or detached, ADR-083). */
+{ kind: "no_branch" } | 
+/**  This branch exactly. */
+{ kind: "named"; name: string };
+
+/**  One row of a branch table. */
+export type BranchRow = {
+	/**  `None` for the "no branch" row: none recorded, or `HEAD` (ADR-083). */
+	branch: string | null,
+	sessions: number,
+	cost: MicroUsd,
+	tokens: number,
+	/**  Start of the last five-minute bucket with usage in the range. */
+	last_active: Timestamp | null,
+};
+
 export type CacheStats = {
 	/**  `cache_read / (input + cache_read + cache_write)`, 0–1; `None` without input. */
 	hit_ratio: number | null,
@@ -479,8 +527,30 @@ export type ColorMode =
 /**  Colors unless `NO_COLOR` is set. */
 "auto" | "always" | "never";
 
+/**  One compaction of the main session. */
+export type CompactMark = {
+	at: Timestamp,
+	trigger: CompactTrigger,
+	/**  Context before the compaction; `None` when Claude Code did not write it. */
+	pre_tokens: number | null,
+};
+
+/**
+ *  What started a compaction (`compactMetadata.trigger`). A value Claude Code adds later
+ *  is kept as `Other` and still counts (ADR-042).
+ */
+export type CompactTrigger = "auto" | "manual" | "other";
+
 /**  Ordered: `Low < Medium < High`. */
 export type Confidence = "low" | "medium" | "high";
+
+/**  The context a main session sent at the end of a timeline bucket (Step 18l, ADR-083). */
+export type ContextPoint = {
+	/**  Start of the timeline bucket. */
+	at: Timestamp,
+	/**  `input + cache_read + cache writes` of the bucket's last request. A measurement. */
+	tokens: number,
+};
 
 /**  Cumulative session contributions over the window, largest share at the bottom. */
 export type Contrib = {
@@ -1232,6 +1302,14 @@ export type OsFlavor =
 /**  No usable backdrop: opaque surfaces (design-language.md §4). */
 "win10";
 
+/**  The branches past [`TOP_BRANCHES`], summed. */
+export type OtherBranches = {
+	branches: number,
+	sessions: number,
+	cost: MicroUsd,
+	tokens: number,
+};
+
 /**  The window's "Other" and its check against `seven_day_breakdown` (ADR-064). */
 export type OtherView = {
 	percent: number | null,
@@ -1504,6 +1582,28 @@ export type PreviousWeek = {
 	cost: MicroUsd,
 };
 
+export type ProjectActivity = {
+	step: ActivityStep,
+	/**
+	 *  Every day (or week) of the range, oldest first. An open range starts at the project's
+	 *  first usage.
+	 */
+	bars: ActivityBar[],
+	generated_at: Timestamp,
+};
+
+/**
+ *  A project's session trees in the range by their main session's last seen branch. The
+ *  rows, `other` and `no_branch` add up to the project's header.
+ */
+export type ProjectBranches = {
+	/**  The most expensive named branches, at most [`TOP_BRANCHES`]. */
+	rows: BranchRow[],
+	other: OtherBranches | null,
+	no_branch: BranchRow | null,
+	generated_at: Timestamp,
+};
+
 /**  A project the sessions list's picker offers (Step 18h). */
 export type ProjectChoice = {
 	id: ProjectId,
@@ -1685,6 +1785,16 @@ export type RateMethod =
 "cost_rate" | 
 /**  Local cost rate times the learned percent-per-dollar (Step 13, ADR-061). */
 "calibrated";
+
+/**
+ *  How much of the main session's raw events retention kept (ADR-020): the context series is
+ *  drawn from them alone.
+ */
+export type RawCoverage = "full" | 
+/**  The oldest events are gone: the series starts later than the session. */
+"partial" | 
+/**  None left: there is no context series. */
+"none";
 
 /**
  *  Why a launch was refused. The frontend's disabled button is not trusted: the command checks
@@ -1869,7 +1979,18 @@ export type SessionDetail = {
 	timeline: TimelineBucket[],
 	/**  Width of a `timeline` bucket in ms. */
 	bucket_ms: number,
+	/**
+	 *  The main session's context per `timeline` bucket with requests, oldest first
+	 *  (Step 18l). Empty when [`RawCoverage::None`].
+	 */
+	context: ContextPoint[],
+	context_coverage: RawCoverage,
+	/**  Compactions of the main session, oldest first. */
+	compacts: CompactMark[],
+	/**  Most expensive first; `lane` places each one on the chart's strip. */
 	subagents: SubagentRow[],
+	/**  Subagents without a lane: the strip's "and N more". */
+	subagents_unplaced: number,
 	cache: CacheStats,
 	impact: ImpactRow[],
 	/**
@@ -1896,6 +2017,13 @@ export type SessionFilter = {
 	 *  the sessions with usage in that hour of the range, their cost and tokens there only.
 	 */
 	slot: WeekSlot | null,
+	/**  Only sessions whose last seen git branch matches (Step 18l, ADR-083). */
+	branch?: BranchFilter | null,
+	/**
+	 *  Only the usage in this part of `range`: a bar of the project activity chart (Step 18l).
+	 *  Cost and tokens count it alone, as with `slot`.
+	 */
+	span?: TimeRange | null,
 };
 
 /**  Row id in `sessions`. */
@@ -2227,6 +2355,11 @@ export type SubagentRow = {
 	cost: MicroUsd,
 	tokens: TokenSums,
 	models: string[],
+	/**
+	 *  Row of the session chart's subagent strip, 0 at the top (Step 18l); `None` when the
+	 *  strip's [`SUBAGENT_LANES`] rows are taken at its start or its times are unknown.
+	 */
+	lane: number | null,
 };
 
 /**  One `seven_day_breakdown` surface of the window, 0–100. */

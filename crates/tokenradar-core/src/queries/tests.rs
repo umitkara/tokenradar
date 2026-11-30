@@ -1049,4 +1049,5 @@ mod actions;
 mod digest;
 mod drilldown;
 mod lists;
+mod story;
 mod windows_patterns;
