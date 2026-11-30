@@ -55,6 +55,13 @@ Aşağıdaki 11 öneri olduğu gibi onaylandı. Ek kararlar:
 10. **Dal notu:** kartın altında "Dal, oturumun son görülen dalıdır; oturum içinde dal değişirse maliyetin tamamı son dala yazılır."
 11. **Renk:** yeni renk yok. Çubuklar aile renklerinde (`--series-2…5`); bağlam çizgisi nötr mürekkeptir (`--text-2`), çünkü kimlik değil büyüklük gösterir.
 
+## Kullanıcıyla kararlaştırılanlar (2026-11-30, 18l-b)
+
+- **Bağlam çizgisi basamaklıdır** ve isteksiz kovalardan son değeri taşır; ipucu taşınan değeri belirtir.
+- **URL biçimi:** `branch=<ad>`, "Dal yok" için `branch=-`, `span=<baş>-<son>` (ms).
+- **Klavye:** ← → bir kova ya da çubuk, Home/End uçlar.
+- **Paket aşımı:** ana pencere yalnızca etkin dilin metinlerini taşır, öbürü dil değişince yüklenir (ADR-084).
+
 ## Önce oku
 
 - `docs/plan/18k-eylemler-ve-eksik-sayilar.md` devir notu
@@ -96,9 +103,9 @@ Aşağıdaki 11 öneri olduğu gibi onaylandı. Ek kararlar:
 - [x] Çekirdek: bağlam serisi ve compact olayları; testler.
 - [x] Çekirdek: proje etkinlik serisi, dal tablosu, `branch` ve gün filtresi; testler ve benchmark.
 - [x] Sentetik üretici: compact ve bağlam.
-- [ ] Oturum grafiği: üç şerit, ortak ipucu, klavye okuması.
-- [ ] Proje ayrıntısı: etkinlik kartı, dal kartı, etiketler.
-- [ ] Galeri, testler, düzen denetimi, ölçüm, `design-language.md`.
+- [x] Oturum grafiği: üç şerit, ortak ipucu, klavye okuması.
+- [x] Proje ayrıntısı: etkinlik kartı, dal kartı, etiketler.
+- [x] Galeri, testler, düzen denetimi, ölçüm, `design-language.md`.
 
 ## Teknik notlar ve tuzaklar
 
@@ -121,13 +128,13 @@ Aşağıdaki 11 öneri olduğu gibi onaylandı. Ek kararlar:
 
 ## Kabul kriterleri
 
-- [ ] Bağlam çizgisi, compact işaretleri ve alt ajan şeridi maliyet çubuklarıyla aynı zaman eksenindedir.
-- [ ] İpucu aynı an için üç şeridin değerlerini verir; klavyeyle de okunur.
-- [ ] Ham olayı kalmamış oturumda bağlam şeridi yerine not görünür; sayfa kaymaz.
-- [ ] Etkinlik grafiğindeki çubukların toplamı başlıktaki maliyete eşittir.
-- [ ] Dal tablosunun toplamı başlıktaki maliyete eşittir; bir dala tıklayınca listenin özet satırı o satırın değerini verir.
-- [ ] Sorgular p95 ≤ 50 ms; paket bütçesi geçer.
-- [ ] Düzen denetimi (TR ve EN, iki tema, üç boyut) taşma ve kayma bildirmez.
+- [x] Bağlam çizgisi, compact işaretleri ve alt ajan şeridi maliyet çubuklarıyla aynı zaman eksenindedir.
+- [x] İpucu aynı an için üç şeridin değerlerini verir; klavyeyle de okunur.
+- [x] Ham olayı kalmamış oturumda bağlam şeridi yerine not görünür; sayfa kaymaz.
+- [x] Etkinlik grafiğindeki çubukların toplamı başlıktaki maliyete eşittir.
+- [x] Dal tablosunun toplamı başlıktaki maliyete eşittir; bir dala tıklayınca listenin özet satırı o satırın değerini verir.
+- [x] Sorgular p95 ≤ 50 ms; paket bütçesi geçer.
+- [x] Düzen denetimi (TR ve EN, iki tema, üç boyut) taşma ve kayma bildirmez.
 
 ## Doğrulama
 
@@ -207,3 +214,43 @@ node scripts/audit-layout.mjs main --only project
 - **Bağlam kovaları:** `context[i].at` zaman çizelgesi kovalarının başlangıcıdır. İstek olmayan kovada nokta yoktur; çizgi orada kesilmeli mi yoksa son değeri taşımalı mı, karar verilmeli (bağlam bir durumdur).
 - **Compact anı** kova ortasına düşebilir: işaret kovaya değil kendi anına çizilmeli.
 - **Sentetik veritabanı:** compact ve bağlam görmek için yeniden üretilmeli (`gen_synthetic --end-now`). Eski veritabanlarında bağlam serisi var, compact yok.
+
+### 18l-b — arayüz (2026-11-30)
+
+**Yapılanlar**
+
+- **Kararlar:** dört kullanıcı kararı (yukarıda), ADR-084.
+- **Oturum grafiği** (`sessions/StoryChart.svelte`, `CostBars.svelte`'nin yerine, tembel):
+  - Tek canvas: maliyet çubukları, basamaklı bağlam çizgisi, compact işaretleri (dolu otomatik, içi boş elle; tepe `pre_tokens`), en çok 6 alt ajan satırı.
+  - Ortak ipucu bir zaman damgasına bağlı, canlı yenilemede kapanmaz. Klavye ← → Home End Escape; Enter ilk çalışan alt ajana gider. `aria-live` okuma.
+  - Kapsam `none` iken şeridin yerinde aynı yükseklikte not; `partial` iken kartta not.
+  - Alt ajan çubuğu "Alt ajanlar" kartındaki satıra kaydırır ve odaklar.
+  - Yerleşim sabitleri ve okuma yardımcıları `sessions/view.ts`'te (`STORY`, `storyLayout`, `contextAt`, `axisCount` …).
+  - Başlık okumalarına "Compact" eklendi.
+- **Proje ayrıntısı:**
+  - Etkinlik kartı (`projects/ActivityChart.svelte`, tembel): aileye göre yığılı, maliyet · token seçicisi, tıklama listeyi `span` ile süzer. En yeni çubuk her zaman etiketli.
+  - Dallar kartı: 8 dal bağlantı, "Diğer N dal", "Dal yok", not.
+  - İki kartın verisi `get_project`'i beklemeden paralel gelir (`loadSide`), yer tutucular aynı yükseklikte.
+- **Oturum listesi:** `filter.ts`'e `branch` ve `span`, URL'de yazılıp okunur; `showsImpact` saat ve gün süzgecinde etkiyi gizler. Gün ve dal etiketleri. Dışa aktarmanın kapsam satırı günü söyler.
+- **Dil parçaları (ADR-084):** `pages/main/catalog-{en,tr}.ts`, `initI18nLazy`, `boot()` artık `Promise` döner; `check-bundle-size.mjs` büyük dil parçasını sayar.
+- **`ChartTooltip`:** boş değerli satır artık fazladan ızgara satırı açmıyor (önceden var olan hata; not satırları iki satır yükseklik alıyordu).
+- **Galeri:** oturumda bağlam serisi, otomatik ve elle compact, ikinci alt ajan satırı ve bir yerleşmeyen alt ajan; projede 30 günlük etkinlik ve dal örneği.
+
+**Doğrulama**
+
+- `pnpm check:all` temiz: Rust 678 + 110 test, frontend 353 test (yeni: `lib/i18n/lazy.test.ts`, `filter.test.ts` dal/gün, `sessions/view.test.ts` şeritler ve eksen, `projects/view.test.ts` etkinlik).
+- Paket: ilk yükleme 94,2 KB, toplam 230,2 KB, panel 47,8 KB. Ayrıntılar `docs/perf/2026-11-30-session-story-ui.md` içinde.
+- Bench yeniden koşulmadı: çekirdek bu bölümde değişmedi, 18l-a ölçümleri geçerli.
+- Düzen denetimi: oturum ayrıntısı 0 bulgu; proje ayrıntısında yalnızca 900×600'de gömülü listedeki tasarım gereği başlık kısaltmaları. Kayma yok.
+- Elle (taşınabilir kopya, CDP): gün ve dal tıklamalarında özet satırı çubuk ve tablo satırıyla aynı; tablo ve etkinlik toplamları başlıkla 0,01 $ yuvarlama farkı içinde.
+
+**Sapmalar**
+
+- **Paket bütçesi** ilk denemede aşıldı (101,5 KB). Kullanıcı kararıyla dil parçalarına geçildi (ADR-084).
+- **Şeritler arası boşluk** 14 px yerine 18 px: düzen denetiminde bağlam ekseninin üst etiketi maliyet ekseninin "0" etiketine değiyordu.
+
+**Açık konular**
+
+- `locales/en/gallery.ftl` içinde `gallery-sessions` iki kez tanımlı (13. ve 19. satır); galeride konsol hatası verir. Bu adımdan önce de vardı.
+- Liste sorgusu saat ve gün süzgecinde `weekly_percent`'i hâlâ hesaplıyor. Arayüz göstermiyor; çekirdekte atlanabilir.
+- Galerideki gömülü proje listesi URL'yi izlemez (`query=""`); gün ve dal etiketleri galeride görünmez, gerçek uygulamada denetlendi.

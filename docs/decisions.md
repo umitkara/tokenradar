@@ -2224,3 +2224,25 @@
   - Bağlam yüzdesi: pencere boyutu transcript'te yok.
   - Olay başına dal: şema değişikliği ve yeniden okuma gerektirir. Kapsam dışıdır.
   - `HEAD`'i ayrı bir dal olarak göstermek: tablonun en büyük satırı gerçek bir dal olmazdı.
+
+### ADR-084 — Ana pencere yalnızca açıldığı dilin metinlerini yükler
+
+**Durum:** Kabul edildi (2026-11-30, Adım 18l-b). Kullanıcı kararı: "Yalnızca etkin dil".
+
+- **Bağlam:**
+  - Ana pencerenin ilk yükleme bütçesi 100 KB gzip JS'dir (ADR-075). 18l-b'nin yeni metinleriyle ilk yükleme 101,5 KB'ye çıktı.
+  - Fluent dosyaları (`common`, `panel`, `main`) iki dilde de giriş paketinin içindeydi. Kullanıcı aynı anda yalnızca birini görür.
+- **Karar:**
+  - Ana pencerenin metinleri dil başına ayrı bir parçadır (`pages/main/catalog-en.ts`, `catalog-tr.ts`). `catalog.ts` yalnızca yükleyicileri tutar.
+  - `boot()` açılış dilini yükler, sayfa ondan sonra bağlanır. İlk çizim çevrilmiş gelir, kimlik görünmez.
+  - Dil değişince öbür dilin parçası o an yüklenir. Yüklenene kadar sayfa eski dilde kalır. Sonraki bir değişiklik yavaş bir yüklemeyi geçersiz kılar.
+  - Tembel sayfaların `extendI18n` ile eklediği metinler yüklemeden sonra da korunur.
+  - Yükleme başarısız olursa sayfa yine bağlanır, metin yerine kimlik görünür.
+  - Panel ve öbür küçük pencereler değişmez: metinleri hâlâ girişin içindedir.
+  - `check-bundle-size.mjs` ilk yüklemeye girişi, büyük olan dil parçasını ve açılış sayfasını sayar.
+- **Bedel:**
+  - Dil değişikliği ilk seferde bir parça yüklemesi bekler. Yerel dosyadan okunduğu için gecikme fark edilmez.
+  - Testler katalogu doğrudan `catalog-en`/`catalog-tr` modüllerinden kurar.
+- **Alternatifler:**
+  - Tarih ve dışa aktarma kodunu tembelleştirmek: kazanç küçük ve her yeni metinle bütçe yeniden aşılırdı.
+  - Bütçeyi yükseltmek: ADR-075'in sınırı başlangıç süresi içindir. Kullanılmayan dili taşımak için yükseltilmez.

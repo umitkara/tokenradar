@@ -14,6 +14,8 @@ All notable changes to TokenRadar are recorded here. The format follows
 
 ### Added
 
+- Sessions: the chart is now **Over time**. Under the cost bars it draws the main session's context size as a stepped line, each compaction (filled for automatic, hollow for `/compact`) and when each subagent ran. One tooltip reads all three for the same moment, also with the keyboard (←/→, Home/End). Clicking a subagent bar jumps to it in the list.
+- Projects: an **Activity** card shows cost or tokens per day (per week for ranges over 92 days) by model family; click a day to list only its sessions. A **Branches** card lists cost per git branch; click a branch to filter the sessions to it. Both filters are links (`span=`, `branch=`) and exports follow them.
 - Patterns: the heat map can be read with the keyboard (arrow keys, Home/End), and a cell opens the sessions of that weekday and hour. The model mix can show cost instead of share, and a week opens its weekly window.
 - Windows: the drawer steps to the previous or next window (also with ← and →), says which sessions caused the peak (≈), and exports that one window. The list can be filtered by limit.
 - Overview: scoped weekly limits (e.g. Fable) can be added to the chart from its legend. A click on the weekly chart opens that week's window.

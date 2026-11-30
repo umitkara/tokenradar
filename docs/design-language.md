@@ -155,6 +155,18 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - İpucu: kovanın zamanı ve aile başına maliyet. Grafiğin altındaki açıklama aileleri toplam maliyetleriyle adlandırır; aile içindeki modeller açıklamanın ipucundadır.
 - uPlot değil canvas: yığılmış çubuk için ayrı bir eklenti gerekirdi.
 
+### Oturum hikâyesi grafiği (Adım 18l, ADR-083)
+
+- Maliyet grafiğinin yerini alır, başlığı "Zaman içinde"dir. Tek canvas üç şeridi aynı zaman ekseninde çizer: üstte maliyet çubukları (120 px), 18 px boşluk, bağlam şeridi (64 px), altında alt ajan satırları (her biri 6 px, araları 3 px, en çok 6 satır), en altta saat ekseni.
+- **Bağlam çizgisi** `--text-2`, 1,5 px, basamaklıdır: değer kovanın başında değişir ve isteksiz kovalardan bir sonraki isteğe kadar taşınır (kullanıcı kararı; bağlam bir durumdur). Taşınan değer ipucunda "taşındı" diye yazılır. Eksen token cinsindendir (`chart-axis-count`: "200 bin", "1,2 Mn"), iki adımda bir etiket.
+- **Compact işaretleri** kendi anlarında dikey 1 px çizgi ve 3 px yarıçaplı yuvarlaktır; yuvarlak `pre_tokens` yüksekliğindedir. Otomatik compact dolu, elle compact içi boş (`--surface-1` dolgu, `--text-2` çerçeve). Değeri olmayan işaret tabandadır.
+- **Alt ajan çubukları** renk taşımaz: `--text-2` %70 (oklab). Tıklama ya da Enter "Alt ajanlar" kartındaki satıra kaydırır ve odaklar; satır vurgu kenarlığı ve zemini alır. Altı satıra sığmayanlar açıklamada "ve N alt ajan daha" olarak sayılır. Hiç satır yokken yalnızca zamanı bilinmeyen alt ajanlar varsa açıklama bunu söyler.
+- **Ham olay kapsamı:** kapsam `none` ise bağlam şeridinin yerinde aynı yükseklikte kesikli çerçeveli not durur, sayfa kaymaz. `partial` ise kartın altındaki not eski kısmın çizilmediğini söyler.
+- **İpucu** imlecin altındaki an için üç şeridi birlikte okur: kova zamanı, aile maliyetleri, bağlam, o kovadaki compact'lar ve çalışan alt ajanlar (en çok 3, kalanı sayılır). İpucu bir zaman damgasına bağlıdır; canlı oturumun 10 sn'lik yenilemesi onu kapatmaz.
+- **Klavye:** grafik odaklanabilir (`role="application"`, görünmez tuş açıklaması `aria-describedby` ile). ← → bir kova, Home/End uçlar, Escape kapatır. İpucu metni `aria-live` ile okunur.
+- Açıklama: aileler toplamlarıyla, limit çizgisi, "Bağlam", görülen compact türleri, "Alt ajanlar".
+- Grafik kodu tembel yüklenir (`import("./StoryChart.svelte")`); beklerken aynı yükseklikte iskelet durur.
+
 ### Oturum listesi (Adım 16a)
 
 - Sabit 44 px satır, yalnızca görünen satırlar ve her yanda 6 satır tampon çizilir. Kart içinde kendi kaydırma alanı; başlık satırı sabittir.
@@ -223,12 +235,14 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - Yan yana iki kart: model karışımı (Genel Bakış'taki büyüklük listesi; değer "maliyet · token") ve token kırılımı. Altında tam genişlikte en pahalı 5 oturum: başlıklar uzun olduğu için üçüncü sütuna sıkıştırılmaz. Oturumlar tek ızgarada durur, böylece sayı sütunları hizalı kalır. Payı olmayan oturumda sütun boş kalmaz, `–` yazar (Adım 18j).
 - Yan yana kartlar kendi içeriklerinin boyundadır (`align-items: start`, Adım 18j); kısa olan komşusunun boyuna uzayıp yarısı boş kalmaz. Oturum ayrıntısı ve Örüntüler'deki kart çiftleri de böyledir.
 - Altta projeye kilitli oturum listesi: proje seçici, satırlardaki proje adı ve aralık seçicisi gizlidir (aralık sayfanın üstündekidir), filtreler bu sayfanın URL parçasında durur.
+- **Etkinlik kartı (Adım 18l, ADR-083):** "Haftalık etki"nin üstündedir ve aralık seçiciyi izler. Yerel günlerde, aralık 92 günden uzunsa haftalarda model ailesine göre yığılı çubuklar (160 px), renkler oturum grafiğindeki ailelerle aynı. Köşede "API karşılığı · Token" seçicisi (`Segmented`). Tarih etiketleri sağdan sayılır; en yeni çubuk her zaman etiketlidir, kenara yakınsa etiket kenarda biter. İpucu: tarih ya da hafta aralığı, aile değerleri, toplam ve "tıklayınca süzer" ipucu. Tıklama, Enter ya da Boşluk listeyi o çubuğun aralığına süzer; seçili çubuk `--accent` %16 zemin ve alt çizgi alır, ikinci tıklama kaldırır. ← → Home End çubuklar arasında gezer. Kart başlığı bekletmez: veri ayrı gelir, beklerken aynı yükseklikte iskelet durur.
+- **Dallar kartı:** dal · oturum · API karşılığı · token · son etkinlik tablosu. En pahalı 8 dal bağlantıdır; tıklama listeyi o dala süzer, seçili satır vurgulanır, ikinci tıklama kaldırır. Ardından tıklanamayan "Diğer N dal" satırı (`--text-2`), sonra "Dal yok" (ipucu: git deposu dışında ya da ayrık HEAD). Altındaki not, oturum içinde dal değişirse maliyetin son dala yazıldığını söyler. Projede hiç dal yoksa kart gösterilmez.
 
 ### Oturum ayrıntısı (Adım 18h, ADR-078)
 
 - Başlığın altında `--type-caption` iki satır: "Başlangıç … · son etkinlik …" ve oturum kimliği (mono).
 - **Eylem satırı (Adım 18k, ADR-081):** "Devam et" sayfanın tek dolu (`primary`) düğmesidir; ardından "Terminalde aç", "Klasörü aç", "Kimliği kopyala" ve "Devam komutunu kopyala" metin düğmeleri gelir. Çalışan oturumda ve transcript'i silinmiş oturumda "Devam et" kapalıdır ve ipucu nedenini söyler. Sonuç satırın sonunda durur (`role="status"`). Kopyalanan komut yalnızca kimliği taşır (`claude --resume <kimlik>`).
-- Okumalar: maliyet, token, etkin süre (ilk ve son etkinlik arası ipucunda), istek, istek başına maliyet, alt ajan (Adım 18k).
+- Okumalar: maliyet, token, etkin süre (ilk ve son etkinlik arası ipucunda), istek, istek başına maliyet, alt ajan (Adım 18k), compact (Adım 18l).
 - Yan yana iki kart: token kırılımı (büyüklük listesi, altında "Çıktının içinde düşünme" satırı ve tam toplam) ve model tablosu (model · maliyet · token · istek, en pahalı önce). Ham olayları saklama süresinden eski olan oturumda düşünme `–` yazar ve ipucu nedenini söyler.
 - Tablolarda ad sütunu boş genişliği alır; sayı sütunları metinleri kadardır ve satırın sonunda yan yana durur (Adım 18j).
 - Alt ajanlar maliyete göre sıralıdır; her satırın sonunda başlangıç saati ve süre (`01:22 · 31 dk`) vardır, tam zamanlar ipucundadır.
@@ -268,6 +282,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **Tempo grafiğine tıklama:** imlece en yakın çizginin (bu hafta, önceki bir hafta ya da kapsamlı limit) penceresini açar. İpucunun son satırı neyin açılacağını söyler; imleç yalnızca o zaman el işaretine döner. Bant kenarları tıklanmaz.
 - **Isı haritası klavyeyle:** ARIA ızgarası, tek sekme durağı. Oklar hücreler arasında, Home/End satır başı ve sonuna, Ctrl+Home/End ilk ve son hücreye gider. Kenarda ok tuşu sayfayı kaydırmaz, olduğu yerde kalır. Odaklanan hücre üzerine gelinen gibi çerçevelenir ve okuma satırını günceller. Enter, boşluk ya da tıklama, kullanımı olan hücrede o gün ve saatin oturumlarını açar; boş hücre bağlantı değildir.
 - **Saat dilimi etiketi:** oturum listesinde filtre satırının altında kaldırılabilir bir etiket ("Çar 14:00–15:00", × ile; kısa gün adı). Filtre açıkken etki sütunu ve ona göre sıralama yoktur: pay saate bölünemez.
+- **Gün ve dal etiketleri (Adım 18l):** aynı yerde. Gün etiketi çubuğun aralığını yazar ("1 Kas 2026", haftada "3–9 Kas 2026"); açıkken etki sütunu gizlidir, pay güne bölünmez. Dal etiketi dal adını ya da "Dal yok"u yazar; etki gösterilir. URL: `span=<baş>-<son>` (ms), `branch=<ad>`, "Dal yok" için `branch=-`. Dışa aktarmanın kapsam satırı gün aralığını söyler.
 - **Çekmecede gezinme:** eylem satırı panelin altında sabittir: Önceki · Sonraki · Dışa aktar… · Kapat. `←` `→` da aynı işi yapar; bir düğme, alan ya da iç içe iletişim kutusu odaktayken yapmaz. Yeni pencere yerinde yüklenir, içerik gelirken düzen kaymaz (`aria-busy`). Kenardaki pencerede ilgili düğme devre dışıdır.
 - **Tepe cümlesi:** çekmece başlığının altında tek satır, `≈` ile: en büyük payı alan oturum ya da proje ve en büyük üç oturumun toplamdaki payı. Atıf düşük güvenliyse soluk yazılır; tahmini pencerede yoktur.
 - **Model karışımı:** kartın köşesinde "Pay · Maliyet" seçici. Maliyette yığın dolar cinsindendir, sol üstte en yüksek haftanın değeri yazar. Bir haftaya tıklama o haftayla en çok örtüşen haftalık pencereyi açar; okuma satırı açılacak pencerenin kendi tarihlerini söyler, çünkü pencere sıfırlamadan sıfırlamaya koşar.

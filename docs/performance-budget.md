@@ -52,9 +52,9 @@
 | Installer (NSIS) | ≤ 12 MB |
 | `tokenradar-app.exe` | ≤ 15 MB. Adım 11b: 12,04 MiB. Adım 12o: 13,81 MiB (`lzma-rust2`, `ttf-parser`, +314 KiB). Adım 18: 14,22 MiB (DirectWrite/Direct2D/WIC özellikleri dahil). Adım 17b: `opt-level = 3` ile 16,05 MiB (aşım); ADR-072 profiliyle 12,91 MiB |
 | `tokenradar.exe` (CLI) | ≤ 3 MB. Adım 07: 2,95 MiB. Adım 11b: doctor ile `--release` 3,14 MiB; `release-cli` profili (`opt-level = "s"`, ADR-034) ile 2,17 MiB. Adım 12c: 2,21 MiB. Adım 12i: 2,30 MiB. Adım 12k: 2,33 MiB (`unicode-width`, +28,5 KiB). Adım 12m: 2,35 MiB. Adım 12n: 2,37 MiB. Adım 12o: 2,37 MiB (+1,5 KiB). Adım 12p: 2,37 MiB (simge setleri ve iki bar stili, +5 KiB). Adım 12q: 2,51 MiB, main 2,46 MiB (yeni payload alanları, sekiz öğe, on bir biçim, +52 KiB) |
-| Frontend bundle (panel sayfası, gzip) | ≤ 60 KB JS + ≤ 15 KB CSS. Adım 18c: 45,8 KB JS, 5,9 KB CSS |
-| Frontend bundle (ana pencere, ilk yükleme, gzip) | ≤ 100 KB JS: giriş + açılabileceği beş analiz sayfasından her biri ayrı ayrı (ayarlar geri yüklenmez, ADR-075). Adım 18e başı: en ağırı Pencereler 87,6 KB, Genel Bakış 84,9 KB. Adım 18e sonu: Pencereler 89,4 KB |
-| Frontend bundle (ana pencere, toplam, gzip) | ≤ 240 KB JS: giriş + tüm tembel sayfalar, ayarlar dahil (ADR-075; önceki tek sınır 180 KB idi). Adım 17b: 124,8 KB. Adım 18c: 177,8 KB (ADR-073). Adım 18e başı: 179,2 KB, sonu: 182,6 KB |
+| Frontend bundle (panel sayfası, gzip) | ≤ 60 KB JS + ≤ 15 KB CSS. Adım 18c: 45,8 KB JS, 5,9 KB CSS. Adım 18l-b: 47,8 KB JS, 6,0 KB CSS |
+| Frontend bundle (ana pencere, ilk yükleme, gzip) | ≤ 100 KB JS: giriş + açılabileceği beş analiz sayfasından her biri ayrı ayrı (ayarlar geri yüklenmez, ADR-075). Adım 18e başı: en ağırı Pencereler 87,6 KB, Genel Bakış 84,9 KB. Adım 18e sonu: Pencereler 89,4 KB. Adım 18l-b: dil başına metin parçası, ilk yükleme yalnızca açılış dilini sayar (ADR-084); en ağırı Genel Bakış 94,2 KB (ayrım olmadan 101,5 KB) |
+| Frontend bundle (ana pencere, toplam, gzip) | ≤ 240 KB JS: giriş + tüm tembel sayfalar, ayarlar dahil (ADR-075; önceki tek sınır 180 KB idi). Adım 17b: 124,8 KB. Adım 18c: 177,8 KB (ADR-073). Adım 18e başı: 179,2 KB, sonu: 182,6 KB. Adım 18l-b: 230,2 KB |
 | Veritabanı büyümesi | ≤ 30 MB/ay (referans kullanım). Ham olaylar 90 gün sonra silinir, `usage_5m` kalıcıdır. |
 | Loglar | ≤ 20 MB toplam |
 
