@@ -88,6 +88,8 @@ pub struct Summary {
     pub roots: usize,
     pub subagents: usize,
     pub events: usize,
+    /// Main sessions with at least one compaction.
+    pub compacts: usize,
     pub raw_kept: u64,
     pub snapshots: usize,
     pub windows: usize,
@@ -222,11 +224,8 @@ pub fn generate(path: &Path, p: &Params) -> Summary {
         let duration = rng.range(15 * MIN, 4 * HOUR).min(end - t0 - MIN);
         let n = (mean * (0.2 + 1.6 * rng.unit())).max(20.0) as usize;
         let main_model = *rng.pick(&[(0usize, 0.6), (1, 0.2), (2, 0.15), (3, 0.05)]);
-        let mut spec = SessionSpec::new(
-            account,
-            format!("{:08x}-synthetic-{i:05}", rng.next() as u32),
-            SessionKind::Main,
-        );
+        let uuid = format!("{:08x}-synthetic-{i:05}", rng.next() as u32);
+        let mut spec = SessionSpec::new(account, uuid.clone(), SessionKind::Main);
         spec.project_id = Some(projects[(rng.unit().powi(2) * p.projects as f64) as usize]);
         spec.title = (rng.unit() < 0.8).then(|| SessionTitle {
             text: format!("Synthetic task {i}"),
@@ -234,7 +233,15 @@ pub fn generate(path: &Path, p: &Params) -> Summary {
         });
         spec.first_ts = Some(Timestamp::from_millis(t0));
         spec.last_ts = Some(Timestamp::from_millis(t0 + duration));
-        spec.git_branch = Some("main".into());
+        // Branches without drawing from `rng`, so the rest of the data stays as it was: half on
+        // main, some topic branches, and `HEAD` or none as outside a git repository (ADR-083).
+        spec.git_branch = match i % 10 {
+            0..=4 => Some("main".into()),
+            5 | 6 => Some(format!("feat/topic-{}", i % 13)),
+            7 => Some(format!("fix/issue-{}", i % 5)),
+            8 => Some("HEAD".into()),
+            _ => None,
+        };
         spec.cc_version = Some("2.5.0".into());
         spec.entrypoint = Some("cli".into());
         let root = w.upsert_session(spec).expect("session");
@@ -257,14 +264,30 @@ pub fn generate(path: &Path, p: &Params) -> Summary {
                 trees.push((sub, *rng.pick(&[(2usize, 0.7), (3, 0.3)]), share.max(5)));
             }
         }
+        // The main session's context grows by a session-specific step per request and drops
+        // after a compaction (Step 18l); every fifth session compacts by hand.
+        let growth = 300 + (i as u64 % 7) * 150;
+        let mut context: u64 = 20_000;
+        let mut compacts: Vec<(i64, u64)> = Vec::new();
         for (session, model, count) in trees {
             for e in 0..count {
                 let at = t0 + (e as i64 * duration) / count as i64 + rng.range(0, 20_000);
+                let input = rng.range(1, 50) as u64;
+                let output = rng.range(100, 3_000) as u64;
+                let mut cache_read = rng.range(20_000, 150_000) as u64;
+                if session == root {
+                    if context > 160_000 {
+                        compacts.push((at.min(end - 1) - 1, context));
+                        context = 25_000;
+                    }
+                    cache_read = context;
+                    context += growth;
+                }
                 let usage = Usage {
                     tokens: TokenCounts {
-                        input: rng.range(1, 50) as u64,
-                        output: rng.range(100, 3_000) as u64,
-                        cache_read: rng.range(20_000, 150_000) as u64,
+                        input,
+                        output,
+                        cache_read,
                         cache_w5m: rng.range(0, 5_000) as u64,
                         cache_w1h: 0,
                         thinking: 0,
@@ -286,6 +309,27 @@ pub fn generate(path: &Path, p: &Params) -> Summary {
                     flush(&mut batch);
                 }
             }
+        }
+        if !compacts.is_empty() {
+            let trigger = if i % 5 == 0 { "manual" } else { "auto" };
+            w.call(move |c| {
+                let mut stmt = c.prepare_cached(
+                    "INSERT INTO compact_events (uuid, session_uuid, at, trigger, pre_tokens)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                )?;
+                for (j, (at, pre)) in compacts.iter().enumerate() {
+                    stmt.execute(rusqlite::params![
+                        format!("{uuid}-compact-{j}"),
+                        uuid,
+                        at,
+                        trigger,
+                        *pre as i64
+                    ])?;
+                }
+                Ok(())
+            })
+            .expect("compacts");
+            summary.compacts += 1;
         }
     }
     flush(&mut batch);

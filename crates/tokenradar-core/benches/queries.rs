@@ -62,6 +62,23 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
     .expect("sessions")
     .items[0]
         .id;
+    // The most expensive session of the last month: its raw events are kept, so the context
+    // series is drawn (Step 18l).
+    let recent = queries::list_sessions(
+        store,
+        ctx,
+        &SessionFilter {
+            range: Some(month),
+            ..SessionFilter::default()
+        },
+        SessionSort::Cost,
+        None,
+        Some(1),
+        &[],
+    )
+    .expect("sessions")
+    .items[0]
+        .id;
     // The default temporary-folder patterns, with a made-up %TEMP%.
     let temp = queries::temp_like_patterns(
         &tokenradar_core::config::DEFAULT_TEMP_DIRS.map(str::to_owned),
@@ -212,6 +229,12 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
             }),
         ),
         (
+            "get_session/recent",
+            Box::new(move || {
+                black_box(queries::get_session(store, ctx, recent, &[]).expect("q"));
+            }),
+        ),
+        (
             "get_session_impact",
             Box::new(move || {
                 black_box(queries::get_session_impact(store, ctx, SessionId(top.0)).expect("q"));
@@ -279,6 +302,63 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
             "get_project/month",
             Box::new(move || {
                 black_box(queries::get_project(store, ctx, busiest, Some(month), &[]).expect("q"));
+            }),
+        ),
+        (
+            "project_activity/all",
+            Box::new(move || {
+                black_box(queries::project_activity(store, ctx, busiest, None).expect("q"));
+            }),
+        ),
+        (
+            "project_activity/month",
+            Box::new(move || {
+                black_box(queries::project_activity(store, ctx, busiest, Some(month)).expect("q"));
+            }),
+        ),
+        (
+            "project_branches/all",
+            Box::new(move || {
+                black_box(queries::project_branches(store, ctx, busiest, None).expect("q"));
+            }),
+        ),
+        (
+            "project_branches/month",
+            Box::new(move || {
+                black_box(queries::project_branches(store, ctx, busiest, Some(month)).expect("q"));
+            }),
+        ),
+        (
+            "list_sessions/branch_project",
+            Box::new(move || {
+                let f = SessionFilter {
+                    project: Some(busiest),
+                    branch: Some(queries::BranchFilter::NoBranch),
+                    ..SessionFilter::default()
+                };
+                black_box(
+                    queries::list_sessions(store, ctx, &f, SessionSort::Cost, None, None, &[])
+                        .expect("q"),
+                );
+            }),
+        ),
+        (
+            "list_sessions/span_day",
+            Box::new(move || {
+                let day = queries::local_day_start(ctx.zone, now);
+                let f = SessionFilter {
+                    range: Some(month),
+                    project: Some(busiest),
+                    span: Some(TimeRange::new(
+                        Timestamp::from_millis(day.as_millis() - DAY),
+                        day,
+                    )),
+                    ..SessionFilter::default()
+                };
+                black_box(
+                    queries::list_sessions(store, ctx, &f, SessionSort::Cost, None, None, &[])
+                        .expect("q"),
+                );
             }),
         ),
         (
