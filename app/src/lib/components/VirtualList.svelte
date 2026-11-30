@@ -109,8 +109,10 @@ let hovered = $state<number | null>(null);
 let grid: HTMLDivElement;
 /** When Shift+F10 last opened a menu: the `contextmenu` event that follows it is the same. */
 let keyMenuAt = 0;
-// The menu button's column comes last, after the caller's.
-const template = $derived(onmenu ? `${columns} 24px` : columns);
+// The menu button's column comes last, after the caller's. Its track is the 24 px button less
+// the column gap, which the cell reaches back into (`.menu-cell`), so the menu costs the name
+// and path columns 24 px instead of 36.
+const template = $derived(onmenu ? `${columns} calc(24px - var(--space-3))` : columns);
 
 const range = $derived(visibleRange(scrollTop, viewport, rowHeight, items.length, OVERSCAN));
 const slice = $derived(items.slice(range.start, range.end));
@@ -392,7 +394,8 @@ export function reset() {
   }
   .menu-cell {
     display: flex;
-    justify-content: center;
+    justify-content: flex-end;
+    margin-inline-start: calc(-1 * var(--space-3));
   }
   .menu-button {
     width: 24px;
