@@ -2078,3 +2078,71 @@
   - Ana pencerede pay yaklaşık 17 px'ten 12 px'e indi; içerik o kadar genişledi.
   - Bir kaydırma alanına `scrollbar-width` ya da `scrollbar-color` yazmak ortak çubuğu o öğede kapatır.
   - Kurulu WebView2'de, yüksek kontrastta ve %150 ölçekte elle görülmedi; galeride (Edge, açık ve koyu tema) görüldü.
+
+### ADR-081 — Eylemler ve eksik sayılar: etkin süre, istek sayısı, düşünme, terminal ve oturuma devam
+
+**Durum:** Kabul edildi (2026-11-30, Adım 18k). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı. "Spike" maddeleri o kararların uygulanış biçimidir ve ölçümle seçildi.
+
+- **Bağlam:**
+  - Oturum ve proje sayfaları elde olan bazı sayıları göstermiyordu: etkin süre, istek sayısı, düşünme token'ı, projede etkin gün.
+  - Eylemler yalnızca ayrıntı sayfasındaydı ve kopyalamayla sınırlıydı. Uygulama hiçbir zaman kullanıcının gördüğü bir süreç başlatmamıştı.
+  - "Süre" sütunu ilk ve son etkinlik arasını gösteriyordu. Bir gece açık kalan oturum, saatlerce çalışan bir oturumla aynı görünüyordu.
+- **Karar:**
+  - **Etkin süre (kullanıcı kararı):**
+    - Oturum ağacında (alt ajanlar dahil) kullanım olan farklı 5 dakikalık dilimlerin sayısı × 5 dk.
+    - Kalıcı `usage_5m` tablosundan sayılır, bu yüzden ham olayları silinmiş eski oturumlarda da vardır.
+    - Aynı dilimde ana oturum ve alt ajan birlikte çalıştıysa dilim bir kez sayılır.
+    - `≈` taşımaz, çünkü bir tahmin değil tanımlı bir sayımdır. Tanımı ipucu söyler.
+    - Aralık filtresi açıkken yalnızca aralığı sayar.
+  - **"Süre" sütunu etkin süredir (kullanıcı kararı):** başlık "Etkin süre" olur ve sıralama bu değere göre yapılır. İlk ve son etkinlik arası ipucunda ve ayrıntıda kalır. Bu madde ADR-078'deki "Süre" sıralamasının yerini alır.
+  - **İstek sayısı (kullanıcı kararı):**
+    - Değer `usage_5m.events` toplamıdır: tekilleştirilmiş model yanıtları, alt ajanlar ve advisor çağrıları dahil (ADR-026).
+    - Ayrıntıda başlık okuması ve model tablosunda sütun olarak görünür. "İstek başına maliyet" yalnızca ayrıntıdadır.
+    - Listede ayrı sütun olmaz; değer token ipucuna eklenir.
+  - **Düşünme token'ı (kullanıcı kararı):**
+    - Token kartında çıktının alt kalemidir.
+    - Yalnızca ham olaylardan sayılır. Oturumun başı saklama sınırından eskiyse değer `–` yazar ve ipucu nedenini söyler.
+    - Şema değişmez.
+  - **Web arama ve web fetch sayıları gösterilmez (kullanıcı kararı):**
+    - Salt-okunur veri denetimi (2026-11-30): `server_tool_use.web_search_requests` ve `web_fetch_requests` her yanıtta var, ama değerleri hep 0. Oysa onlarca transcript'te `WebSearch` ve `WebFetch` araçları kullanılmış.
+    - Claude Code bu araçları ana kaydın sayacına yansıtmıyor: fetch yerelde çalışıyor, arama ayrı bir istekte gidiyor.
+    - Bu sayacı göstermek, ölçüm gibi görünen yanlış bir sayı yazmak olurdu. İndeksleyici alanı okumayı sürdürür; sayaç bir gün dolarsa yeniden bakılır.
+  - **Proje okumaları (kullanıcı kararı):**
+    - "Etkin gün": aralıkta kullanım olan yerel gün sayısı.
+    - "Oturum başına": aralıktaki maliyet ÷ oturum sayısı.
+    - "İlk görülme": tüm zamanlar için, yolun altındaki açıklama satırında.
+  - **Başlatıcı (kullanıcı kararı):**
+    - İki eylem vardır: "Terminalde aç" (klasörde) ve "Devam et" (`claude --resume <kimlik>`). Yeni oturum başlatma düğmesi yoktur.
+    - Windows Terminal varsa o, yoksa yeni bir konsol penceresi kullanılır. Bunun için ayar yoktur.
+    - Çalışan oturumda ya da transcript'i silinmiş oturumda "Devam et" kapalıdır. Denetim çekirdekte yeniden yapılır.
+  - **Devam klasörü (kullanıcı kararı):** oturumun ilk klasörü (`session_attrs` içindeki en eski `cwd`); yoksa proje yolu.
+    - Veri denetimi bunu doğruladı. Ana oturumların %99'unda en eski `cwd` proje yoluna eşit. Ayrışan 7 oturumda transcript en eski `cwd`'nin klasöründe duruyor, proje yolunun klasöründe değil. Claude Code oturumu orada arar.
+  - **Güvenlik (kullanıcı kararı, ADR-068'in devamı):**
+    - Ön yüz yol ya da komut göndermez. Komutlar yalnızca oturum ya da proje kimliği alır.
+    - Yol ve oturum kimliği veritabanından okunur. Kimlik `[A-Za-z0-9-]` dışında karakter taşıyorsa reddedilir.
+    - Argümanlar dizi olarak geçer; kabuk dizgisi kurulmaz.
+  - **Satır menüsü (kullanıcı kararı):**
+    - Sağ tık, Shift+F10 ve etkin ya da üzerine gelinen satırdaki `⋯` aynı menüyü açar.
+    - Oturum menüsü: Aç · Devam et · Terminalde aç · Klasörü aç · Kimliği kopyala · Devam komutunu kopyala · Projeyi aç.
+    - Proje menüsü: Aç · Terminalde aç · Klasörü aç · Yolu kopyala · Oturumlarını listele.
+    - ARIA `menu` rolündedir. Menü kapanınca odak satıra döner.
+  - **Ayrıntı sayfasında eylem satırı (kullanıcı kararı):** eylemler başlığın altında tek satırda durur. "Devam et" düğme görünümündedir, ötekiler metin düğmesidir.
+  - **Devam komutunu kopyala değişmez (kullanıcı kararı):** yalnızca kimliği taşır.
+  - **Dışa aktarma (kullanıcı kararı):** oturum dosyasına `active_ms` ve `requests`, proje dosyasına `active_days` eklenir. CSV'de bu sütunlar sona eklenir; JSON biçim sürümü artmaz.
+- **Spike (2026-11-30, Windows 11, Windows Terminal 1.25):**
+  - `%LOCALAPPDATA%\Microsoft\WindowsApps\wt.exe` bir uygulama yürütme takma adıdır. Yine de `Path::is_file()` doğru sonuç verir ve `CreateProcess` onu doğrudan çalıştırır.
+  - Aşağıdaki varyantların hepsi `Çalışma klasörü ğüş İı` adlı klasörde doğru `cwd` ve argümanlarla başladı (sahte `claude` ile denendi):
+    - `wt.exe -d <klasör> <claude.exe> --resume <kimlik>`.
+    - `wt.exe -d <klasör> cmd.exe /C <claude.cmd> --resume <kimlik>`. Yolda boşluk ya da parantez olabilir.
+    - Yeni konsol (`CREATE_NEW_CONSOLE` ve `current_dir`): `.exe` doğrudan, `.cmd` ise Rust std'nin `.cmd` kaçışıyla.
+  - Klasörde `;` varsa `wt`'ye `\;` olarak verilince doğru çalıştı.
+  - `wt` üzerinden `.cmd` başlatma, yolunda `&` olunca kırıldı. Bu, iki tırnak düzeninde de oldu: `wt` komut satırını yeniden kuruyor ve `cmd` meta karakteri yorumluyor. Yeni konsol yolu aynı yolda çalıştı.
+  - **Seçilen kural:**
+    - Önce `wt.exe` aranır.
+    - `claude` bir `.cmd` ise ve yolunda `cmd` meta karakteri (`&|<>^%!"`) varsa, Windows Terminal atlanır ve yeni konsol kullanılır.
+    - Klasördeki `;` kaçırılır.
+    - `claude` PATH ve PATHEXT ile çözülür ve geçerli klasör aramaya katılmaz. Böylece projeye konmuş bir `claude.cmd` çalışmaz.
+  - Gerçek bir `claude --resume` spike'ta çalıştırılmadı, çünkü gerçek bir oturum yazardı. Uçtan uca deneme adımın sonunda kullanıcıyla yapılır.
+- **Sonuçlar:**
+  - Uygulama ilk kez kullanıcının gördüğü bir süreç başlatıyor. Başlattığı yalnızca `wt.exe`, `cmd.exe` ve PATH'te çözülmüş `claude`'dur; argümanlar veritabanından gelir.
+  - `list_sessions` sıralamasında etkin süre keyset anahtarına girer. Ölçüm `docs/perf/` altındadır.

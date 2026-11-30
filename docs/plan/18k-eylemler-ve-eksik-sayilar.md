@@ -30,7 +30,7 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
 - **Eksik sayılar:**
   - etkin süre;
   - istek sayısı ve istek başına maliyet;
-  - düşünme token'ı, web arama ve web fetch sayısı;
+  - düşünme token'ı, web arama ve web fetch sayısı (web sayıları 2026-11-30'da çıkarıldı, aşağıda);
   - projede ilk görülme, etkin gün sayısı, oturum başına ortalama.
 - **Yapılmayacaklar:**
   - Eklenen ve silinen satır sayısı ile API süresi: yalnızca statusline'dan gelir, kapsama kısmi olur.
@@ -40,7 +40,13 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
   - Proje başına bütçe uyarısı: maliyet API karşılığıdır, gerçek para değildir.
 - **Worktree'leri ana depoya bağlama kapsam dışıdır (seçildi).** Gerçek veritabanındaki salt-okunur sayım parçalanma göstermedi: `.claude\worktrees\` altındaki projelerin hiçbirinde ana oturum yoktu, hepsi alt ajan worktree'siydi ve maliyetteki payları ihmal edilebilir düzeydeydi. Ana oturumlar worktree'lerde açılmaya başlarsa yeniden bakılır.
 
-## Önerilen kararlar (kullanıcı onayı bekliyor)
+## Adım başında kararlaştırılanlar (2026-11-30)
+
+Aşağıdaki on bir öneri adımın başında kullanıcıya soruldu. Kullanıcı 1'i ve 2, 4–11'i olduğu gibi kabul etti. 3'teki web sayılarını ise salt-okunur veri denetiminden sonra çıkardı (ADR-081):
+
+- Transcript'lerde `server_tool_use` her yanıtta var, ama değeri hep 0.
+- Oysa onlarca transcript'te `WebSearch` ve `WebFetch` araçları kullanılmış.
+- Claude Code bu araçları ana kaydın sayacına yansıtmıyor. "0 arama" yazmak, ölçüm gibi görünen yanlış bir sayı olurdu.
 
 1. **Etkin sürenin tanımı:** oturum ağacında (alt ajanlar dahil) kullanım olan farklı 5 dakikalık dilimlerin sayısı × 5 dk.
    - Kalıcı `usage_5m` tablosundan gelir; ham olayları silinmiş eski oturumlarda da vardır.
@@ -49,9 +55,9 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
 2. **İstek sayısı:** `usage_5m.events` toplamı.
    - Ayrıntıda başlık okuması ve model tablosunda sütun; "istek başına maliyet" yalnızca ayrıntıda.
    - Listede ayrı sütun olmaz; token ipucuna eklenir.
-3. **Düşünme ve web sayıları:** yalnızca ham olaylar durdukça gösterilir (varsayılan 90 gün).
+3. **Düşünme sayısı:** yalnızca ham olaylar durdukça gösterilir (varsayılan 90 gün).
    - Düşünme, token kartında çıktının alt kalemidir ("Çıktının içinde düşünme").
-   - Web arama ve web fetch ayrı iki satırdır (adet). Arama maliyete dahildir, fetch ücretsizdir; ipucu bunu söyler.
+   - ~~Web arama ve web fetch ayrı iki satırdır.~~ Çıkarıldı (kullanıcı kararı, yukarıda).
    - Ham olayları kısmen ya da tamamen silinmiş oturumda değer `–` yazar ve ipucu nedenini söyler.
    - `usage_5m`'ye yeni sütun eklenmez (şema değişmez).
 4. **Proje okumaları:**
@@ -92,7 +98,7 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
 - **Çekirdek:**
   - Etkin süre: liste satırı, ayrıntı, `Duration` sıralaması.
   - İstek sayısı: ağaç toplamı ve model başına.
-  - Düşünme ve web toplamları, saklama sınırı bilgisiyle.
+  - Düşünme toplamı, saklama sınırı bilgisiyle (web sayıları çıkarıldı, ADR-081).
   - Proje: ilk görülme, etkin gün.
   - Dışa aktarma alanları.
   - Terminal ve devam komutlarının argümanlarını kuran saf işlevler (birim testli).
@@ -100,7 +106,7 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
 - **Arayüz:**
   - `RowMenu`, `⋯` düğmesi, sağ tık, Shift+F10 (oturum ve proje listeleri, proje ağacı).
   - Ayrıntı sayfalarında eylem satırı.
-  - Yeni okumalar; token kartında düşünme ve web satırları; model tablosunda istek sütunu.
+  - Yeni okumalar; token kartında düşünme satırı; model tablosunda istek sütunu.
   - "Süre" başlığı "Etkin süre" olur.
 - **Belgeler:** ADR, `design-language.md`, `CHANGELOG.md` ("Süre"nin anlamı, dışa aktarma alanları).
 
@@ -118,7 +124,7 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
 - [ ] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
 - [ ] Spike: `wt.exe` ve `claude` çözümü, boşluklu ve Türkçe karakterli yolda başlatma, klasör değiştirmiş bir oturumda devam. Sonuç ADR'ye.
 - [ ] Çekirdek: etkin süre, `Duration` sıralaması; testler ve benchmark (önce ve sonra).
-- [ ] Çekirdek: istek sayısı, düşünme ve web toplamları, proje okumaları; testler.
+- [ ] Çekirdek: istek sayısı, düşünme toplamı, proje okumaları; testler.
 - [ ] Çekirdek: argüman kurucular ve denetimler; dışa aktarma alanları.
 - [ ] Uygulama kabuğu: `open_terminal`, `resume_session`.
 - [ ] Arayüz: `RowMenu`, `⋯`, sağ tık, klavye.
@@ -132,7 +138,7 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
 - **Ağaç düzeyinde tekil sayım.** Aynı dilimde hem ana oturum hem alt ajan çalışıyorsa dilim bir kez sayılır.
 - **Zaman çizelgesinin genişleyen kovaları** (1.500 kovadan sonra) etkin süreyi etkilemez; sayım her zaman 5 dakikalık ham dilimdendir.
 - **İstek sayısı advisor çağrılarını içerir.** İndeksleyici her advisor elemanını ayrı olay yazar (ADR-026). İpucu "tekilleştirilmiş model yanıtları; alt ajanlar ve advisor çağrıları dahil" der.
-- **Kısmi saklama.** Ham olaylar saklama süresinden sonra silinir (ADR-020). Başı saklama sınırından eski olan oturumda düşünme ve web toplamı eksik çıkar: sıfır ya da kısmi değer yazılmaz, `–` yazılır.
+- **Kısmi saklama.** Ham olaylar saklama süresinden sonra silinir (ADR-020). Başı saklama sınırından eski olan oturumda düşünme toplamı eksik çıkar: sıfır ya da kısmi değer yazılmaz, `–` yazılır.
 - **`wt.exe` bir uygulama yürütme takma adıdır** (`%LOCALAPPDATA%\Microsoft\WindowsApps`, yeniden ayrıştırma noktası). Varlığı dosya sınamasıyla güvenilir biçimde anlaşılmayabilir; spike'ta denenir.
 - **`wt` komut satırında `;` alt komut ayırıcıdır.** `;` içeren bir yol ya da argüman kaçırılmalı (`\;`) ya da konsola düşülmelidir.
 - **`claude` `.exe` ya da `.cmd` olabilir.** `CreateProcess` uzantısız adı yalnızca `.exe` olarak arar.
@@ -153,7 +159,7 @@ Kullanıcı konuyu "grafikleri güzelleştirelim, etkileşimi artıralım, oturu
 - [ ] Çalışan ve transcript'i silinmiş oturumda "Devam et" kapalıdır; komut doğrudan çağrılsa da reddeder.
 - [ ] Ön yüz yol ya da komut göndermez (test).
 - [ ] İstek sayısı model tablosundaki satırların toplamına eşittir.
-- [ ] Ham olayı eksik oturumda düşünme ve web değerleri `–` görünür.
+- [ ] Ham olayı eksik oturumda düşünme değeri `–` görünür.
 - [ ] Sorgular p95 ≤ 50 ms; kaydırma ve paket bütçeleri geçer.
 
 ## Doğrulama
