@@ -2173,3 +2173,54 @@
   - Bütün liste sorguları yeniden bütçe içindedir. En yakını "Etkin süre" sıralamasıdır, ≈ 47 ms p95. Ölçümler `docs/perf/` altındadır.
   - Yazma yolu her toplu yazmada, dokunulan oturum başına bir kök okuması ve ağaç başına bir upsert ekler. `store` bench'i anlamlı bir fark göstermedi.
   - Tablo türetilmiş bir veridir. Tutarsızlık şüphesinde `usage_5m`'den yeniden kurulabilir; bunun için şimdilik bir arayüz yoktur.
+
+### ADR-083 — Oturum hikâyesi ve proje etkinliği: ana oturumun bağlamı, yerel günlük etkinlik, oturum düzeyinde dal
+
+**Durum:** Kabul edildi (2026-11-30, Adım 18l). Bütün maddeler adım başında kullanıcıyla kararlaştırıldı. "Uygulama" maddeleri bu kararların çekirdekteki biçimidir.
+
+- **Bağlam:**
+  - Oturum grafiği yalnızca dilim başına maliyeti gösteriyordu. Bağlamın büyümesi, compact ve alt ajanlar görünmüyordu.
+  - Proje sayfasındaki 8 haftalık çubuklar aralık seçiciyi izlemez (18h). Seçilen aralıkta günlük etkinlik ve dal kırılımı yoktu.
+  - **Ön keşif** (2026-11-30, salt-okunur, yalnızca sayım):
+    - Bugünkü transcript'lerde birden çok `message` elemanlı `iterations` ya da `advisor_message` taşıyan assistant kaydı yok.
+    - Veritabanında aynı oturumda aynı ana düşen ham olay çiftleri on binde birin çok altında. Advisor olayı ana olayıyla aynı anı taşır.
+    - Compact olaylarının hepsinde `pre_tokens` dolu.
+    - Ana oturumların yaklaşık üçte birinde dal `HEAD`. Bunların çoğu geçici klasörlerde. `HEAD` görülen projelerin yüzde birinden azında başka bir dal da var. Yani Claude Code git deposu dışındaki klasörde `HEAD` yazıyor.
+- **Karar:**
+  - **Bağlam boyutu:** bir isteğin `input + cache_read + cache_w5m + cache_w1h` toplamı.
+    - Yalnızca ana oturumun kendi istekleri sayılır.
+    - Ölçümdür, `≈` taşımaz.
+    - Zaman çizelgesinin her dilimine o dilimin son isteğinin değeri yazılır. Aynı anda birden çok istek varsa büyük olan alınır; advisor olayının küçük bağlamı çizgiyi çökertmez. Şema değişmez.
+    - Eksen token cinsindendir. Yüzde ve auto-compact eşiği yoktur (ADR-054).
+  - **Compact işaretleri** kendi anlarındadır, tepeleri `pre_tokens` değerindedir. Otomatik compact dolu, elle compact içi boş çizilir. Başlık okumalarına "Compact" sayısı eklenir.
+  - **Alt ajan şeridi:**
+    - Yerleştirmeyi çekirdek yapar: alt ajanlar başlangıca göre sıralanır ve tek geçişte ilk boş satıra konur.
+    - En çok 6 satır vardır; sığmayanlar "ve N alt ajan daha" olarak sayılır.
+    - Çubuklar renk taşımaz.
+    - Tıklama "Alt ajanlar" kartındaki satıra kaydırır.
+  - **Tek ipucu** üç şeridi aynı an için okur.
+  - **Ham olay kapsamı:** ham olayı kalmamış oturumda bağlam şeridinin yerinde not durur. Kapsamı (tam, kısmi, yok) çekirdek bildirir.
+  - **Proje etkinliği:**
+    - Aralıktaki yerel günler model ailesine göre yığılıdır. Etkin aralık 92 günden uzunsa yerel haftalara (pazartesi başlangıçlı) geçilir.
+    - Ayrı bir komutla gelir, `get_project`'i bekletmez.
+    - Maliyet · Token ölçü seçicisi vardır. Yeni renk eklenmez.
+  - **Güne tıklama:**
+    - Oturum listesini o çubuğun aralığına süzer (`SessionFilter.span`). Sınırları çekirdek verir.
+    - Sayfanın aralığı değişmez.
+    - Bu süzgeç açıkken etki gösterilmez.
+  - **Dal tablosu:**
+    - Oturum düzeyindedir: dal, oturumun son görülen dalıdır.
+    - En pahalı 8 dal gösterilir. Kalanlar tıklanamayan "Diğer N dal" satırında toplanır. "Dal yok" ayrı bir satırdır.
+    - Satıra tıklamak listeyi tam eşleşmeyle o dala süzer (`SessionFilter.branch`).
+  - **`HEAD` "Dal yok" sayılır** (ön keşif üzerine kullanıcı kararı):
+    - Tabloda da süzgeçte de boş dal ile `HEAD` aynı satırdır.
+    - İpucu "Git deposu dışında ya da ayrık HEAD" der.
+- **Bedel:**
+  - Bağlam çizgisi ham olaylardan çizilir. Saklama süresinden (varsayılan 90 gün) eski kısım çizilmez.
+  - Oturum içinde dal değişirse maliyetin tamamı son dala yazılır. Kartın notu bunu söyler.
+  - Gerçek bir depoda ayrık `HEAD` ile çalışılan oturumlar da "Dal yok"a düşer.
+- **Alternatifler:**
+  - Advisor olayları için şema sütunu eklemek: ön keşifte bu olaylar görülmedi.
+  - Bağlam yüzdesi: pencere boyutu transcript'te yok.
+  - Olay başına dal: şema değişikliği ve yeniden okuma gerektirir. Kapsam dışıdır.
+  - `HEAD`'i ayrı bir dal olarak göstermek: tablonun en büyük satırı gerçek bir dal olmazdı.
