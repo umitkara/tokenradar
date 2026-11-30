@@ -33,7 +33,8 @@ let { title, rows, x, y }: Props = $props();
         <span class="mark" class:dashed={row.dashed} style:--mark={row.color} aria-hidden="true"></span>
       {/if}
       <span class="label">{row.label}</span>
-      <span class="value readout">{row.value}</span>
+      <!-- An empty value would open a second grid row under a note. -->
+      {#if row.value !== ""}<span class="value readout">{row.value}</span>{/if}
     </p>
   {/each}
 </div>
@@ -68,7 +69,7 @@ let { title, rows, x, y }: Props = $props();
     gap: var(--space-2);
   }
   .row.note {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr auto;
     color: var(--text-2);
   }
   .mark {

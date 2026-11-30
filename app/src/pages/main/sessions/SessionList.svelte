@@ -68,7 +68,9 @@ import {
   parseQuery,
   type RangeQuery,
   type SessionQuery,
+  showsImpact,
   sortsFor,
+  spanLabel,
   toFilter,
   toOrder,
   toQuery,
@@ -107,7 +109,8 @@ const RELEVANT = new Set<CoreEvent["type"]>(["live_sessions_changed", "usage_app
 // The last column is as wide as its header ("Agents", Step 18j), not just a digit.
 const WIDE = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 4.5em 3.5em";
 const COMPACT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 4em 3.5em";
-// With a heat map slot the impact column is gone (Step 18i): its weekly share is the session's.
+// With a heat map slot or an activity span the impact column is gone (Steps 18i, 18l): its weekly
+// share is the session's.
 const WIDE_SLOT = "10px minmax(0, 1fr) 7em 5.5em 11.5em 5.5em 4.5em 3.5em";
 const COMPACT_SLOT = "10px minmax(0, 1fr) 5.5em 6.5em 5em 4.5em 3.5em";
 
@@ -361,7 +364,7 @@ const sortOptions = $derived(
     label: t(`sessions-sort-${value.replace("_", "-")}`),
   })),
 );
-// An impact sort under a slot shows as cost, the order the backend was asked for.
+// A hidden impact sort shows as cost, the order the backend was asked for.
 const shownSort = $derived(toOrder(current).by);
 const slotLabel = $derived(
   current.slot
@@ -421,6 +424,22 @@ onMount(() => {
         title={t("sessions-slot-tip")}
         clear={t("sessions-slot-clear")}
         onclear={() => apply({ slot: null })}
+      />
+    {/if}
+    {#if current.span}
+      <FilterChip
+        text={spanLabel(locale(), current.span)}
+        title={t("sessions-span-tip")}
+        clear={t("sessions-span-clear")}
+        onclear={() => apply({ span: null })}
+      />
+    {/if}
+    {#if current.branch}
+      <FilterChip
+        text={current.branch.kind === "named" ? current.branch.name : t("branch-none")}
+        title={t(current.branch.kind === "named" ? "sessions-branch-tip" : "branch-none-tip")}
+        clear={t("sessions-branch-clear")}
+        onclear={() => apply({ branch: null })}
       />
     {/if}
     </div>
@@ -486,7 +505,7 @@ onMount(() => {
       memoryKey={hrefFor(base.route, base.param, toQuery(current))}
       key={(r) => r.id}
       label={t("sessions-list")}
-      columns={current.slot ? (compact ? COMPACT_SLOT : WIDE_SLOT) : compact ? COMPACT : WIDE}
+      columns={!showsImpact(current) ? (compact ? COMPACT_SLOT : WIDE_SLOT) : compact ? COMPACT : WIDE}
       hasMore={cursor != null && !moreFailed}
       {loading}
       onmore={loadMore}
@@ -543,7 +562,7 @@ onMount(() => {
           dir={current.dir}
           onsort={() => sortBy("tokens")}
         />
-        {#if !current.slot}
+        {#if showsImpact(current)}
           <SortHeader
             num
             label={t("sessions-col-impact")}
@@ -595,7 +614,7 @@ onMount(() => {
         </span>
         <span role="gridcell" class="num readout">{money(r.cost)}</span>
         <span role="gridcell" class="num readout" title={tokenTip(r.tokens, r.requests)}>{tokensOf(r)}</span>
-        {#if !current.slot}
+        {#if showsImpact(current)}
           <span
             role="gridcell"
             class="num readout"

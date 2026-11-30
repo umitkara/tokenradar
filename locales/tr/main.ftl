@@ -115,6 +115,12 @@ overview-count = { $unit ->
         [b] { NUM($n, 1) } Mr
        *[one] { NUM($n, 0) }
     }
+chart-axis-count = { $unit ->
+        [k] { NUM($n, $d) } bin
+        [m] { NUM($n, $d) } Mn
+        [b] { NUM($n, $d) } Mr
+       *[one] { NUM($n, 0) }
+    }
 overview-models = Model karışımı
 overview-model-rest = Diğer modeller
 overview-week-empty = Bu hafta henüz kullanım yok.
@@ -183,6 +189,12 @@ sessions-range-since-clear = Bu aralığı kaldır
 sessions-slot = { $day } { $from }–{ $to }
 sessions-slot-tip = Yalnızca haftanın bu saatindeki (yerel saat) kullanım sayılır; liste ısı haritasındaki hücreyle aynı toplamı verir. Etki sütunu gizlidir: bir oturumun haftalık payı saatlere bölünemez.
 sessions-slot-clear = Saat filtresini kaldır
+sessions-span-tip = Yalnızca bu gündeki (ya da haftadaki) kullanım sayılır; liste etkinlik çubuğuyla aynı toplamı verir. Etki sütunu gizlidir: bir oturumun haftalık payı günlere bölünemez.
+sessions-span-clear = Gün filtresini kaldır
+sessions-branch-tip = Son görülen git dalı tam olarak bu olan oturumlar.
+sessions-branch-clear = Dal filtresini kaldır
+branch-none = Dal yok
+branch-none-tip = Git deposu dışında ya da ayrık HEAD.
 sessions-from = Başlangıç
 sessions-to = Bitiş
 sessions-project = Proje
@@ -249,14 +261,26 @@ session-effort = Efor: { $level ->
     }
 session-fast = Hızlı mod
 session-fast-tip = Bu oturumda en az bir istek hızlı modda çalıştı.
-session-chart = Zamana göre maliyet
+session-chart = Zaman içinde
 # $ms bir çubuğun kapsadığı süredir.
 session-chart-bucket = Bir çubuk { DUR($ms) }
 # $total biçimlendirilmiş maliyettir ("$4.20").
-session-chart-alt = Bu oturumun zamana göre maliyeti, model ailesine göre yığılmış. Toplam { $total }.
+session-chart-alt = Bu oturum zaman içinde: model ailesine göre yığılmış maliyet, ana oturumun bağlamı ve alt ajanları. Toplam { $total }.
 session-chart-empty = Bu oturum için kaydedilmiş maliyet yok.
 session-chart-other = Diğer modeller
 session-chart-window = Limit penceresi
+session-chart-keys = Dilim dilim okumak için sol ve sağ ok tuşlarını, uçlar için Home ve End'i, çalışan bir alt ajana gitmek için Enter'ı kullanın.
+session-chart-context = Bağlam
+session-chart-context-carried = Bağlam (son istek)
+session-chart-context-tip = Ana oturumun her çubuktaki son isteğiyle gönderdiği token: girdi ve önbellek. Ölçümdür; isteksiz çubuklarda önceki değer sürer.
+session-chart-context-pruned = Bağlam gösterilemiyor: bu oturumun ham olayları saklama süresini geçti.
+session-chart-context-partial = Bağlam çubuklardan sonra başlıyor: en eski ham olaylar saklama süresini geçti.
+session-chart-compact-auto = Oto compact
+session-chart-compact-manual = Elle compact
+session-chart-agents-more = ve { $n } alt ajan daha
+session-chart-agents-untimed = Zamanı bilinmeyen { $n } alt ajan çizilmedi
+session-compacts = Compact
+session-compacts-tip = Ana oturumun bağlamının kaç kez sıkıştırıldığı: otomatik ya da /compact ile.
 session-impact = Limit payları
 session-impact-window = Pencere
 session-impact-share = Pay
@@ -350,6 +374,25 @@ project-weeks = Haftalık etki
 project-weeks-empty = Henüz kayıtlı haftalık pencere yok.
 project-weeks-note = Her haftalık pencereden alınan pay, kullanımdan bölünür (≈). Kesikli çubuklar tahmini pencerelerdir.
 project-weeks-by-cost = Henüz pay yok: kalibrasyon hâlâ öğreniyor. Çubuklar her haftanın maliyetini gösterir.
+project-activity = Etkinlik
+project-activity-metric = Ölçü
+project-activity-empty = Bu aralıkta kullanım yok.
+project-activity-note-day = Her gün bir çubuk. Bir güne tıklayınca aşağıdaki liste yalnızca o günün oturumlarını gösterir.
+project-activity-note-week = 92 günden uzun aralıklarda her hafta (pazartesiden pazara) bir çubuk. Bir haftaya tıklayınca aşağıdaki liste yalnızca o haftanın oturumlarını gösterir.
+project-activity-idle = Kullanım yok
+project-activity-total = Toplam
+project-activity-click = Oturumları süzmek için tıklayın
+project-activity-alt-day = Bu projenin gün başına kullanımı, model ailesine göre yığılmış. Toplam { $total }.
+project-activity-alt-week = Bu projenin hafta başına kullanımı, model ailesine göre yığılmış. Toplam { $total }.
+project-activity-keys = Çubuk çubuk okumak için sol ve sağ ok tuşlarını, oturumları o çubuğa süzmek için Enter'ı kullanın.
+project-side-failed = Bu bölüm yüklenemedi. Bir sonraki güncellemede yeniden denenecek.
+project-branches = Dallar
+project-branch = Dal
+project-branches-other = Diğer { $n } dal
+project-branches-note = Dal, oturumun son görülen dalıdır; oturum içinde dal değişirse maliyetin tamamı son dala yazılır.
+project-branches-empty = Bu aralıkta oturum yok.
+project-branch-filter = Yalnızca bu dalın oturumlarını listele
+project-branch-clear = Bütün dalları yeniden göster
 project-week-estimated = tahmini pencere
 project-models-empty = Kayıtlı kullanım yok.
 project-top = En pahalı oturumlar
@@ -498,6 +541,7 @@ export-format = Biçim
 export-hide-paths = Proje yollarını gizle
 export-scope = Bu sayfada görünen aralığı ve filtreleri kullanır.
 export-scope-slot = Görünen aralığı ve filtreleri, yalnızca seçilen saatteki kullanımla kullanır; haftalık ve 5 saatlik pay sütunları dahil edilmez.
+export-scope-span = Görünen aralığı ve filtreleri, yalnızca seçilen gündeki kullanımla kullanır; haftalık ve 5 saatlik pay sütunları dahil edilmez.
 export-scope-limit = Görünen aralığı ve yalnızca seçilen limitin pencerelerini kullanır.
 export-scope-weeks = Görünen aralıktaki her haftalık döngü için bir satır: günleri, en çok kullanan projeler, kapsamlı tepeler ve önceki haftaya göre değişim.
 export-scope-window = Bu penceredeki oturumlar payları ile birlikte, ayrıca Diğer.

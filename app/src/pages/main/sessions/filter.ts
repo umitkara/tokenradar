@@ -5,6 +5,7 @@
 // fall back to their default instead of failing.
 
 import type {
+  BranchFilter,
   ModelFamily,
   SessionFilter,
   SessionOrder,
@@ -49,6 +50,16 @@ export interface SessionQuery extends RangeQuery {
    * weekly share cannot be split by hour, so the impact column and sort are hidden with it.
    */
   slot: WeekSlot | null;
+  /**
+   * The main session's last seen git branch, exact (Step 18l, ADR-083): `branch=<name>`, or
+   * `branch=-` for "no branch" (none recorded, or `HEAD`; git does not allow `-` as a name).
+   */
+  branch: BranchFilter | null;
+  /**
+   * A bar of a project's activity chart (Step 18l): `span=<from>-<to>`, Unix ms, as the core
+   * sent the bar. Only usage in it counts, so, as with `slot`, impact is hidden.
+   */
+  span: TimeRange | null;
 }
 
 export const DEFAULT_QUERY: SessionQuery = {
@@ -63,6 +74,8 @@ export const DEFAULT_QUERY: SessionQuery = {
   sort: "last_active",
   dir: "desc",
   slot: null,
+  branch: null,
+  span: null,
 };
 
 const DAY_MS = 86_400_000;
@@ -104,7 +117,40 @@ export function parseQuery(text: string): SessionQuery {
     sort: oneOf(p.get("sort"), SORTS) ?? DEFAULT_QUERY.sort,
     dir: parseDir(p),
     slot: parseSlot(p.get("slot")),
+    branch: parseBranch(p.get("branch")),
+    span: parseSpan(p.get("span")),
   };
+}
+
+/** `-` is "no branch", any other non-empty text a branch name (case kept). */
+export function parseBranch(raw: string | null): BranchFilter | null {
+  if (raw == null || raw === "") return null;
+  return raw === "-" ? { kind: "no_branch" } : { kind: "named", name: raw };
+}
+
+export function branchText(b: BranchFilter): string {
+  return b.kind === "no_branch" ? "-" : b.name;
+}
+
+/** `"<from>-<to>"`, whole Unix ms, `from < to`; anything else is no span. */
+export function parseSpan(raw: string | null): TimeRange | null {
+  const m = raw != null ? /^(\d{1,15})-(\d{1,15})$/.exec(raw) : null;
+  if (!m) return null;
+  const from = Number(m[1]);
+  const to = Number(m[2]);
+  return from < to ? { from, to } : null;
+}
+
+export function spanText(span: TimeRange): string {
+  return `${Math.floor(span.from)}-${Math.floor(span.to)}`;
+}
+
+/**
+ * Whether the list shows the impact column and sort: not under a slot or a span, whose usage
+ * is a part of each session's and cannot carry its weekly share (the core's `shows_impact`).
+ */
+export function showsImpact(f: Pick<SessionQuery, "slot" | "span">): boolean {
+  return f.slot == null && f.span == null;
 }
 
 /** `"<weekday>-<hour>"`, Monday-zero, local time; anything else is no slot. */
@@ -135,14 +181,14 @@ export function nextSort<S extends string>(
   return { sort: by, dir: current.dir === "desc" ? "asc" : "desc" };
 }
 
-/** The sort a list can offer: no impact with a slot (it is hidden). */
-export function sortsFor(f: Pick<SessionQuery, "slot">): readonly SessionSort[] {
-  return f.slot ? SORTS.filter((s) => s !== "impact") : SORTS;
+/** The sort a list can offer: no impact with a slot or a span (it is hidden). */
+export function sortsFor(f: Pick<SessionQuery, "slot" | "span">): readonly SessionSort[] {
+  return showsImpact(f) ? SORTS : SORTS.filter((s) => s !== "impact");
 }
 
-/** The order asked of the backend; an impact sort under a slot falls back to cost. */
+/** The order asked of the backend; a hidden impact sort falls back to cost. */
 export function toOrder(f: SessionQuery): SessionOrder {
-  return { by: f.slot && f.sort === "impact" ? "cost" : f.sort, dir: f.dir };
+  return { by: !showsImpact(f) && f.sort === "impact" ? "cost" : f.sort, dir: f.dir };
 }
 
 /** Filters → the fragment's query text, defaults left out; `""` for the default list. */
@@ -153,6 +199,8 @@ export function toQuery(f: SessionQuery): string {
   if (f.family != null) p.set("model", f.family);
   if (f.live) p.set("live", "1");
   if (f.slot) p.set("slot", slotText(f.slot));
+  if (f.branch) p.set("branch", branchText(f.branch));
+  if (f.span) p.set("span", spanText(f.span));
   if (f.q.trim() !== "") p.set("q", f.q);
   if (f.sort !== DEFAULT_QUERY.sort) p.set("sort", f.sort);
   if (f.dir === "asc") p.set("dir", "asc");
@@ -252,6 +300,8 @@ export function toFilter(f: SessionQuery, now: Date, locked: number | null = nul
     live_only: f.live,
     search: search === "" ? null : search,
     slot: f.slot,
+    branch: f.branch,
+    span: f.span,
   };
 }
 
@@ -260,3 +310,14 @@ export function toFilter(f: SessionQuery, now: Date, locked: number | null = nul
  * even when the detail was opened by a link rather than from the list.
  */
 export const listMemory = { query: "" };
+
+/**
+ * A span's chip text: its local day ("Nov 30, 2026"), or its days for a weekly bar
+ * ("Nov 24 – 30, 2026"). The span's end is exclusive, so the last day is the one before it.
+ */
+export function spanLabel(loc: string, span: TimeRange): string {
+  const f = new Intl.DateTimeFormat(loc, { dateStyle: "medium" });
+  const last = Math.max(span.from, span.to - 1);
+  const one = f.format(span.from) === f.format(last);
+  return one ? f.format(span.from) : f.formatRange(span.from, last);
+}

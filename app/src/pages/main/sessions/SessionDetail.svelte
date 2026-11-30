@@ -15,6 +15,9 @@
     open folder and the copies as text buttons; the action code loads on first click), active
     time with first to last activity in its tooltip, requests and cost per request, thinking
     inside the output, and requests per model.
+  - Step 18l (ADR-083): the chart adds the main session's context with its compactions and a
+    subagent strip (`StoryChart`, loaded on demand behind a placeholder of the same height); a
+    click on a subagent scrolls to its row here and marks it. "Compactions" joins the readings.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
@@ -45,7 +48,6 @@ import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
 import TokenBreakdown from "../TokenBreakdown.svelte";
 import Badge from "./Badge.svelte";
-import CostBars from "./CostBars.svelte";
 import { listMemory } from "./filter";
 import {
   costChart,
@@ -55,6 +57,8 @@ import {
   realModelRows,
   realModels,
   resumeCommand,
+  storyLayout,
+  usedLanes,
   windowBands,
 } from "./view";
 
@@ -78,6 +82,22 @@ const chart = $derived(detail ? costChart(detail.timeline, detail.bucket_ms) : n
 const bands = $derived(detail ? windowBands(detail.impact) : []);
 const impact = $derived(detail ? impactRows(detail.impact) : []);
 const backHref = $derived(hrefFor("sessions", null, listMemory.query));
+/** The chart's height, also the placeholder's while its code loads. */
+const storyHeight = $derived(storyLayout(usedLanes(detail?.subagents ?? [])).height);
+// The chart's code loads with the first detail (Step 18l); the sessions list does not carry it.
+const story = import("./StoryChart.svelte");
+
+/** The subagent a click on the chart marked; its row scrolls into view. */
+let marked = $state<number | null>(null);
+
+function markSubagent(agent: number) {
+  marked = agent;
+  const row = document.getElementById(`subagent-${agent}`);
+  if (!row) return;
+  const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  row.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
+  row.focus({ preventScroll: true });
+}
 
 // A page opened from here says "Back to <name>".
 $effect(() => {
@@ -182,7 +202,7 @@ async function openDir(path: string) {
 
 {#if !loaded}
   <Card><Skeleton width="100%" height="120px" /></Card>
-  <Card><Skeleton width="100%" height="200px" /></Card>
+  <Card><Skeleton width="100%" height="{storyHeight}px" /></Card>
 {:else if failed}
   <LoadError onretry={() => void live.run()} />
 {:else if !detail}
@@ -262,13 +282,33 @@ async function openDir(path: string) {
         <dd class="readout">{s.requests > 0 ? money(Math.round(s.cost / s.requests)) : t("value-none")}</dd>
       </div>
       <div><dt>{t("sessions-col-subagents")}</dt><dd class="readout">{s.subagents}</dd></div>
+      <div>
+        <dt title={t("session-compacts-tip")}>{t("session-compacts")}</dt>
+        <dd class="readout">{detail.compacts.length}</dd>
+      </div>
     </dl>
   </header>
 
   <Card title={t("session-chart")}>
     {#if chart && chart.xs.length > 0}
-      <CostBars {chart} {bands} />
-      <p class="note">{t("session-chart-bucket", { ms: detail.bucket_ms })}</p>
+      {#await story}
+        <Skeleton width="100%" height="{storyHeight}px" />
+      {:then { default: StoryChart }}
+        <StoryChart
+          {chart}
+          {bands}
+          context={detail.context}
+          coverage={detail.context_coverage}
+          compacts={detail.compacts}
+          subagents={detail.subagents}
+          unplaced={detail.subagents_unplaced}
+          onsubagent={markSubagent}
+        />
+      {/await}
+      <p class="note">
+        {t("session-chart-bucket", { ms: detail.bucket_ms })}{#if detail.context_coverage === "partial"}
+          {" "}{t("session-chart-context-partial")}{/if}
+      </p>
     {:else}
       <p class="note">{t("session-chart-empty")}</p>
     {/if}
@@ -351,7 +391,7 @@ async function openDir(path: string) {
           {#each detail.subagents as a (a.id)}
             {@const at = a.tokens.input + a.tokens.output + a.tokens.cache_read + a.tokens.cache_write}
             {@const span = durationOf(a)}
-            <li>
+            <li id="subagent-{a.id}" tabindex="-1" class:marked={marked === a.id}>
               <span class="name" class:fallback={!a.title}>{a.title ?? t("session-subagent-untitled")}</span>
               <span class="models">{a.models.map(modelLabel).join(", ")}</span>
               <span class="readout">{count(at)}</span>
@@ -603,6 +643,15 @@ async function openDir(path: string) {
     padding: var(--space-1) 0 var(--space-1) var(--space-4);
     border-left: 1px solid var(--stroke);
     font: var(--type-body);
+  }
+  /* The row a click on the chart's subagent strip pointed at (Step 18l). */
+  .tree li.marked {
+    border-left-color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
+  }
+  .tree li:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
   .tree .name {
     overflow: hidden;

@@ -115,6 +115,13 @@ overview-count = { $unit ->
         [b] { NUM($n, 1) }B
        *[one] { NUM($n, 0) }
     }
+# A chart axis label: whole steps without decimals ("200K"), others with one ("2.5M").
+chart-axis-count = { $unit ->
+        [k] { NUM($n, $d) }K
+        [m] { NUM($n, $d) }M
+        [b] { NUM($n, $d) }B
+       *[one] { NUM($n, 0) }
+    }
 overview-models = Model mix
 overview-model-rest = Other models
 overview-week-empty = No usage this week yet.
@@ -183,6 +190,12 @@ sessions-range-since-clear = Remove this range
 sessions-slot = { $day } { $from }–{ $to }
 sessions-slot-tip = Only usage in this hour of the week (local time) counts, so the list adds up to the heat map cell. The impact column is hidden: a session's weekly share cannot be split by hour.
 sessions-slot-clear = Remove the hour filter
+sessions-span-tip = Only usage on this day (or week) counts, so the list adds up to the activity bar. The impact column is hidden: a session's weekly share cannot be split by day.
+sessions-span-clear = Remove the day filter
+sessions-branch-tip = Sessions whose last seen git branch is exactly this one.
+sessions-branch-clear = Remove the branch filter
+branch-none = No branch
+branch-none-tip = Outside a git repository, or on a detached HEAD.
 sessions-from = From
 sessions-to = To
 sessions-project = Project
@@ -255,14 +268,32 @@ session-effort = Effort: { $level ->
     }
 session-fast = Fast mode
 session-fast-tip = At least one request in this session ran in fast mode.
-session-chart = Cost over time
+session-chart = Over time
 # $ms is how long one bar is.
 session-chart-bucket = One bar is { DUR($ms) }
 # $total is the formatted cost ("$4.20").
-session-chart-alt = Cost of this session over time, stacked by model family. Total { $total }.
+session-chart-alt = This session over time: cost stacked by model family, the main session's context, and its subagents. Total { $total }.
 session-chart-empty = No cost recorded for this session.
 session-chart-other = Other models
 session-chart-window = Limit window
+session-chart-keys = Use the left and right arrow keys to read bucket by bucket, Home and End for the ends, Enter to go to a running subagent.
+session-chart-context = Context
+session-chart-context-carried = Context (last request)
+session-chart-context-tip = Tokens the main session sent with its last request in each bar: input plus cache. A measurement; it carries over bars without a request.
+session-chart-context-pruned = Context is not available: the raw events of this session are past the retention period.
+session-chart-context-partial = Context starts later than the bars: the earliest raw events are past the retention period.
+session-chart-compact-auto = Auto compaction
+session-chart-compact-manual = Manual compaction
+session-chart-agents-more = and { $n ->
+        [one] 1 more subagent
+       *[other] { $n } more subagents
+    }
+session-chart-agents-untimed = { $n ->
+        [one] 1 subagent without known times is not drawn
+       *[other] { $n } subagents without known times are not drawn
+    }
+session-compacts = Compactions
+session-compacts-tip = Times the main session's context was compacted, automatically or with /compact.
 session-impact = Share of limits
 session-impact-window = Window
 session-impact-share = Share
@@ -365,6 +396,28 @@ project-weeks = Weekly impact
 project-weeks-empty = No weekly window recorded yet.
 project-weeks-note = Share of each weekly window, split from usage (≈). Dashed bars are estimated windows.
 project-weeks-by-cost = No shares yet: calibration is still learning. The bars show each week's cost.
+project-activity = Activity
+project-activity-metric = Measure
+project-activity-empty = No usage in this range.
+project-activity-note-day = One bar per day. Click a day to list only its sessions below.
+project-activity-note-week = One bar per week (Monday to Sunday) for ranges over 92 days. Click a week to list only its sessions below.
+project-activity-idle = No usage
+project-activity-total = Total
+project-activity-click = Click to filter the sessions
+project-activity-alt-day = Usage of this project per day, stacked by model family. Total { $total }.
+project-activity-alt-week = Usage of this project per week, stacked by model family. Total { $total }.
+project-activity-keys = Use the left and right arrow keys to read bar by bar, Enter to filter the sessions to the bar.
+project-side-failed = Could not load this part. It will try again with the next update.
+project-branches = Branches
+project-branch = Branch
+project-branches-other = { $n ->
+        [one] 1 other branch
+       *[other] { $n } other branches
+    }
+project-branches-note = The branch is the session's last seen branch: if it changed during the session, all of its cost goes to the last one.
+project-branches-empty = No sessions in this range.
+project-branch-filter = List only this branch's sessions
+project-branch-clear = Show all branches again
 project-week-estimated = estimated window
 project-models-empty = No usage recorded.
 project-top = Most expensive sessions
@@ -517,6 +570,7 @@ export-format = Format
 export-hide-paths = Hide project paths
 export-scope = Uses the range and filters shown on this page.
 export-scope-slot = Uses the range and filters shown, and only the usage in the chosen hour; the weekly and 5-hour share columns are left out.
+export-scope-span = Uses the range and filters shown, and only the usage on the chosen day; the weekly and 5-hour share columns are left out.
 export-scope-limit = Uses the range shown and only the chosen limit's windows.
 export-scope-weeks = One row per weekly cycle in the range shown: its days, top projects, scoped peaks and the change from the week before.
 export-scope-window = This window's sessions with their shares, and Other.

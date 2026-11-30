@@ -3,6 +3,8 @@
 // names, folders and amounts are made up.
 
 import type {
+  CompactMark,
+  ContextPoint,
   ImpactRow,
   SessionDetail,
   SessionRow,
@@ -99,9 +101,26 @@ export function sessionDetailDemo(now: number): SessionDetail {
   const bucket = 5 * MINUTE;
   const r = rng(5);
   const timeline: TimelineBucket[] = [];
+  // The main session's context grows with each bucket and drops at each compaction (Step 18l):
+  // automatic above 130k, one manual /compact after the pause. No draws from `r`, so the costs
+  // stay what they were.
+  const context: ContextPoint[] = [];
+  const compacts: CompactMark[] = [];
+  let tokens = 42_000;
+  let manualDone = false;
   for (let at = start - (start % bucket); at < now; at += bucket) {
     // A lunch-sized pause in the middle.
     if (at > start + 1.3 * HOUR && at < start + 1.8 * HOUR) continue;
+    if (!manualDone && at > start + 1.8 * HOUR) {
+      manualDone = true;
+      compacts.push({ at: at + 90_000, trigger: "manual", pre_tokens: tokens });
+      tokens = 31_000;
+    } else if (tokens > 130_000) {
+      compacts.push({ at: at + 140_000, trigger: "auto", pre_tokens: tokens + 2_400 });
+      tokens = 27_000;
+    }
+    tokens += 4_600 + ((at / bucket) % 5) * 1_100;
+    context.push({ at, tokens });
     const busy = 0.3 + r();
     timeline.push({
       at,
@@ -236,11 +255,10 @@ export function sessionDetailDemo(now: number): SessionDetail {
     fast: true,
     timeline,
     bucket_ms: bucket,
-    // Step 18l-b draws these; until then the gallery has no context series.
-    context: [],
+    context,
     context_coverage: "full",
-    compacts: [],
-    subagents_unplaced: 0,
+    compacts,
+    subagents_unplaced: 1,
     subagents: [
       {
         id: 2001,
@@ -263,6 +281,17 @@ export function sessionDetailDemo(now: number): SessionDetail {
         tokens: { input: 48_000, output: 9_900, cache_read: 720_000, cache_write: 41_000 },
         models: ["claude-opus-5-5"],
         lane: 0,
+      },
+      {
+        id: 2004,
+        uuid: "00000000-0000-4000-8000-000000002004",
+        title: "Check the export columns",
+        first_ts: start + 2 * HOUR + 12 * MINUTE,
+        last_ts: start + 2 * HOUR + 26 * MINUTE,
+        cost: Math.round(0.42 * USD),
+        tokens: { input: 9_800, output: 2_100, cache_read: 140_000, cache_write: 9_000 },
+        models: ["claude-haiku-4-5-20251001"],
+        lane: 1,
       },
       {
         id: 2003,

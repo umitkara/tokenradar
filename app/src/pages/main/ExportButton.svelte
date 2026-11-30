@@ -38,7 +38,9 @@ const shown = $derived(asked?.kind ?? kind);
 function scopeText(r: ExportRequest | null): string {
   switch (r?.kind) {
     case "sessions":
-      return t(r.filter.slot ? "export-scope-slot" : "export-scope");
+      return t(
+        r.filter.slot ? "export-scope-slot" : r.filter.span ? "export-scope-span" : "export-scope",
+      );
     case "windows":
       return t(r.limit ? "export-scope-limit" : "export-scope");
     case "weeks":

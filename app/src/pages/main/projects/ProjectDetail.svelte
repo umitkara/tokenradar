@@ -16,18 +16,29 @@
   - Weekly shares are split from usage, so they are always `≈`. Weeks without a share yet
     (no attribution) are drawn by cost and the note says so.
   - The embedded sessions list keeps its filters in this page's fragment (`#projects/12?range=7d`).
+  - Step 18l (ADR-083): an activity card under the range (a bar per day or week, by cost or
+    tokens; its code loads on demand) and a branch card. A bar filters the list to its day
+    (`span`), a branch row to its branch (`branch`); both show as chips on the list, and a second
+    click on the chosen bar or row removes it. Both come from their own commands, so the header
+    never waits for them.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import Card from "../../../lib/components/Card.svelte";
+import Segmented from "../../../lib/components/Segmented.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { pct } from "../../../lib/i18n/format";
 import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
+  type BranchFilter,
+  type BranchRow,
   type CoreEvent,
   commands,
+  type ProjectActivity,
+  type ProjectBranches,
   type ProjectDetail,
   type SessionRow,
+  type TimeRange,
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { clock } from "../../../lib/time/clock.svelte";
@@ -54,7 +65,7 @@ import SessionList from "../sessions/SessionList.svelte";
 import { impactOf, modelLabel, realModelRows } from "../sessions/view";
 import TokenBreakdown from "../TokenBreakdown.svelte";
 import { detailQuery, projectListMemory } from "./filter";
-import { weekBars } from "./view";
+import { ACTIVITY_HEIGHT, type ActivityMetric, activityChart, hasBranches, weekBars } from "./view";
 
 interface Props {
   id: number;
@@ -64,13 +75,30 @@ interface Props {
   preset?: ProjectDetail | null;
   /** The gallery's rows for the embedded sessions list. */
   presetSessions?: SessionRow[] | null;
+  /** The gallery's activity and branches. */
+  presetActivity?: ProjectActivity | null;
+  presetBranches?: ProjectBranches | null;
 }
 
-let { id, query, preset = null, presetSessions = null }: Props = $props();
+let {
+  id,
+  query,
+  preset = null,
+  presetSessions = null,
+  presetActivity = null,
+  presetBranches = null,
+}: Props = $props();
 
 let detail = $state<ProjectDetail | null>(untrack(() => preset));
 let loaded = $state(untrack(() => preset) != null || !inTauri());
 let failed = $state(false);
+let activity = $state<ProjectActivity | null>(untrack(() => presetActivity));
+let branches = $state<ProjectBranches | null>(untrack(() => presetBranches));
+/** A side command failed with nothing shown yet: its card says so instead of waiting. */
+let sideFailed = $state(false);
+let metric = $state<ActivityMetric>("cost");
+// The activity chart's code loads with the first project page (Step 18l).
+const activityModule = import("./ActivityChart.svelte");
 
 const RELEVANT = new Set<CoreEvent["type"]>(["usage_appended", "calibration_updated"]);
 
@@ -80,6 +108,7 @@ const filters = $derived(parseQuery(query));
 /** The range alone, as text: a change of another filter must not reload the page's totals. */
 const rangeKey = $derived(detailQuery(filters));
 let generation = 0;
+const bars = $derived(activity ? activityChart(activity.bars, metric) : null);
 const weeks = $derived(detail ? weekBars(detail.weeks) : { bars: [], byCost: false });
 const models = $derived<BarItem[]>(
   detail
@@ -115,7 +144,10 @@ const live = createLive({
   header: true,
   load: async () => {
     const mine = ++generation;
-    const result = await commands.getProject(id, rangeFilter(filters, new Date()));
+    const range = rangeFilter(filters, new Date());
+    // Not awaited: the header shows as soon as its own query returns.
+    void loadSide(mine, range);
+    const result = await commands.getProject(id, range);
     if (mine !== generation) return undefined;
     loaded = true;
     if (result.status !== "ok") {
@@ -139,6 +171,46 @@ onMount(() => {
   if (preset) return;
   return live.start();
 });
+
+/** The activity bars and the branch table for the same range as the header. */
+async function loadSide(mine: number, range: TimeRange | null) {
+  const [a, b] = await Promise.all([
+    commands.getProjectActivity(id, range),
+    commands.getProjectBranches(id, range),
+  ]);
+  if (mine !== generation) return;
+  if (a.status === "ok") activity = a.data;
+  if (b.status === "ok") branches = b.data;
+  sideFailed = (a.status !== "ok" && !activity) || (b.status !== "ok" && !branches);
+}
+
+/** The page with one list filter changed (a new history entry). */
+function filterHref(change: { span?: TimeRange | null; branch?: BranchFilter | null }): string {
+  return hrefFor("projects", String(id), toQuery({ ...filters, ...change }));
+}
+
+function sameSpan(a: TimeRange | null, b: TimeRange): boolean {
+  return a != null && a.from === b.from && a.to === b.to;
+}
+
+/** A bar click: filter the list to it, or remove the filter when it is the chosen bar. */
+function selectSpan(span: TimeRange) {
+  location.hash = filterHref({ span: sameSpan(filters.span, span) ? null : span });
+}
+
+function branchOf(row: BranchRow): BranchFilter {
+  return row.branch == null ? { kind: "no_branch" } : { kind: "named", name: row.branch };
+}
+
+function chosenBranch(row: BranchRow): boolean {
+  const b = filters.branch;
+  if (!b) return false;
+  return row.branch == null ? b.kind === "no_branch" : b.kind === "named" && b.name === row.branch;
+}
+
+function branchHref(row: BranchRow): string {
+  return filterHref({ branch: chosenBranch(row) ? null : branchOf(row) });
+}
 
 function range(f: RangeQuery): RangeQuery {
   return { range: f.range, from: f.from, to: f.to, at: f.at };
@@ -201,6 +273,34 @@ function span(from: number, to: number): string {
 }
 </script>
 
+{#snippet activityPlaceholder()}
+  <div class="activity-placeholder">
+    <Skeleton width="100%" height="{ACTIVITY_HEIGHT}px" />
+    <Skeleton width="40%" height="16px" />
+  </div>
+{/snippet}
+
+{#snippet branchRow(r: BranchRow)}
+  {@const chosen = chosenBranch(r)}
+  <tr class:chosen>
+    <th scope="row">
+      <a
+        class="branch"
+        class:none={r.branch == null}
+        href={branchHref(r)}
+        aria-current={chosen ? "true" : undefined}
+        title={r.branch == null ? t("branch-none-tip") : t(chosen ? "project-branch-clear" : "project-branch-filter")}
+      >{r.branch ?? t("branch-none")}</a>
+    </th>
+    <td class="num readout">{r.sessions}</td>
+    <td class="num readout">{money(r.cost)}</td>
+    <td class="num readout">{count(r.tokens)}</td>
+    <td class="num readout" title={r.last_active != null ? new Date(r.last_active).toLocaleString(locale()) : undefined}>
+      {ago(r.last_active)}
+    </td>
+  </tr>
+{/snippet}
+
 <BackLink href={backHref} label="project-back" self={hrefFor("projects", String(id))} />
 
 {#if !loaded}
@@ -262,6 +362,42 @@ function span(from: number, to: number): string {
     </dl>
   </header>
 
+  <Card title={t("project-activity")}>
+    {#snippet corner()}
+      <Segmented
+        value={metric}
+        label={t("project-activity-metric")}
+        options={[
+          { value: "cost", label: t("main-cost") },
+          { value: "tokens", label: t("sessions-col-tokens") },
+        ]}
+        onchange={(m: ActivityMetric) => (metric = m)}
+      />
+    {/snippet}
+    {#if bars && activity}
+      {#if bars.columns.length === 0}
+        <p class="note">{t("project-activity-empty")}</p>
+      {:else}
+        {#await activityModule}
+          {@render activityPlaceholder()}
+        {:then { default: ActivityChart }}
+          <ActivityChart
+            chart={bars}
+            step={activity.step}
+            {metric}
+            selected={filters.span}
+            onselect={selectSpan}
+          />
+        {/await}
+        <p class="note">{t(activity.step === "week" ? "project-activity-note-week" : "project-activity-note-day")}</p>
+      {/if}
+    {:else if sideFailed}
+      <p class="note">{t("project-side-failed")}</p>
+    {:else}
+      {@render activityPlaceholder()}
+    {/if}
+  </Card>
+
   <Card title={t("project-weeks")}>
     {#if weeks.bars.length === 0}
       <p class="note">{t("project-weeks-empty")}</p>
@@ -286,6 +422,49 @@ function span(from: number, to: number): string {
         {/each}
       </ol>
       <p class="note">{t(weeks.byCost ? "project-weeks-by-cost" : "project-weeks-note")}</p>
+    {/if}
+  </Card>
+
+  <Card title={t("project-branches")}>
+    {#if branches && hasBranches(branches)}
+      <table class="branches">
+        <thead>
+          <tr>
+            <th scope="col">{t("project-branch")}</th>
+            <th scope="col" class="num">{t("projects-col-sessions")}</th>
+            <th scope="col" class="num" title={t("main-cost-tip")}>{t("main-cost")}</th>
+            <th scope="col" class="num">{t("sessions-col-tokens")}</th>
+            <th scope="col" class="num">{t("projects-col-last")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each branches.rows as r (r.branch)}
+            {@render branchRow(r)}
+          {/each}
+          {#if branches.other}
+            {@const o = branches.other}
+            <tr class="other">
+              <th scope="row">{t("project-branches-other", { n: o.branches })}</th>
+              <td class="num readout">{o.sessions}</td>
+              <td class="num readout">{money(o.cost)}</td>
+              <td class="num readout">{count(o.tokens)}</td>
+              <td class="num readout">{t("value-none")}</td>
+            </tr>
+          {/if}
+          {#if branches.no_branch}
+            {@render branchRow(branches.no_branch)}
+          {/if}
+        </tbody>
+      </table>
+      <p class="note">{t("project-branches-note")}</p>
+    {:else if branches}
+      <p class="note">{t("project-branches-empty")}</p>
+    {:else if sideFailed}
+      <p class="note">{t("project-side-failed")}</p>
+    {:else}
+      <div class="rows-placeholder">
+        {#each [0, 1, 2] as i (i)}<Skeleton width="100%" height="20px" />{/each}
+      </div>
     {/if}
   </Card>
 
@@ -536,6 +715,69 @@ function span(from: number, to: number): string {
   }
   .fallback {
     color: var(--text-2);
+  }
+  .activity-placeholder,
+  .rows-placeholder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .branches {
+    width: 100%;
+    border-collapse: collapse;
+    font: var(--type-body);
+  }
+  .branches th,
+  .branches td {
+    padding: var(--space-1) var(--space-2);
+    text-align: start;
+    border-bottom: 1px solid color-mix(in oklch, var(--stroke) 60%, transparent);
+    vertical-align: baseline;
+  }
+  .branches thead th {
+    font: var(--type-caption);
+    color: var(--text-2);
+  }
+  /* The branch takes the spare width; the numbers sit together at the row's end (Step 18j). */
+  .branches th:first-child {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .branches th:not(:first-child),
+  .branches td {
+    white-space: nowrap;
+    padding-inline-start: var(--space-5);
+  }
+  .branches tbody th {
+    font-weight: 400;
+  }
+  .branches .num {
+    text-align: end;
+  }
+  .branch {
+    color: var(--text-1);
+    text-decoration: none;
+    border-radius: 2px;
+  }
+  .branch:hover {
+    text-decoration: underline;
+  }
+  .branch:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .branch.none,
+  .other th {
+    color: var(--text-2);
+  }
+  tr.chosen {
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
+  }
+  tr.chosen .branch {
+    font-weight: 600;
   }
   .sessions h3 {
     margin: 0 0 var(--space-2);

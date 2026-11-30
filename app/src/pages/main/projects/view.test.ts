@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectNode, ProjectWeek } from "../../../lib/ipc/bindings";
-import { parentIndex, visibleNodes, weekBars } from "./view";
+import { activityChart, hasBranches, parentIndex, visibleNodes, weekBars } from "./view";
 
 function node(depth: number, path: string, children = 0): ProjectNode {
   return {
@@ -89,5 +89,47 @@ describe("weekBars", () => {
   it("draws nothing for all-zero weeks", () => {
     expect(weekBars([week(1, 0, 0)]).bars[0]?.height).toBe(0);
     expect(weekBars([]).bars).toEqual([]);
+  });
+});
+
+describe("activityChart (Step 18l)", () => {
+  const bars = [
+    {
+      from: 0,
+      to: 10,
+      stacks: [
+        { family: "opus" as const, cost: 300, tokens: 30 },
+        { family: "mythos" as const, cost: 5, tokens: 1 },
+        { family: "unknown" as const, cost: 7, tokens: 2 },
+      ],
+    },
+    { from: 10, to: 20, stacks: [] },
+    { from: 20, to: 30, stacks: [{ family: "haiku" as const, cost: 50, tokens: 500 }] },
+  ];
+
+  it("folds families into the session chart's stacks and keeps every bar", () => {
+    const c = activityChart(bars, "cost");
+    expect(c.stacks.map((s) => s.key)).toEqual(["opus", "haiku", "other"]);
+    expect(c.columns.map((col) => col.values)).toEqual([
+      [300, 0, 12],
+      [0, 0, 0],
+      [0, 50, 0],
+    ]);
+    expect(c.max).toBe(312);
+    // The bars add up to what the core sent, so to the header's cost.
+    expect(c.columns.reduce((a, col) => a + col.total, 0)).toBe(362);
+  });
+
+  it("measures tokens when asked", () => {
+    const c = activityChart(bars, "tokens");
+    expect(c.columns.map((col) => col.total)).toEqual([33, 0, 500]);
+    expect(c.max).toBe(500);
+  });
+
+  it("tells whether a branch table has rows", () => {
+    expect(hasBranches(null)).toBe(false);
+    expect(hasBranches({ rows: [], other: null, no_branch: null, generated_at: 0 })).toBe(false);
+    const none = { branch: null, sessions: 1, cost: 1, tokens: 1, last_active: null };
+    expect(hasBranches({ rows: [], other: null, no_branch: none, generated_at: 0 })).toBe(true);
   });
 });

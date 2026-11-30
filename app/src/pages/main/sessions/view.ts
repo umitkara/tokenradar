@@ -3,7 +3,15 @@
 // row shows and lay out the detail's chart and tables.
 
 import { type ChartBand, timeTicks } from "../../../lib/chart/model";
-import type { ImpactRow, ModelFamily, SessionRow, TimelineBucket } from "../../../lib/ipc/bindings";
+import type {
+  CompactMark,
+  ContextPoint,
+  ImpactRow,
+  ModelFamily,
+  SessionRow,
+  SubagentRow,
+  TimelineBucket,
+} from "../../../lib/ipc/bindings";
 
 /**
  * A long name shortened in the middle, so both the start and the distinguishing end stay
@@ -213,4 +221,91 @@ export function costTicks(from: number, to: number): number[] {
  */
 export function resumeCommand(uuid: string): string {
   return `claude --resume ${uuid}`;
+}
+
+/**
+ * The session chart's strips, top down (Step 18l, ADR-083), in px: cost bars, the context line
+ * with its compaction marks, and one row per used subagent lane. The page's placeholder uses the
+ * same height, so the chart loads in without moving what follows it.
+ */
+export const STORY = {
+  padTop: 8,
+  cost: 120,
+  gap: 18,
+  context: 64,
+  lane: 6,
+  laneGap: 3,
+  axis: 20,
+} as const;
+
+/** Subagent lanes the strip draws: one past the highest placed lane, `0` without any. */
+export function usedLanes(subagents: readonly Pick<SubagentRow, "lane">[]): number {
+  let lanes = 0;
+  for (const a of subagents) if (a.lane != null) lanes = Math.max(lanes, a.lane + 1);
+  return lanes;
+}
+
+/** Top of the context strip and of the subagent strip, and the chart's height. */
+export function storyLayout(lanes: number): { context: number; lanes: number; height: number } {
+  const context = STORY.padTop + STORY.cost + STORY.gap;
+  const strip = context + STORY.context + STORY.gap;
+  const laneBlock = lanes > 0 ? lanes * (STORY.lane + STORY.laneGap) - STORY.laneGap : 0;
+  const height = (lanes > 0 ? strip + laneBlock : strip - STORY.gap) + STORY.axis;
+  return { context, lanes: strip, height };
+}
+
+/**
+ * The context at a bucket: the last point at or before it. Context is a state, so a bucket
+ * without a request of the main session carries the value before it (user decision, Step 18l);
+ * `carried` says so. `null` before the first point.
+ */
+export function contextAt(
+  points: readonly ContextPoint[],
+  at: number,
+): { tokens: number; carried: boolean } | null {
+  let lo = 0;
+  let hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((points[mid]?.at ?? 0) <= at) lo = mid + 1;
+    else hi = mid;
+  }
+  const p = points[lo - 1];
+  return p ? { tokens: p.tokens, carried: p.at !== at } : null;
+}
+
+/** The highest context the strip must fit: points and the compactions' tops. */
+export function contextMax(points: readonly ContextPoint[], compacts: readonly CompactMark[]) {
+  let max = 0;
+  for (const p of points) max = Math.max(max, p.tokens);
+  for (const c of compacts) max = Math.max(max, c.pre_tokens ?? 0);
+  return max;
+}
+
+/** Compactions inside `[from, to)`. */
+export function compactsIn(compacts: readonly CompactMark[], from: number, to: number) {
+  return compacts.filter((c) => c.at >= from && c.at < to);
+}
+
+/** Subagents running at some point of `[from, to)`, by their first and last activity. */
+export function runningIn<T extends Pick<SubagentRow, "first_ts" | "last_ts">>(
+  subagents: readonly T[],
+  from: number,
+  to: number,
+): T[] {
+  return subagents.filter(
+    (a) => a.first_ts != null && a.last_ts != null && a.first_ts < to && a.last_ts >= from,
+  );
+}
+
+/**
+ * Arguments of `chart-axis-count`: the unit, and one decimal only when the step is not whole
+ * ("200K", "2.5M"), so axis labels do not read "200.0K".
+ */
+export function axisCount(v: number): { unit: string; n: number; d: number } {
+  const abs = Math.abs(v);
+  const [unit, scale] =
+    abs >= 1e9 ? ["b", 1e9] : abs >= 1e6 ? ["m", 1e6] : abs >= 1e4 ? ["k", 1e3] : ["one", 1];
+  const n = v / (scale as number);
+  return { unit: unit as string, n, d: Math.round(n * 10) % 10 === 0 ? 0 : 1 };
 }

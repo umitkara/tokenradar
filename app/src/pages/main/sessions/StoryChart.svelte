@@ -33,6 +33,7 @@ import type {
 import { usd } from "../../panel/detail";
 import { countOf } from "../overview/view";
 import {
+  axisCount,
   type CostChart,
   compactsIn,
   contextAt,
@@ -196,7 +197,8 @@ function draw() {
   for (let v = 0; v <= axis.top + axis.step / 2; v += axis.step) rule(yCost(v), money(v));
   if (showContext) {
     const step = ctxAxis.step * 2;
-    for (let v = 0; v <= ctxAxis.top + step / 2; v += step) rule(yCtx(v), tokens(v));
+    for (let v = 0; v <= ctxAxis.top + step / 2; v += step)
+      rule(yCtx(v), t("chart-axis-count", axisCount(v)));
   }
 
   // Bars: a slot per bucket, stacked bottom up in `STACKS` order.
@@ -314,8 +316,7 @@ const tip = $derived.by(() => {
     rows.push({
       label: a.title ?? t("session-subagent-untitled"),
       value: "",
-      color: "",
-      note: true,
+      color: "color-mix(in oklab, var(--text-2) 70%, transparent)",
     });
   }
   if (running.length > TIP_AGENTS) {
@@ -502,7 +503,10 @@ onMount(() => {
         <span>{t("session-chart-compact-manual")}</span>
       </li>
     {/if}
-    {#if lanes > 0}
+    {#if lanes === 0 && unplaced > 0}
+      <!-- No lane at all: only unknown times leave a subagent off an empty strip. -->
+      <li>{t("session-chart-agents-untimed", { n: unplaced })}</li>
+    {:else if lanes > 0}
       <li>
         <span class="swatch agent" aria-hidden="true"></span>
         <span>{t("session-subagents")}</span>

@@ -41,6 +41,8 @@ import { emptyChart, sparks, twoLines, weeklyOnly } from "./charts";
 import { bars as initialBars, limit, nudge, ringCases, sessions, weekly } from "./fixtures";
 import { overviewDemo } from "./overview";
 import {
+  projectActivityDemo,
+  projectBranchesDemo,
   projectChoicesDemo,
   projectDetailDemo,
   projectSessionsDemo,
@@ -281,6 +283,8 @@ function change() {
         query=""
         preset={projectDetailDemo(Date.now())}
         presetSessions={projectSessionsDemo(Date.now())}
+        presetActivity={projectActivityDemo(Date.now())}
+        presetBranches={projectBranchesDemo(Date.now())}
       />
     </div>
   </section>

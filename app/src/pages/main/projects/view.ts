@@ -2,7 +2,13 @@
 // tree with its totals and each project's weeks; these only decide what is visible and how
 // long a bar is.
 
-import type { ProjectNode, ProjectWeek } from "../../../lib/ipc/bindings";
+import type {
+  ActivityBar,
+  ProjectBranches,
+  ProjectNode,
+  ProjectWeek,
+} from "../../../lib/ipc/bindings";
+import { STACKS, type StackKey, stackOf } from "../sessions/view";
 
 /**
  * The tree rows a person can see: everything except what lies under a collapsed folder. The
@@ -72,4 +78,57 @@ export function weekBars(weeks: readonly ProjectWeek[]): { bars: WeekBar[]; byCo
       height: (value(w) / max) * 100,
     })),
   };
+}
+
+/** The activity chart's height in px, also its placeholder's (with the legend row below). */
+export const ACTIVITY_HEIGHT = 160;
+
+/** What the activity chart measures (Step 18l): the card's corner switches it. */
+export type ActivityMetric = "cost" | "tokens";
+
+export interface ActivityColumn {
+  from: number;
+  to: number;
+  /** Value per stack in `STACKS` order, `0` where the family was idle. */
+  values: number[];
+  total: number;
+}
+
+export interface ActivityChart {
+  /** The stacks with any value over the range, in `STACKS` order. */
+  stacks: { key: StackKey; token: string }[];
+  columns: ActivityColumn[];
+  max: number;
+}
+
+/**
+ * The core's bars as columns of the chosen metric, families folded into the cost chart's
+ * stacks (same colors as the session chart). The bars are already contiguous and clipped.
+ */
+export function activityChart(bars: readonly ActivityBar[], metric: ActivityMetric): ActivityChart {
+  const used = new Set<StackKey>();
+  const raw = bars.map((b) => {
+    const byKey = new Map<StackKey, number>();
+    for (const s of b.stacks) {
+      const key = stackOf(s.family);
+      const v = metric === "cost" ? s.cost : s.tokens;
+      if (v > 0) used.add(key);
+      byKey.set(key, (byKey.get(key) ?? 0) + v);
+    }
+    return { from: b.from, to: b.to, byKey };
+  });
+  const stacks = STACKS.filter((s) => used.has(s.key));
+  let max = 0;
+  const columns = raw.map((c) => {
+    const values = stacks.map((s) => c.byKey.get(s.key) ?? 0);
+    const total = values.reduce((a, b) => a + b, 0);
+    max = Math.max(max, total);
+    return { from: c.from, to: c.to, values, total };
+  });
+  return { stacks, columns, max };
+}
+
+/** Whether the branch table has anything to show. */
+export function hasBranches(b: ProjectBranches | null): boolean {
+  return b != null && (b.rows.length > 0 || b.other != null || b.no_branch != null);
 }

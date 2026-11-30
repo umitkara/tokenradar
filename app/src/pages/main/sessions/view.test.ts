@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Basis, ImpactRow, ModelFamily } from "../../../lib/ipc/bindings";
 import {
+  axisCount,
+  compactsIn,
+  contextAt,
+  contextMax,
   costAxis,
   costChart,
   costTicks,
@@ -11,8 +15,11 @@ import {
   modelLabel,
   realModelRows,
   realModels,
+  runningIn,
   stackMax,
   stackOf,
+  storyLayout,
+  usedLanes,
   windowBands,
 } from "./view";
 
@@ -207,5 +214,65 @@ describe("cost axis and ticks", () => {
       at(9, 0),
       at(12, 0),
     ]);
+  });
+});
+
+describe("session chart strips (Step 18l)", () => {
+  const points = [
+    { at: 0, tokens: 100 },
+    { at: 300, tokens: 250 },
+    { at: 900, tokens: 40 },
+  ];
+
+  it("carries the context through buckets without a request", () => {
+    expect(contextAt(points, -1)).toBeNull();
+    expect(contextAt(points, 0)).toEqual({ tokens: 100, carried: false });
+    expect(contextAt(points, 600)).toEqual({ tokens: 250, carried: true });
+    expect(contextAt(points, 900)).toEqual({ tokens: 40, carried: false });
+    expect(contextAt(points, 5000)).toEqual({ tokens: 40, carried: true });
+    expect(contextAt([], 0)).toBeNull();
+  });
+
+  it("fits the compactions' tops in the context axis", () => {
+    const marks = [{ at: 800, trigger: "auto" as const, pre_tokens: 400 }];
+    expect(contextMax(points, [])).toBe(250);
+    expect(contextMax(points, marks)).toBe(400);
+    expect(contextMax(points, [{ at: 1, trigger: "manual", pre_tokens: null }])).toBe(250);
+  });
+
+  it("finds compactions and running subagents in a bucket", () => {
+    const marks = [
+      { at: 100, trigger: "auto" as const, pre_tokens: 1 },
+      { at: 300, trigger: "manual" as const, pre_tokens: null },
+    ];
+    expect(compactsIn(marks, 0, 300).map((c) => c.at)).toEqual([100]);
+    const agents = [
+      { first_ts: 0, last_ts: 50 },
+      { first_ts: 200, last_ts: 400 },
+      { first_ts: null, last_ts: null },
+    ];
+    expect(runningIn(agents, 50, 100)).toEqual([agents[0]]);
+    expect(runningIn(agents, 100, 200)).toEqual([]);
+    expect(runningIn(agents, 300, 600)).toEqual([agents[1]]);
+  });
+
+  it("lays out the strips by the lanes in use", () => {
+    expect(usedLanes([{ lane: null }, { lane: 2 }, { lane: 0 }])).toBe(3);
+    expect(usedLanes([{ lane: null }])).toBe(0);
+    const none = storyLayout(0);
+    const three = storyLayout(3);
+    expect(three.context).toBe(none.context);
+    expect(three.height).toBeGreaterThan(none.height);
+    // The placeholder and the chart share this height; the lanes sit below the context strip.
+    expect(three.lanes).toBeGreaterThan(three.context);
+    expect(three.height - three.lanes).toBe(3 * 6 + 2 * 3 + 20);
+  });
+});
+
+describe("axisCount (Step 18l)", () => {
+  it("drops the decimal on whole steps only", () => {
+    expect(axisCount(200_000)).toEqual({ unit: "k", n: 200, d: 0 });
+    expect(axisCount(2_500_000)).toEqual({ unit: "m", n: 2.5, d: 1 });
+    expect(axisCount(0)).toEqual({ unit: "one", n: 0, d: 0 });
   });
 });

@@ -3,6 +3,9 @@
 // out by hand in the backend's order (depth first, largest cost first).
 
 import type {
+  ActivityBar,
+  ProjectActivity,
+  ProjectBranches,
   ProjectChoice,
   ProjectDetail,
   ProjectNode,
@@ -171,6 +174,71 @@ export function projectDetailDemo(now: number): ProjectDetail {
     top_sessions: sessions,
     first_seen: now - 142 * DAY,
     per_session: project.sessions > 0 ? Math.round(project.cost / project.sessions) : null,
+  };
+}
+
+/**
+ * The detail's activity (Step 18l): 30 local days, quiet weekends, a few idle days. Made up; the
+ * bars do not have to add up to the demo header.
+ */
+export function projectActivityDemo(now: number): ProjectActivity {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const bars: ActivityBar[] = Array.from({ length: 30 }, (_, i) => {
+    const day = new Date(today);
+    day.setDate(day.getDate() - (29 - i));
+    const next = new Date(day);
+    next.setDate(next.getDate() + 1);
+    const weekend = day.getDay() === 0 || day.getDay() === 6;
+    const level = weekend || i % 11 === 4 ? 0 : 0.4 + ((i * 7) % 10) / 10;
+    const stacks =
+      level === 0
+        ? []
+        : [
+            {
+              family: "opus" as const,
+              cost: Math.round(level * 2.4 * USD),
+              tokens: Math.round(level * 520_000),
+            },
+            ...(i % 3 === 0
+              ? [
+                  {
+                    family: "fable" as const,
+                    cost: Math.round(level * 0.9 * USD),
+                    tokens: Math.round(level * 160_000),
+                  },
+                ]
+              : []),
+            {
+              family: "haiku" as const,
+              cost: Math.round(level * 0.08 * USD),
+              tokens: Math.round(level * 90_000),
+            },
+          ];
+    return { from: day.getTime(), to: Math.min(next.getTime(), now), stacks };
+  });
+  return { step: "day", bars, generated_at: now };
+}
+
+/** The detail's branches (Step 18l): a few named ones, the rest summed, and "no branch". */
+export function projectBranchesDemo(now: number): ProjectBranches {
+  const branch = (name: string | null, sessions: number, usd: number, ago: number) => ({
+    branch: name,
+    sessions,
+    cost: Math.round(usd * USD),
+    tokens: Math.round(usd * 210_000),
+    last_active: now - ago,
+  });
+  return {
+    rows: [
+      branch("main", 14, 21.4, 2 * HOUR),
+      branch("feat/calibration-backtest", 6, 12.9, 26 * HOUR),
+      branch("fix/export-columns-with-a-rather-long-branch-name", 3, 4.2, 3 * DAY),
+      branch("feat/weekly-summary", 2, 1.7, 9 * DAY),
+    ],
+    other: { branches: 3, sessions: 4, cost: Math.round(1.1 * USD), tokens: 240_000 },
+    no_branch: branch(null, 5, 3.6, 5 * HOUR),
+    generated_at: now,
   };
 }
 

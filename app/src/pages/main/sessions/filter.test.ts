@@ -5,8 +5,10 @@ import {
   parseQuery,
   parseSlot,
   type SessionQuery,
+  showsImpact,
   sinceQuery,
   sortsFor,
+  spanLabel,
   toFilter,
   toOrder,
   toQuery,
@@ -158,5 +160,48 @@ describe("heat map slot (Step 18i)", () => {
     expect(toOrder(q)).toEqual({ by: "cost", dir: "desc" });
     expect(toOrder(parseQuery("sort=impact"))).toEqual({ by: "impact", dir: "desc" });
     expect(sortsFor(DEFAULT_QUERY)).toContain("impact");
+  });
+});
+
+describe("branch and span (Step 18l)", () => {
+  it("round-trips a branch name, case and slashes kept", () => {
+    const p = parseQuery("branch=Feat%2FTopic-1");
+    expect(p.branch).toEqual({ kind: "named", name: "Feat/Topic-1" });
+    expect(parseQuery(toQuery(p)).branch).toEqual(p.branch);
+    expect(toFilter(p, new Date(0)).branch).toEqual({ kind: "named", name: "Feat/Topic-1" });
+  });
+
+  it("reads `-` as no branch and an empty value as none", () => {
+    expect(parseQuery("branch=-").branch).toEqual({ kind: "no_branch" });
+    expect(toQuery(q({ branch: { kind: "no_branch" } }))).toBe("branch=-");
+    expect(parseQuery("branch=").branch).toBeNull();
+  });
+
+  it("round-trips a span and drops a malformed one", () => {
+    const p = parseQuery("span=1000-2000");
+    expect(p.span).toEqual({ from: 1000, to: 2000 });
+    expect(toQuery(p)).toBe("span=1000-2000");
+    expect(toFilter(p, new Date(0)).span).toEqual({ from: 1000, to: 2000 });
+    for (const bad of ["2000-1000", "1000-1000", "a-b", "1000", "-1000-2000"]) {
+      expect(parseQuery(`span=${bad}`).span).toBeNull();
+    }
+  });
+
+  it("hides the impact sort under a span but not under a branch", () => {
+    const spanned = parseQuery("span=1000-2000&sort=impact");
+    expect(sortsFor(spanned)).not.toContain("impact");
+    expect(toOrder(spanned).by).toBe("cost");
+    expect(showsImpact(spanned)).toBe(false);
+    const branched = parseQuery("branch=main&sort=impact");
+    expect(sortsFor(branched)).toContain("impact");
+    expect(toOrder(branched).by).toBe("impact");
+    expect(showsImpact(branched)).toBe(true);
+  });
+
+  it("labels a day span as its day and a week span as its days", () => {
+    const day = { from: new Date(2026, 10, 30).getTime(), to: new Date(2026, 11, 1).getTime() };
+    expect(spanLabel("en-US", day)).toBe("Nov 30, 2026");
+    const week = { from: new Date(2026, 10, 23).getTime(), to: new Date(2026, 10, 30).getTime() };
+    expect(spanLabel("en-US", week)).toMatch(/^Nov 23\s*–\s*29, 2026$/);
   });
 });
