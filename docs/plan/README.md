@@ -89,7 +89,7 @@ Doğrulanmış Ultra hesaplarında 5 saatlik pencere kalktı (ADR-041). Bu adım
 | 18i | [Grafikler ve keşif](18i-grafikler-ve-kesif.md) | 18g | ✅ (2026-11-24; ADR-079 kabul edildi) |
 | 18j | [Görsel düzeltmeler](18j-gorsel-duzeltmeler.md) | 18h, 18i | ✅ (2026-11-24; Örüntüler'de bir yükleme kayması açık, devir notunda) |
 | 18k | [Eylemler ve eksik sayılar](18k-eylemler-ve-eksik-sayilar.md) | 18j | ✅ (2026-11-30; kaydırma ölçülmedi, alt klasör projesi açık; devir notunda) |
-| 18l | [Oturum hikâyesi ve proje etkinliği](18l-oturum-hikayesi-ve-proje-etkinligi.md) | 18k | ⬜ |
+| 18l | [Oturum hikâyesi ve proje etkinliği](18l-oturum-hikayesi-ve-proje-etkinligi.md) | 18k | 🟨 18l-a ✅ (2026-11-30, çekirdek; ADR-083 kabul edildi) · 18l-b ⬜ arayüz |
 | 18m | [Etkileşim dili ve "aralığı açıkla"](18m-etkilesim-dili-ve-araligi-acikla.md) | 18l | ⬜ |
 | 19 | [Çoklu hesap ve WSL](19-coklu-hesap-ve-wsl.md) | 12 | ⬜ |
 
