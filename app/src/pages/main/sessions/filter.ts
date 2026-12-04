@@ -310,6 +310,14 @@ export function toFilter(f: SessionQuery, now: Date, locked: number | null = nul
 }
 
 /**
+ * The sessions behind a stretch of time (Step 18m): all time, cut to `span`, by cost. The list's
+ * summary then adds up to the cost the chart or panel showed.
+ */
+export function spanSessionsQuery(span: TimeRange): string {
+  return toQuery({ ...DEFAULT_QUERY, range: "all", sort: "cost", span });
+}
+
+/**
  * The list's last query text, so "Back to sessions" from a detail returns to the same filters
  * even when the detail was opened by a link rather than from the list.
  */
@@ -318,10 +326,21 @@ export const listMemory = { query: "" };
 /**
  * A span's chip text: its local day ("Nov 30, 2026"), or its days for a weekly bar
  * ("Nov 24 – 30, 2026"). The span's end is exclusive, so the last day is the one before it.
+ * A span that does not run midnight to midnight (an explained range, Step 18m) shows its times:
+ * "Dec 4, 2026, 10:00 – 13:30".
  */
-export function spanLabel(loc: string, span: TimeRange): string {
+export function spanLabel(loc: string, span: TimeRange, hour12?: boolean): string {
+  if (!atMidnight(span.from) || !atMidnight(span.to)) {
+    const timed = new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short", hour12 });
+    return timed.formatRange(span.from, span.to);
+  }
   const f = new Intl.DateTimeFormat(loc, { dateStyle: "medium" });
   const last = Math.max(span.from, span.to - 1);
   const one = f.format(span.from) === f.format(last);
   return one ? f.format(span.from) : f.formatRange(span.from, last);
+}
+
+function atMidnight(ms: number): boolean {
+  const d = new Date(ms);
+  return d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0;
 }

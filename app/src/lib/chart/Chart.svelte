@@ -13,6 +13,9 @@
     span is a focusable mark; hover or focus shows its name and share in the same tooltip. A span
     with `href` is a link to its session (Step 18e).
   - A band with `href` opens on click (a window's drawer); the tooltip says so.
+  - Step 18m (ADR-085): with `onselect` the plot is one tab stop and a range can be selected by
+    dragging or with Shift and the arrow keys (`select.ts`); a move under 4 px is still a click.
+    The cursor's reading is spoken through a live region.
 -->
 <script lang="ts">
 import { onMount } from "svelte";
@@ -33,6 +36,7 @@ import {
   tooltipTime,
   valueAt,
 } from "./model";
+import { RangeSelect, type Span } from "./select";
 import { type ChartColors, chartColors } from "./theme";
 import { tipTop } from "./tooltip";
 
@@ -47,9 +51,30 @@ interface Props {
   /** The plot area inside the canvas, CSS px: where the span lane lines up. A page binds it
    * to line another plot up with this one (Step 18j). */
   box?: { left: number; width: number } | null;
+  /** The selected range, epoch ms (Step 18m). */
+  selection?: Span | null;
+  /** Makes the plot selectable: a released drag or Enter gives the range, Esc `null`. */
+  onselect?: (span: Span | null) => void;
 }
 
-let { model, height = 200, label, toggles = [], box = $bindable(null) }: Props = $props();
+let {
+  model,
+  height = 200,
+  label,
+  toggles = [],
+  box = $bindable(null),
+  selection = null,
+  onselect,
+}: Props = $props();
+const uid = $props.id();
+/** The tooltip is the keyboard's: read it out. */
+let keyed = $state(false);
+const select = new RangeSelect({
+  bounds: () => ({ min: model.from, max: model.to }),
+  selected: () => selection,
+  onselect: (span) => onselect?.(span),
+  onclick: () => follow(),
+});
 const toggled = $derived(new Set(toggles.map((t) => t.id)));
 const fixedLines = $derived(model.lines.filter((l) => !toggled.has(l.id)));
 
@@ -228,13 +253,14 @@ function build(colors: ChartColors): uPlot {
     ],
     cursor: {
       y: false,
-      drag: { x: false, y: false, setScale: false },
+      drag: onselect ? select.drag : { x: false, y: false, setScale: false },
       points: { size: 8, width: 2, fill: (u, i) => u.series[i]?.stroke?.toString() ?? colors.text },
     },
     hooks: {
       drawClear: [(u) => drawBands(u, colors)],
       draw: [(u) => drawThresholds(u, colors)],
       setCursor: [(u) => updateTip(u, colors)],
+      ...(onselect ? select.hooks : {}),
     },
   };
   const data = [aligned.xs, ...aligned.series.map((s) => s.values)] as unknown as uPlot.AlignedData;
@@ -242,6 +268,7 @@ function build(colors: ChartColors): uPlot {
 }
 
 function destroy() {
+  select.detach();
   plot?.destroy();
   plot = null;
   tip = null;
@@ -292,7 +319,10 @@ $effect(() => {
   plot = built;
   // uPlot caches the plot's screen rect for the cursor; a chart rebuilt under a resting pointer
   // (theme change) or before layout settled would map the pointer to the wrong time.
-  const frame = requestAnimationFrame(() => measure(built));
+  const frame = requestAnimationFrame(() => {
+    measure(built);
+    if (onselect) select.attach(built);
+  });
   return () => {
     cancelAnimationFrame(frame);
     destroy();
@@ -304,8 +334,25 @@ $effect(() => {
   if (plot && width > 0) {
     plot.setSize({ width, height });
     measure(plot);
+    select.draw(selection);
   }
 });
+
+// A selection from the address (or cleared from the panel) is drawn without a rebuild.
+$effect(() => {
+  void selection;
+  if (plot) select.draw(selection);
+});
+
+const spoken = $derived(
+  tip && keyed
+    ? [tip.title, ...tip.rows.map((r) => (r.value ? `${r.label} ${r.value}` : r.label))].join(", ")
+    : "",
+);
+
+function onkeydown(e: KeyboardEvent) {
+  if (select.keydown(e) != null) keyed = true;
+}
 
 onMount(() => {
   const sizer = new ResizeObserver(([entry]) => {
@@ -328,21 +375,42 @@ onMount(() => {
 </script>
 
 <div class="chart" style:min-height="{height + lane}px">
-  <!-- A click on a band is a pointer shortcut; keyboard users reach the same window from the
-       windows page, so the plot stays one image to assistive tech. -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+  <!-- Selectable (Step 18m): an application, so the arrow keys move the chart's cursor and Shift
+       stretches a range; the hint says which. Otherwise one image: a click on a band is a
+       pointer shortcut, the windows page lists the same windows. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
   <div
     class="plot"
+    class:selectable={onselect != null}
     class:linked={link != null}
     bind:this={host}
-    role="img"
+    role={onselect ? "application" : "img"}
+    tabindex={onselect ? 0 : undefined}
     aria-label={summary}
-    onclick={follow}
+    aria-describedby={onselect ? `${uid}-keys` : undefined}
+    onpointerdown={(e) => {
+      keyed = false;
+      if (onselect) select.pointerdown(e);
+    }}
+    onclick={(e) => (onselect ? select.click(e) : follow())}
+    onkeydown={onselect ? onkeydown : undefined}
+    onfocus={() => {
+      if (onselect && select.focus() != null) keyed = true;
+    }}
+    onblur={() => {
+      keyed = false;
+      if (onselect) select.blur();
+    }}
     onpointerleave={() => {
+      if (keyed) return;
       tip = null;
       link = null;
     }}
   ></div>
+  {#if onselect}
+    <p class="visually-hidden" id="{uid}-keys">{t("chart-select-keys")}</p>
+    <p class="visually-hidden" aria-live="polite">{spoken}</p>
+  {/if}
   {#if empty}
     <p class="empty">{t("chart-empty")}</p>
   {/if}
@@ -529,6 +597,17 @@ onMount(() => {
     margin: 0;
     font: var(--type-body);
     color: var(--text-2);
+  }
+  .plot.selectable:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-control);
+  }
+  /* The selected range: a faint neutral wash with edges in muted ink (a series colour would
+     read as data); no animation (ADR-019). */
+  .plot :global(.u-select) {
+    background: color-mix(in srgb, var(--text-1) 6%, transparent);
+    border-inline: 1px solid var(--text-2);
   }
   /* uPlot's own crosshair line in the theme's muted ink. */
   .plot :global(.u-cursor-x) {

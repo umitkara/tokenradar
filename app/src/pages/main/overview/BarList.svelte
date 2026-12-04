@@ -2,6 +2,7 @@
   A magnitude list (Step 15b): label, a thin bar sized against the largest row, and the value.
   One hue for every row (the job is magnitude, not identity); 4 px rounded data end on a 2 px
   track-less baseline, values in text ink (dataviz).
+  Step 18m (ADR-085): a row's share is a visible column, no longer only in the hover text.
 -->
 <script lang="ts">
 export interface BarItem {
@@ -10,16 +11,19 @@ export interface BarItem {
   /** 0–100 of the largest row. */
   width: number;
   value: string;
-  /** Hover text: the exact value and share. */
+  /** The row's share of the total, shown after the value (Step 18m). */
+  share?: string;
+  /** Hover text: exact numbers the value rounds. */
   title?: string;
   /** Where the label leads (a model's sessions, Step 18e). */
   href?: string;
 }
 
 let { items, label }: { items: BarItem[]; label: string } = $props();
+const shares = $derived(items.some((i) => i.share != null));
 </script>
 
-<ul class="bars" aria-label={label}>
+<ul class="bars" class:shares aria-label={label}>
   {#each items as item (item.key)}
     <li title={item.title}>
       {#if item.href}
@@ -33,6 +37,7 @@ let { items, label }: { items: BarItem[]; label: string } = $props();
         {/if}
       </span>
       <span class="value readout">{item.value}</span>
+      {#if shares}<span class="share readout">{item.share ?? ""}</span>{/if}
     </li>
   {/each}
 </ul>
@@ -47,6 +52,13 @@ let { items, label }: { items: BarItem[]; label: string } = $props();
     column-gap: var(--space-3);
     row-gap: var(--space-2);
     align-items: center;
+  }
+  .bars.shares {
+    grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) max-content max-content;
+  }
+  .share {
+    color: var(--text-2);
+    text-align: end;
   }
   li {
     display: contents;

@@ -8,6 +8,9 @@
   the row's ends, Ctrl+Home/End to the corners); at an edge the key is left to the page, so it
   scrolls. With `href`, a click, Enter or Space on a cell with usage opens the sessions of that
   hour; an empty cell opens nothing.
+
+  Step 18m (G2): with no cell hovered or focused, the readout names the busiest cell, so the line
+  under the grid is never an empty band.
 -->
 <script lang="ts">
 import { clock, weekdayName } from "../../../lib/i18n/format";
@@ -35,6 +38,12 @@ let active = $state({ row: 0, hour: 0 });
 let grid: HTMLDivElement;
 /** The placeholder grid (no cells) takes no focus. */
 const live = $derived(cells.length > 0);
+/** The busiest cell: the readout's default. */
+const busiest = $derived.by(() => {
+  let best: HeatCell | null = null;
+  for (const c of cells) if ((c.total ?? 0) > (best?.total ?? 0)) best = c;
+  return best;
+});
 
 function tip(c: HeatCell): string {
   return t("patterns-cell-tip", {
@@ -166,7 +175,11 @@ function shade(step: number): string {
 <div class="foot">
   <!-- The cells carry the same text as their names; this line is for the eye. -->
   <p class="readout" aria-hidden="true">
-    {hovered ? tip(hovered) : ""}{hovered && opens(hovered) ? ` · ${t("patterns-cell-open")}` : ""}
+    {#if hovered}
+      {tip(hovered)}{opens(hovered) ? ` · ${t("patterns-cell-open")}` : ""}
+    {:else if busiest}
+      {t("patterns-hour-busiest")} {tip(busiest)}
+    {/if}
   </p>
   <span class="legend" aria-hidden="true">
     {t("patterns-heat-legend-low")}

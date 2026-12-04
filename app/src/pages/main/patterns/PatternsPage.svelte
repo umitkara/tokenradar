@@ -147,6 +147,11 @@ function cellHref(c: HeatCell): string {
   return hrefFor("sessions", null, heatSessionsQuery(current, range, slot));
 }
 
+/** An hour's sessions on every day of the span (Step 18m). */
+function hourHref(hour: number): string {
+  return hrefFor("sessions", null, heatSessionsQuery(current, range, { weekday: null, hour }));
+}
+
 function format(metric: HeatMetric): (v: number) => string {
   switch (metric) {
     case "percent":
@@ -230,7 +235,7 @@ onMount(() => {
       {:else if noPercent || emptyHeat}
         <p class="note">{t(noPercent ? "patterns-percent-none" : "patterns-empty")}</p>
       {:else}
-        <HourBars hours={heatmap.hours} format={format(heatmap.metric)} />
+        <HourBars hours={heatmap.hours} format={format(heatmap.metric)} href={hourHref} />
       {/if}
     </Card>
 

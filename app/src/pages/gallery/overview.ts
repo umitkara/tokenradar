@@ -2,9 +2,14 @@
 // Screenshots in the docs come from here, so names and amounts are made up.
 
 import type {
+  LimitChange,
+  LimitRef,
   Overview,
+  RangeExplanation,
   SeriesPoint,
   SessionMarker,
+  SessionRow,
+  TimeRange,
   TopProject,
   TopSession,
   WindowBand,
@@ -170,5 +175,75 @@ export function overviewDemo(): Overview {
       previous_ratio: 1_164 / 200,
     },
     generated_at: now,
+  };
+}
+
+/**
+ * "Explain this range" for the gallery (Step 18m): made-up numbers in the shape of
+ * `explain_range`. The weekly line crosses a reset (two gains summed), the 5-hour line has no
+ * reading at the start, the scoped line is a plain change; five sessions from the session demo.
+ */
+export function explainDemo(
+  range: TimeRange,
+  sessions: readonly SessionRow[],
+  only: LimitRef | null = null,
+): RangeExplanation {
+  const edge = (percent: number, at: number) => ({ percent, read_at: at });
+  const limits: LimitChange[] = [
+    {
+      limit: { kind: "weekly_all", scope: null },
+      start: edge(62, range.from),
+      end: edge(9, range.to - 60_000),
+      change: 14,
+      resets: only ? 0 : 1,
+      gap: null,
+    },
+    {
+      limit: { kind: "session", scope: null },
+      start: null,
+      end: edge(41, range.to - 60_000),
+      change: null,
+      resets: 0,
+      gap: "start",
+    },
+    {
+      limit: { kind: "weekly_scoped", scope: { model: "Fable" } },
+      start: edge(18, range.from),
+      end: edge(23, range.to - 60_000),
+      change: 5,
+      resets: 0,
+      gap: null,
+    },
+  ];
+  const top = sessions
+    .slice(0, 5)
+    .map((s, i) => ({ ...s, cost: [4_820_000, 2_310_000, 1_150_000, 640_000, 210_000][i] ?? 0 }));
+  const shown = only
+    ? limits
+        .filter((l) => l.limit.kind === only.kind)
+        .map((l) => ({
+          ...l,
+          limit: only,
+          start: edge(31, range.from),
+          end: edge(47, range.to - 60_000),
+          change: 16,
+          gap: null,
+        }))
+    : limits;
+  return {
+    range,
+    limits: shown,
+    totals: {
+      sessions: 12,
+      cost: 9_960_000,
+      tokens: { input: 41_000, output: 188_000, cache_read: 9_400_000, cache_write: 610_000 },
+      generated_at: range.to,
+    },
+    sessions: top,
+    previous_week: {
+      range: { from: range.from - 7 * DAY, to: range.to - 7 * DAY },
+      week_start: range.from - 7 * DAY,
+      change: { ...limits[0], resets: 0, change: 9 } as LimitChange,
+    },
   };
 }

@@ -37,6 +37,13 @@ const costs = $derived(trend.families.map((_, f) => trend.weeks.map((w) => w.par
 const byCost = $derived(scale === "cost");
 const top = $derived(byCost ? stackMax(costs) : 100);
 const paths = $derived(stackPaths(byCost ? costs : shares, W, H, top));
+/**
+ * Layers never thicker than 2 % of the plot get no outline (Step 18m, G6): a 2 px separator
+ * around a layer with nothing in it drew a white seam over its neighbours.
+ */
+const thin = $derived(
+  (byCost ? costs : shares).map((values) => Math.max(0, ...values) < top * 0.02),
+);
 const hoverWeek = $derived(hover != null ? (trend.weeks[hover] ?? null) : null);
 const single = $derived(trend.weeks.length === 1);
 /** The weeks that get a date under the plot: all up to this many, else evenly spaced. */
@@ -126,7 +133,7 @@ function onmove(e: PointerEvent) {
     <path
       {d}
       fill={familyColor(trend.families[i] ?? null)}
-      stroke="var(--surface-0-solid)"
+      stroke={thin[i] ? "none" : "var(--surface-0-solid)"}
       stroke-width="2"
       vector-effect="non-scaling-stroke"
     />

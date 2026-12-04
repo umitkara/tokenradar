@@ -8,7 +8,6 @@ import {
   nearestLayer,
   paceLayout,
   paceSentence,
-  previousAlpha,
 } from "./pace";
 
 const WEEK = 7 * DAY;
@@ -72,9 +71,7 @@ describe("paceLayout", () => {
     expect(paceLayout(pace(0)).layers.map((x) => x.key)).toEqual(["current"]);
   });
 
-  it("fades older lines and ticks every day", () => {
-    expect(previousAlpha(0)).toBeGreaterThan(previousAlpha(3));
-    expect(previousAlpha(9)).toBe(previousAlpha(3));
+  it("ticks every day", () => {
     expect(dayTicks(WEEK)).toHaveLength(7);
   });
 });

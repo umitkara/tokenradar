@@ -33,7 +33,8 @@ const items = $derived<BarItem[]>(
     label: t(KEYS[r.key]),
     width: r.width,
     value: count(r.value),
-    title: `${r.value.toLocaleString(locale())} · ${pct(locale(), r.share)}`,
+    share: pct(locale(), r.share),
+    title: r.value.toLocaleString(locale()),
   })),
 );
 </script>

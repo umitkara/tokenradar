@@ -3,9 +3,12 @@
 // (`#overview?chart=30d`); the default is not written, anything unreadable is the default.
 // `scoped=1` adds the scoped weekly limits (e.g. Fable) as a line (Step 18i, ADR-079); off by
 // default, toggled from the chart's legend.
+// `sel=<from>-<to>` (Unix ms) is the range being explained (Step 18m, ADR-085); a range change
+// drops it.
 
+import type { TimeRange } from "../../../lib/ipc/bindings";
 import { commands, type TimeSeries, type WeekPace } from "../../../lib/ipc/bindings";
-import { oneOf, queryText } from "../sessions/filter";
+import { oneOf, parseSpan, queryText, spanText } from "../sessions/filter";
 
 export type ChartRange = "week" | "7d" | "30d";
 export const CHART_RANGES: readonly ChartRange[] = ["week", "7d", "30d"];
@@ -19,6 +22,7 @@ const DAY = 86_400_000;
 export interface OverviewQuery {
   chart: ChartRange;
   scoped: boolean;
+  sel: TimeRange | null;
 }
 
 export function parseOverviewQuery(text: string): OverviewQuery {
@@ -26,6 +30,7 @@ export function parseOverviewQuery(text: string): OverviewQuery {
   return {
     chart: oneOf(p.get("chart"), CHART_RANGES) ?? DEFAULT_CHART_RANGE,
     scoped: p.get("scoped") === "1",
+    sel: parseSpan(p.get("sel")),
   };
 }
 
@@ -33,6 +38,7 @@ export function toOverviewQuery(q: OverviewQuery): string {
   const p = new URLSearchParams();
   if (q.chart !== DEFAULT_CHART_RANGE) p.set("chart", q.chart);
   if (q.scoped) p.set("scoped", "1");
+  if (q.sel) p.set("sel", spanText(q.sel));
   return queryText(p);
 }
 

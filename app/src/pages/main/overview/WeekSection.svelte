@@ -38,7 +38,7 @@ const tokens = $derived<BarItem[]>(
     label: t(TOKEN_KEYS[r.key]),
     width: r.width,
     value: count(r.value),
-    title: `${count(r.value)} · ${pct(locale(), r.share)}`,
+    share: pct(locale(), r.share),
   })),
 );
 const models = $derived<BarItem[]>(
@@ -56,7 +56,7 @@ const models = $derived<BarItem[]>(
       label: r.key ? modelLabel(r.key) : t("overview-model-rest"),
       width: r.width,
       value: t("overview-cost-value", { usd: usd(r.value) }),
-      title: pct(locale(), r.share),
+      share: pct(locale(), r.share),
       href: family ? hrefFor("sessions", null, toQuery(query)) : undefined,
     };
   }),

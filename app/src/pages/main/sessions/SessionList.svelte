@@ -369,7 +369,8 @@ const shownSort = $derived(toOrder(current).by);
 const slotLabel = $derived(
   current.slot
     ? t(current.slot.weekday != null ? "sessions-slot" : "sessions-slot-daily", {
-        day: current.slot.weekday != null ? weekdayName(locale(), toJsDay(current.slot.weekday)) : "",
+        day:
+          current.slot.weekday != null ? weekdayName(locale(), toJsDay(current.slot.weekday)) : "",
         from: clockText(locale(), current.slot.hour, 0, hour12()),
         to: clockText(locale(), (current.slot.hour + 1) % 24, 0, hour12()),
       })
@@ -428,7 +429,7 @@ onMount(() => {
     {/if}
     {#if current.span}
       <FilterChip
-        text={spanLabel(locale(), current.span)}
+        text={spanLabel(locale(), current.span, hour12())}
         title={t("sessions-span-tip")}
         clear={t("sessions-span-clear")}
         onclear={() => apply({ span: null })}

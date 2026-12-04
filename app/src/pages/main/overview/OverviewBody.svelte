@@ -3,7 +3,7 @@
   and the gallery, so the gallery shows the real layout with synthetic data.
 -->
 <script lang="ts">
-import type { Overview } from "../../../lib/ipc/bindings";
+import type { Overview, RangeExplanation, TimeRange } from "../../../lib/ipc/bindings";
 import ChartSection from "./ChartSection.svelte";
 import type { ChartExtra, ChartRange } from "./chart";
 import NowSection from "./NowSection.svelte";
@@ -22,6 +22,11 @@ export interface ChartState {
   /** The scoped limits' line (Step 18i) and its toggle. */
   scoped?: boolean;
   onscoped?: (on: boolean) => void;
+  /** The range being explained (Step 18m) and its setter. */
+  sel?: TimeRange | null;
+  onsel?: (range: TimeRange | null) => void;
+  /** The gallery's explanation (no backend there). */
+  explained?: RangeExplanation | null;
 }
 
 let { overview, chart }: { overview: Overview; chart: ChartState } = $props();

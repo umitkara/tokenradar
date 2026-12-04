@@ -39,7 +39,7 @@ import Detail from "../panel/Detail.svelte";
 import { detailOf, session, snapshot } from "../panel/fixtures";
 import { emptyChart, sparks, twoLines, weeklyOnly } from "./charts";
 import { bars as initialBars, limit, nudge, ringCases, sessions, weekly } from "./fixtures";
-import { overviewDemo } from "./overview";
+import { explainDemo, overviewDemo } from "./overview";
 import {
   projectActivityDemo,
   projectBranchesDemo,
@@ -71,6 +71,13 @@ let estimates = $state(true);
 let chartRange = $state<ChartRange>("week");
 /** The overview chart's scoped line (Step 18i), shown in the gallery to see its colour. */
 let chartScoped = $state(true);
+/** The explained range: the last six hours, so the panel shows filled (Step 18m). */
+const HOUR_MS = 3_600_000;
+let chartSel = $state<{ from: number; to: number } | null>({
+  from: Math.floor(Date.now() / HOUR_MS) * HOUR_MS - 30 * HOUR_MS,
+  to: Math.floor(Date.now() / HOUR_MS) * HOUR_MS - 24 * HOUR_MS,
+});
+const explainSessions = sessionsDemo(Date.now(), 8);
 
 /** A synthetic Fable limit over the weekly series: the weekly points, steeper (Step 18i). */
 function scopedDemo(series: TimeSeries[]): TimeSeries[] {
@@ -216,6 +223,9 @@ function change() {
           onrange: (r) => (chartRange = r),
           scoped: chartScoped,
           onscoped: (on) => (chartScoped = on),
+          sel: chartSel,
+          onsel: (s) => (chartSel = s),
+          explained: chartSel ? explainDemo(chartSel, explainSessions) : null,
         }}
       />
     </div>
@@ -327,7 +337,19 @@ function change() {
   <section id="window-detail">
     <h2>{t("gallery-window-detail")}</h2>
     <div class="overview">
-      <WindowDrawer id={898} query="" inline preset={drawerDemo} presetDigest={digestDemo(Date.now(), false, drawerDemo.window)} />
+      <WindowDrawer
+        id={898}
+        query=""
+        inline
+        preset={drawerDemo}
+        presetDigest={digestDemo(Date.now(), false, drawerDemo.window)}
+        presetSel={{ from: drawerDemo.window.starts_at + 3 * 86_400_000, to: drawerDemo.window.starts_at + 4 * 86_400_000 + 6 * HOUR_MS }}
+        presetExplained={explainDemo(
+          { from: drawerDemo.window.starts_at + 3 * 86_400_000, to: drawerDemo.window.starts_at + 4 * 86_400_000 + 6 * HOUR_MS },
+          explainSessions,
+          { kind: drawerDemo.window.kind, scope: drawerDemo.window.scope },
+        )}
+      />
     </div>
   </section>
 

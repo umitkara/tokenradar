@@ -9,6 +9,7 @@ import {
   sinceQuery,
   sortsFor,
   spanLabel,
+  spanSessionsQuery,
   toFilter,
   toOrder,
   toQuery,
@@ -210,5 +211,26 @@ describe("branch and span (Step 18l)", () => {
     expect(spanLabel("en-US", day)).toBe("Nov 30, 2026");
     const week = { from: new Date(2026, 10, 23).getTime(), to: new Date(2026, 10, 30).getTime() };
     expect(spanLabel("en-US", week)).toMatch(/^Nov 23\s*–\s*29, 2026$/);
+  });
+
+  it("shows the times of a span that is not whole days (Step 18m)", () => {
+    const span = {
+      from: new Date(2026, 11, 3, 14, 0).getTime(),
+      to: new Date(2026, 11, 3, 20, 30).getTime(),
+    };
+    const text = spanLabel("en-GB", span, false);
+    expect(text).toContain("14:00");
+    expect(text).toContain("20:30");
+  });
+
+  it("lists a span's sessions over all time, by cost (Step 18m)", () => {
+    const q = new URLSearchParams(spanSessionsQuery({ from: 1000, to: 5000 }));
+    expect(q.get("span")).toBe("1000-5000");
+    expect(q.get("range")).toBe("all");
+    expect(q.get("sort")).toBe("cost");
+    expect(parseQuery(spanSessionsQuery({ from: 1000, to: 5000 })).span).toEqual({
+      from: 1000,
+      to: 5000,
+    });
   });
 });

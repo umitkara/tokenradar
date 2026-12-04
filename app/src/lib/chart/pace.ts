@@ -8,8 +8,8 @@ import type { PaceScoped, PaceWeek, WeekPace } from "../ipc/bindings";
 export const DAY = 86_400_000;
 
 /**
- * One drawn series. `previous` lines are told apart by weight and opacity, never by colour: the
- * colour belongs to the limit (ADR-066). `band` is the low or high edge of the older weeks.
+ * One drawn series. The `previous` line (last week; Step 18m drew one, G1) is dashed, never
+ * another colour: the colour belongs to the limit (ADR-066). `band` is the low or high edge of the older weeks.
  * `scoped` is a scoped weekly limit open now (Step 18i), in its own colour.
  */
 export interface PaceLayer {
@@ -61,13 +61,6 @@ export interface PaceLayout {
   now: number | null;
   /** Drawing order: band edges, previous weeks oldest first, this week last (on top). */
   layers: PaceLayer[];
-}
-
-/** Opacity of a previous week's line by rank, newest first; more than four is a band. */
-export const PREVIOUS_ALPHA = [0.62, 0.46, 0.34, 0.26] as const;
-
-export function previousAlpha(rank: number): number {
-  return PREVIOUS_ALPHA[Math.min(rank, PREVIOUS_ALPHA.length - 1)] ?? 0.26;
 }
 
 /** `scoped`: draw the scoped limits too (the legend's toggle, off by default). */

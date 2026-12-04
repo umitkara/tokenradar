@@ -18,6 +18,9 @@
     names what made the peak (`≈`, from attribution, never for an estimated window); "Export…"
     writes this window's shares. The action row stays at the drawer's foot, so loading moves
     nothing under it.
+  - Step 18m (ADR-085): a range dragged on the usage curve is explained under it, as on the
+    overview. It is kept as `sel=` in the drawer's address; a step to a neighbour or closing
+    drops it.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
@@ -31,13 +34,16 @@ import {
   commands,
   type LimitKind,
   type PeakCause,
+  type RangeExplanation,
   type Scope,
+  type TimeRange,
   type WeeklySummary,
   type WindowDetail,
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
 import { basisStyle, peakStyle } from "../basis";
+import ExplainPanel from "../ExplainPanel.svelte";
 import ExportButton from "../ExportButton.svelte";
 import Freshness from "../Freshness.svelte";
 import LoadError from "../LoadError.svelte";
@@ -45,6 +51,7 @@ import { createLive } from "../live.svelte";
 import { nav } from "../nav.svelte";
 import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
+import { parseSpan, queryText, spanText } from "../sessions/filter";
 import { middleEllipsis } from "../sessions/view";
 import { type DigestCardComponent, isLastWeek, loadDigestCard } from "./lazyDigest";
 import { contribColor, contribSeries, nearestValue, stackMax, stackPaths } from "./view";
@@ -59,9 +66,35 @@ interface Props {
   presetDigest?: WeeklySummary | null;
   /** In the page flow, not modal (the gallery). */
   inline?: boolean;
+  /** The gallery's explained range and its answer. */
+  presetSel?: TimeRange | null;
+  presetExplained?: RangeExplanation | null;
 }
 
-let { id, query, preset = null, presetDigest = null, inline = false }: Props = $props();
+let {
+  id,
+  query,
+  preset = null,
+  presetDigest = null,
+  inline = false,
+  presetSel = null,
+  presetExplained = null,
+}: Props = $props();
+
+/** `query` without the drawer's own `sel`: what the list and the neighbours get. */
+const listQuery = $derived.by(() => {
+  const p = new URLSearchParams(query);
+  p.delete("sel");
+  return queryText(p);
+});
+const sel = $derived(inline ? presetSel : parseSpan(new URLSearchParams(query).get("sel")));
+
+function setSel(next: TimeRange | null) {
+  if (inline) return;
+  const p = new URLSearchParams(listQuery);
+  if (next) p.set("sel", spanText(next));
+  location.hash = hrefFor("windows", String(id), queryText(p));
+}
 
 const W = 600;
 const H = 160;
@@ -131,7 +164,7 @@ $effect(() => {
 function step(to: "previous" | "next") {
   const target = detail?.[to];
   if (target == null || inline) return;
-  location.hash = hrefFor("windows", String(target), query);
+  location.hash = hrefFor("windows", String(target), listQuery);
 }
 
 function onkeydown(e: KeyboardEvent) {
@@ -195,7 +228,7 @@ function close() {
   location.hash =
     from && from.href !== self && from.route !== "settings"
       ? from.href
-      : hrefFor("windows", null, query);
+      : hrefFor("windows", null, listQuery);
 }
 
 function money(micro: number): string {
@@ -224,6 +257,8 @@ function limitName(kind: LimitKind, scope: Scope | null): string {
 const model = $derived.by((): ChartModel | null => {
   if (!detail || detail.points.length === 0) return null;
   const w = detail.window;
+  const atLimit =
+    w.hit_limit === true ? (detail.points.find((p) => (p.percent ?? 0) >= 100)?.at ?? null) : null;
   return {
     from: w.starts_at,
     to: w.resets_at,
@@ -238,7 +273,9 @@ const model = $derived.by((): ChartModel | null => {
         ),
       },
     ],
-    bands: [],
+    // At the limit: tinted from the first reading at 100 % to the reset, as the overview tints
+    // a hit window (Step 18m, G5). The whole window would tint the whole plot and say nothing.
+    bands: atLimit != null ? [{ from: atLimit, to: w.resets_at, kind: "hit" }] : [],
     thresholds: [75, 90],
   };
 });
@@ -333,7 +370,13 @@ function time(ms: number): string {
     <section>
       <h3>{t("window-curve")}</h3>
       {#if model}
-        <Chart {model} height={180} bind:box={curveBox} />
+        <Chart {model} height={180} bind:box={curveBox} selection={sel} onselect={setSel} />
+        <ExplainPanel
+          range={sel}
+          limits={[{ kind: detail.window.kind, scope: detail.window.scope }]}
+          onclear={() => setSel(null)}
+          fixture={presetExplained}
+        />
       {:else}
         <p class="note">{t("window-curve-none")}</p>
       {/if}
@@ -598,11 +641,14 @@ function time(ms: number): string {
   /* The axis's top label, in the gutter like the curve's "100%". */
   .ymax {
     position: absolute;
-    top: -6px;
+    top: 0;
     left: 0;
     width: calc(var(--gutter) - 6px);
     text-align: right;
     font-size: 11px;
+    /* Centred on the plot's top edge, where the stack's top is (Step 18m, G4). */
+    line-height: 1;
+    transform: translateY(-50%);
     pointer-events: none;
   }
   .swatch.rest {

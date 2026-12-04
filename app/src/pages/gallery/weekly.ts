@@ -87,8 +87,9 @@ export function paceDemo(now: number, previous: number): WeekPace {
     const values = curve(s, r, 2.2 + r() * 1.6, WEEK, k === 1 ? 20 : -1, k === 1 ? 4 : 0);
     return paceWeek(949 - k, s, values, nowIndex);
   });
-  const lines = weeks.slice(0, 4);
-  const older = weeks.slice(4);
+  // One line, the rest a band: the backend's `PACE_LINES` (Step 18m, G1).
+  const lines = weeks.slice(0, 1);
+  const older = weeks.slice(1);
   const band =
     older.length === 0
       ? null

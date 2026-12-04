@@ -14,8 +14,13 @@
     table would scroll sideways, with its scrollbar far
     below the fold. Instead the tracks tighten and the breakdown moves to a second line of its
     row; its header stays for screen readers only.
+  - Step 18m (ADR-085): a day's values show in a floating tooltip on hover and keyboard focus
+    (a `title` alone hid them from keyboard users). Each row's days are one tab stop: ←/→ move,
+    Enter or a click opens that 24-hour slice's sessions (`span`). The tooltip is fixed to the
+    viewport, so the table's scroll box does not clip it.
 -->
 <script lang="ts">
+import ChartTooltip from "../../../lib/chart/ChartTooltip.svelte";
 import { pct, signed, weekdayClock, weekdayName } from "../../../lib/i18n/format";
 import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import type { CycleRow, Scope, WeekCycles, WeekDelta } from "../../../lib/ipc/bindings";
@@ -24,6 +29,7 @@ import { basisStyle, peakStyle } from "../basis";
 import { surfaceKey } from "../overview/view";
 import { hrefFor } from "../router";
 import Stale from "../Stale.svelte";
+import { spanSessionsQuery } from "../sessions/filter";
 import { barHeight, dayMax } from "./view";
 
 interface Props {
@@ -65,6 +71,85 @@ function money(micro: number): string {
 }
 
 const value = percentText;
+
+const DAY_MS = 86_400_000;
+const TIP_WIDTH = 200;
+/** The day under the pointer or the keyboard: its row, index and where its tooltip goes. */
+let hot = $state<{ row: number; day: number; x: number; y: number } | null>(null);
+let keyed = $state(false);
+
+function place(row: number, day: number, el: Element | null) {
+  if (!el) return;
+  const box = el.getBoundingClientRect();
+  const x = Math.max(4, Math.min(box.left, innerWidth - TIP_WIDTH - 8));
+  hot = { row, day, x, y: box.bottom + 6 };
+}
+
+function dayEl(cell: HTMLElement, day: number): Element | null {
+  return cell.querySelectorAll(".day")[day] ?? null;
+}
+
+function daysMove(e: PointerEvent, row: number) {
+  keyed = false;
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day]");
+  if (el) place(row, Number(el.dataset.day), el);
+}
+
+function openDay(r: CycleRow, day: number) {
+  const d = r.days[day];
+  if (!d || d.future) return;
+  location.hash = hrefFor(
+    "sessions",
+    null,
+    spanSessionsQuery({ from: d.starts_at, to: d.starts_at + DAY_MS }),
+  );
+}
+
+function daysClick(e: MouseEvent, r: CycleRow) {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day]");
+  if (el) openDay(r, Number(el.dataset.day));
+}
+
+function daysKey(e: KeyboardEvent, r: CycleRow, row: number) {
+  const n = r.days.length;
+  const cell = e.currentTarget as HTMLElement;
+  const at = hot?.row === row ? hot.day : -1;
+  let next = at;
+  if (e.key === "ArrowRight") next = at < 0 ? 0 : Math.min(n - 1, at + 1);
+  else if (e.key === "ArrowLeft") next = at < 0 ? n - 1 : Math.max(0, at - 1);
+  else if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = n - 1;
+  else if (e.key === "Escape" && at >= 0) next = -1;
+  else if ((e.key === "Enter" || e.key === " ") && at >= 0) {
+    e.preventDefault();
+    openDay(r, at);
+    return;
+  } else return;
+  e.preventDefault();
+  keyed = next >= 0;
+  if (next < 0) hot = null;
+  else place(row, next, dayEl(cell, next));
+}
+
+const tip = $derived.by(() => {
+  if (!hot) return null;
+  const r = data.items[hot.row];
+  const d = r?.days[hot.day];
+  if (!r || !d) return null;
+  const rows = d.future
+    ? [{ label: t("windows-day-future-short"), value: "", color: "", note: true }]
+    : [
+        { label: t("windows-day-share"), value: value(d.percent, true), color: "var(--series-2)" },
+        { label: t("main-cost"), value: money(d.cost), color: "var(--text-3)" },
+        { label: t("windows-day-open"), value: "", color: "", note: true },
+      ];
+  return { title: dayName(d.starts_at), rows };
+});
+const spoken = $derived(
+  tip && keyed
+    ? [tip.title, ...tip.rows.map((r) => (r.value ? `${r.label} ${r.value}` : r.label))].join(", ")
+    : "",
+);
 
 function dayName(ms: number): string {
   const d = new Date(ms);
@@ -150,7 +235,7 @@ function surfaces(r: CycleRow): string {
     {/each}
     <span role="columnheader" class="surfaces-head">{t("windows-col-surfaces")}</span>
   </div>
-  {#each data.items as r (r.window.id)}
+  {#each data.items as r, row (r.window.id)}
     {@const w = r.window}
     {@const split = surfaces(r)}
     {@const peak = peakStyle(w)}
@@ -162,10 +247,36 @@ function surfaces(r: CycleRow): string {
         {#if w.open}<span class="tag">{t("windows-open")}</span>{/if}
         {#if w.estimated}<span class="tag dashed">{t("windows-estimated")}</span>{/if}
       </span>
-      <span role="cell" class="days" class:low={lowDays} aria-label={r.days.map((_, i) => dayTip(r, i)).join("; ")}>
+      <!-- One tab stop per row's days: an application, the arrows move between days and Enter
+           opens one; the hint says so. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+      <span
+        role="cell"
+        class="days"
+        class:low={lowDays}
+        tabindex="0"
+        aria-label={r.days.map((_, i) => dayTip(r, i)).join("; ")}
+        aria-describedby="week-days-keys"
+        onpointermove={(e) => daysMove(e, row)}
+        onpointerleave={() => {
+          if (!keyed) hot = null;
+        }}
+        onclick={(e) => daysClick(e, r)}
+        onkeydown={(e) => daysKey(e, r, row)}
+        onblur={() => {
+          keyed = false;
+          hot = null;
+        }}
+      >
         {#each r.days as d, i (d.starts_at)}
           {@const h = barHeight(scale.byCost ? d.cost : (d.percent ?? 0), scale.max)}
-          <span class="day" class:future={d.future} class:hit={r.hit_day === i} title={dayTip(r, i)}>
+          <span
+            class="day"
+            class:future={d.future}
+            class:hit={r.hit_day === i}
+            class:on={hot?.row === row && hot.day === i}
+            data-day={i}
+          >
             {#if h > 0}<span class="bar" class:est={w.estimated} style:height="max(2px, {h}%)"></span>{/if}
           </span>
         {/each}
@@ -216,6 +327,13 @@ function surfaces(r: CycleRow): string {
   {/each}
 </div>
 </div>
+{#if tip && hot}
+  <div class="tip-anchor" style:left="{hot.x}px" style:top="{hot.y}px">
+    <ChartTooltip title={tip.title} rows={tip.rows} x={0} y={0} />
+  </div>
+{/if}
+<p class="visually-hidden" id="week-days-keys">{t("windows-days-keys")}</p>
+<p class="visually-hidden" aria-live="polite">{spoken}</p>
 <p class="note">
   {t(scale.byCost ? "windows-days-by-cost" : "windows-days-note")}
   {#if scaleText}{t("windows-days-scale", { value: scaleText })}{/if}
@@ -308,11 +426,31 @@ function surfaces(r: CycleRow): string {
   .tag.dashed {
     border-style: dashed;
   }
+  /* Above the row's link: a day opens its own sessions (Step 18m). */
   .days {
+    position: relative;
+    z-index: 1;
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 3px;
     height: 36px;
+    cursor: pointer;
+    border-radius: 2px;
+  }
+  .days:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .day.on {
+    background: var(--surface-2);
+  }
+  /* The tooltip's anchor, fixed to the viewport (the table scrolls sideways). */
+  .tip-anchor {
+    position: fixed;
+    z-index: 20;
+    width: 0;
+    height: 0;
+    pointer-events: none;
   }
   .letters {
     display: grid;

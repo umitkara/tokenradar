@@ -4,15 +4,18 @@
   no animation), a different x: time since the week's start, with a tick per day named after
   this week's weekday.
 
-  - This week: the limit's colour, 2 px, with the area under it. Previous weeks: the same colour,
-    thinner and fainter by age (weight and opacity, never another colour). Older than the four
-    newest: one low–high band.
+  - This week: the limit's colour, 2 px, with the area under it. The newest previous week: the
+    same colour, dashed (Step 18m, G1: four faint lines could not be told apart). Every older
+    week: one low–high band.
   - Step lines (readings are whole numbers and hold until the next one); a gap the backend could
     not fill breaks the line.
   - A dashed vertical line marks "now"; the 75/90 thresholds are the overview chart's.
   - Step 18i (ADR-079): a scoped weekly limit open now (e.g. Fable) is an optional line in its
     own colour, shown from its legend toggle. A click opens the window of the line nearest to the
     pointer (a pointer shortcut: the windows page lists the same weeks).
+  - Step 18m (ADR-085): with `onselect`, a range of this week can be selected by dragging or with
+    Shift and the arrow keys (`select.ts`), up to now. `selection` and the callback carry epoch
+    ms; the chart turns them into offsets from this week's start.
 -->
 <script lang="ts">
 import { onMount } from "svelte";
@@ -20,19 +23,12 @@ import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { pct, weekdayName } from "../i18n/format";
 import { locale, percentText, t } from "../i18n/i18n.svelte";
-import type { WeekPace } from "../ipc/bindings";
+import type { PaceWeek, WeekPace } from "../ipc/bindings";
 import ChartTooltip, { type TooltipRow } from "./ChartTooltip.svelte";
 import LegendToggle from "./LegendToggle.svelte";
 import { shortDate } from "./model";
-import {
-  dayTicks,
-  layerWindow,
-  nearestLayer,
-  type PaceLayer,
-  PREVIOUS_ALPHA,
-  paceLayout,
-  previousAlpha,
-} from "./pace";
+import { dayTicks, layerWindow, nearestLayer, type PaceLayer, paceLayout } from "./pace";
+import { RangeSelect, type Span } from "./select";
 import { chartColors, resolver } from "./theme";
 import { tipTop } from "./tooltip";
 
@@ -44,9 +40,41 @@ interface Props {
   /** Draw the scoped limits (Step 18i); the legend toggles it through `onscoped`. */
   scoped?: boolean;
   onscoped?: (on: boolean) => void;
+  /** The selected range, epoch ms (Step 18m). */
+  selection?: Span | null;
+  /** Makes the plot selectable; the range is epoch ms. */
+  onselect?: (span: Span | null) => void;
 }
 
-let { pace, height = 220, label, scoped = false, onscoped }: Props = $props();
+let {
+  pace,
+  height = 220,
+  label,
+  scoped = false,
+  onscoped,
+  selection = null,
+  onselect,
+}: Props = $props();
+const uid = $props.id();
+let keyed = $state(false);
+/** The selection as offsets from this week's start. */
+const local = $derived(
+  selection && pace.starts_at != null
+    ? { from: selection.from - pace.starts_at, to: selection.to - pace.starts_at }
+    : null,
+);
+const selectable = $derived(onselect != null && pace.starts_at != null);
+const select = new RangeSelect({
+  // Up to now: the rest of the week has not happened.
+  bounds: () => ({ min: 0, max: Math.min(layout.span, layout.now ?? layout.span) }),
+  selected: () => local,
+  onselect: (span) => {
+    const start = pace.starts_at;
+    if (start == null) return;
+    onselect?.(span ? { from: start + span.from, to: start + span.to } : null);
+  },
+  onclick: () => follow(),
+});
 /** The window a click opens: the line nearest to the pointer. */
 let link = $state<number | null>(null);
 
@@ -78,10 +106,17 @@ function weekLabel(layer: PaceLayer): string {
   if (layer.role === "scoped" && layer.scoped) {
     return scopedName(layer.scoped.scope.model ?? layer.scoped.scope.surface ?? "");
   }
-  if (layer.role === "previous" && layer.week) {
-    return t("pace-week-of", { date: shortDate(locale(), layer.week.starts_at) });
-  }
+  if (layer.role === "previous" && layer.week) return previousName(layer.week);
   return "";
+}
+
+/** "Last week" when the line is the week right before this one; its date otherwise (a week
+ * without readings in between is not drawn). */
+function previousName(week: PaceWeek): string {
+  const adjacent = pace.starts_at != null && Math.abs(week.resets_at - pace.starts_at) < 3_600_000;
+  return adjacent
+    ? t("pace-last-week")
+    : t("pace-week-of", { date: shortDate(locale(), week.starts_at) });
 }
 
 function dayLabel(offset: number, index: number): string {
@@ -185,16 +220,9 @@ function build(): uPlot {
   const scopedColor = read(`var(${SCOPED_TONE})`);
   const bandFill = toned(0.12);
   const ink = read("var(--text-2)");
-  // Every previous week's colour now: the probe is gone after `dispose`, and a detached probe
-  // resolves to "" (an invisible line).
-  const faded = PREVIOUS_ALPHA.map((a) => toned(a));
   (read as unknown as { dispose: () => void }).dispose();
-  const stroke = (l: PaceLayer) =>
-    l.role === "scoped"
-      ? scopedColor
-      : l.role === "current"
-        ? solid
-        : (faded[Math.min(l.rank, faded.length - 1)] ?? solid);
+  // The previous week is dashed in the limit's colour (Step 18m, G1).
+  const stroke = (l: PaceLayer) => (l.role === "scoped" ? scopedColor : solid);
   const stepped = uPlot.paths.stepped?.({ align: 1 });
   const ticks = dayTicks(layout.span);
   const axis = {
@@ -236,6 +264,7 @@ function build(): uPlot {
         return {
           stroke: edge ? "transparent" : stroke(l),
           width: edge ? 0 : l.role === "current" || l.role === "scoped" ? 2 : 1.5,
+          dash: l.role === "previous" ? [5, 4] : undefined,
           fill: l.role === "current" ? colors.fill.secondary : undefined,
           paths: stepped,
           points: { show: false },
@@ -250,7 +279,7 @@ function build(): uPlot {
         : [],
     cursor: {
       y: false,
-      drag: { x: false, y: false, setScale: false },
+      drag: selectable ? select.drag : { x: false, y: false, setScale: false },
       points: {
         size: (_u, i) =>
           layout.layers[i - 1]?.role === "low" || layout.layers[i - 1]?.role === "high" ? 0 : 7,
@@ -261,6 +290,7 @@ function build(): uPlot {
     hooks: {
       draw: [(u) => drawOverlay(u, colors.crit, colors.warn, ink)],
       setCursor: [(u) => updateTip(u, stroke)],
+      ...(selectable ? select.hooks : {}),
     },
   };
   const data = [layout.xs, ...layout.layers.map((l) => l.values)] as unknown as uPlot.AlignedData;
@@ -268,6 +298,7 @@ function build(): uPlot {
 }
 
 function destroy() {
+  select.detach();
   plot?.destroy();
   plot = null;
   tip = null;
@@ -290,7 +321,10 @@ $effect(() => {
   destroy();
   const built = build();
   plot = built;
-  const frame = requestAnimationFrame(() => built.syncRect());
+  const frame = requestAnimationFrame(() => {
+    built.syncRect();
+    if (selectable) select.attach(built);
+  });
   return () => {
     cancelAnimationFrame(frame);
     destroy();
@@ -301,8 +335,24 @@ $effect(() => {
   if (plot && width > 0) {
     plot.setSize({ width, height });
     plot.syncRect();
+    select.draw(local);
   }
 });
+
+$effect(() => {
+  void local;
+  if (plot) select.draw(local);
+});
+
+const spoken = $derived(
+  tip && keyed
+    ? [tip.title, ...tip.rows.map((r) => (r.value ? `${r.label} ${r.value}` : r.label))].join(", ")
+    : "",
+);
+
+function onkeydown(e: KeyboardEvent) {
+  if (select.keydown(e) != null) keyed = true;
+}
 
 onMount(() => {
   const sizer = new ResizeObserver(([entry]) => {
@@ -324,20 +374,42 @@ onMount(() => {
 </script>
 
 <div class="chart" style:min-height="{height}px">
-  <!-- A click is a pointer shortcut to a week's window; the windows page lists the same weeks. -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+  <!-- Selectable (Step 18m): an application, the arrow keys move the cursor and Shift stretches
+       a range. Otherwise one image: a click is a pointer shortcut to a week's window, the
+       windows page lists the same weeks. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
   <div
     class="plot"
+    class:selectable
     class:linked={link != null}
     bind:this={host}
-    role="img"
+    role={selectable ? "application" : "img"}
+    tabindex={selectable ? 0 : undefined}
     aria-label={label}
-    onclick={follow}
+    aria-describedby={selectable ? `${uid}-keys` : undefined}
+    onpointerdown={(e) => {
+      keyed = false;
+      if (selectable) select.pointerdown(e);
+    }}
+    onclick={(e) => (selectable ? select.click(e) : follow())}
+    onkeydown={selectable ? onkeydown : undefined}
+    onfocus={() => {
+      if (selectable && select.focus() != null) keyed = true;
+    }}
+    onblur={() => {
+      keyed = false;
+      if (selectable) select.blur();
+    }}
     onpointerleave={() => {
+      if (keyed) return;
       tip = null;
       link = null;
     }}
   ></div>
+  {#if selectable}
+    <p class="visually-hidden" id="{uid}-keys">{t("chart-select-keys")}</p>
+    <p class="visually-hidden" aria-live="polite">{spoken}</p>
+  {/if}
   {#if empty}
     <p class="empty">{t("chart-empty")}</p>
   {/if}
@@ -351,11 +423,8 @@ onMount(() => {
     {#if pace.current}
       <li><span class="swatch current" aria-hidden="true"></span>{t("pace-this-week")}</li>
     {/if}
-    {#each pace.lines as week, rank (week.window_id)}
-      <li>
-        <span class="swatch" style:opacity={previousAlpha(rank)} aria-hidden="true"></span>
-        {t("pace-week-of", { date: shortDate(locale(), week.starts_at) })}
-      </li>
+    {#each pace.lines as week (week.window_id)}
+      <li><span class="swatch previous" aria-hidden="true"></span>{previousName(week)}</li>
     {/each}
     {#if pace.band}
       <li><span class="swatch band" aria-hidden="true"></span>{t("pace-band", { n: pace.band.weeks })}</li>
@@ -412,6 +481,20 @@ onMount(() => {
   }
   .swatch.current {
     border-top-width: 2px;
+  }
+  .swatch.previous {
+    border-top-style: dashed;
+  }
+  .plot.selectable:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-control);
+  }
+  /* The selected range: a faint neutral wash with edges in muted ink (a series colour would
+     read as data); no animation (ADR-019). */
+  .plot :global(.u-select) {
+    background: color-mix(in srgb, var(--text-1) 6%, transparent);
+    border-inline: 1px solid var(--text-2);
   }
   .swatch.band {
     height: 8px;

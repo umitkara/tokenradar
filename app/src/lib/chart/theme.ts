@@ -60,8 +60,9 @@ export function chartColors(host: HTMLElement): ChartColors {
     text: read("var(--text-2)"),
     muted: read("var(--text-3)"),
     grid: read("var(--stroke)"),
-    warn: read(mix("--chart-warn", 75)),
-    crit: read(mix("--signal-crit", 60)),
+    // Full strength (Step 18m, G5): a 1 px dashed line at 60 % read as grey on the light theme.
+    warn: read("var(--chart-warn)"),
+    crit: read("var(--signal-crit)"),
     bandWindow: read(mix("--text-1", 4)),
     bandHit: read(mix("--signal-crit", 14)),
     bandEstimated: read(mix("--text-2", 8)),

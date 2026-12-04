@@ -10,6 +10,10 @@
   - Step 18i (ADR-079): a scoped weekly limit (e.g. Fable) is an optional line in every range,
     off by default and toggled from the legend; the choice is kept in the URL.
 
+  - Step 18m (ADR-085): a range dragged on the chart (or picked with Shift and the arrows) is
+    explained in the panel under it: each drawn limit's change, the cost and the top sessions.
+    In the pace view the range is on this week's line, with last week's same stretch beside it.
+
   The page loads what the range needs (`chart.ts`); this section only lays it out. The 7- and
   30-day chart's component loads with its range (Step 18i): the default pace view does not need
   it, and the first-load budget has no room for both (ADR-075).
@@ -26,7 +30,8 @@ import { limitName } from "../../../lib/components/limit";
 import Segmented from "../../../lib/components/Segmented.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
-import type { Overview } from "../../../lib/ipc/bindings";
+import type { LimitRef, Overview, RangeExplanation, TimeRange } from "../../../lib/ipc/bindings";
+import ExplainPanel from "../ExplainPanel.svelte";
 import LoadError from "../LoadError.svelte";
 import { chartOf, scopedId } from "../series";
 import { CHART_RANGES, type ChartExtra, type ChartRange } from "./chart";
@@ -43,6 +48,10 @@ interface Props {
   onretry?: () => void;
   scoped?: boolean;
   onscoped?: (on: boolean) => void;
+  sel?: TimeRange | null;
+  onsel?: (range: TimeRange | null) => void;
+  /** The gallery's explanation (no backend there). */
+  explained?: RangeExplanation | null;
 }
 
 let {
@@ -54,6 +63,9 @@ let {
   onretry,
   scoped = false,
   onscoped,
+  sel = null,
+  onsel,
+  explained = null,
 }: Props = $props();
 
 const DAY = 86_400_000;
@@ -62,6 +74,8 @@ type ChartComponent = Component<{
   model: ChartModel;
   height?: number;
   toggles?: LegendToggleItem[];
+  selection?: TimeRange | null;
+  onselect?: (span: TimeRange | null) => void;
 }>;
 let Chart = $state<ChartComponent | null>(null);
 let chartLoading = false;
@@ -111,6 +125,23 @@ const toggles = $derived<LegendToggleItem[]>(
 );
 
 const pace = $derived(range === "week" ? (extra?.pace ?? null) : null);
+
+/** The limits the chart draws, in its order: the panel writes their changes only. */
+const drawnLimits = $derived.by<LimitRef[]>(() => {
+  if (range === "week") {
+    const scopedLimits = (pace?.scoped ?? []).map((s) => ({
+      kind: "weekly_scoped" as const,
+      scope: s.scope,
+    }));
+    return [{ kind: "weekly_all", scope: null }, ...(scoped ? scopedLimits : [])];
+  }
+  // The 5-hour line only where the account has one (an account without it draws weekly only).
+  const lines = (range === "30d" ? (extra?.month ?? []) : overview.series)
+    .filter((s) => s.limit.kind === "session" || s.limit.kind === "weekly_all")
+    .sort((a, b) => Number(b.limit.kind === "session") - Number(a.limit.kind === "session"))
+    .map((s) => s.limit);
+  return [...lines, ...drawn.map((s) => s.limit)];
+});
 const sentence = $derived(pace ? paceSentence(pace) : null);
 
 const value = (v: number | null) => percentText(v, false);
@@ -147,9 +178,26 @@ const sentenceText = $derived.by(() => {
   {#if range === "week"}
     {#if pace}
       <p class="sentence">{sentenceText}</p>
-      <PaceChart {pace} height={HEIGHT} label={sentenceText} {scoped} {onscoped} />
+      <PaceChart
+        {pace}
+        height={HEIGHT}
+        label={sentenceText}
+        {scoped}
+        {onscoped}
+        selection={sel}
+        onselect={onsel}
+      />
       {#if pace.unmeasured > 0}
         <p class="note">{t("pace-unmeasured", { n: pace.unmeasured })}</p>
+      {/if}
+      {#if onsel && pace.starts_at != null}
+        <ExplainPanel
+          range={sel}
+          limits={drawnLimits}
+          previous
+          onclear={() => onsel(null)}
+          fixture={explained}
+        />
       {/if}
     {:else if failed}
       <LoadError inline text={t("main-section-failed")} onretry={() => onretry?.()} />
@@ -158,9 +206,12 @@ const sentenceText = $derived.by(() => {
       <Skeleton width="100%" height="{HEIGHT + 56}px" />
     {/if}
   {:else if model && Chart}
-    <Chart {model} height={HEIGHT} {toggles} />
+    <Chart {model} height={HEIGHT} {toggles} selection={sel} onselect={onsel} />
     {#if model.spans.length > 0}
       <p class="note">{t("overview-spans-note")}</p>
+    {/if}
+    {#if onsel}
+      <ExplainPanel range={sel} limits={drawnLimits} onclear={() => onsel(null)} fixture={explained} />
     {/if}
   {:else if failed}
     <LoadError inline text={t("main-section-failed")} onretry={() => onretry?.()} />

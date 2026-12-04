@@ -121,7 +121,8 @@ const models = $derived<BarItem[]>(
           label: name,
           width: r.width,
           value: `${money(r.value)} · ${count(r.tokens)}`,
-          title: `${name} · ${pct(locale(), r.share)} · ${t("main-tokens", { count: r.tokens.toLocaleString(locale()) })}`,
+          share: pct(locale(), r.share),
+          title: `${name} · ${t("main-tokens", { count: r.tokens.toLocaleString(locale()) })}`,
           href: family
             ? hrefFor(
                 "projects",

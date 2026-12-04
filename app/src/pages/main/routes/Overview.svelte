@@ -13,7 +13,7 @@
 import { onMount, tick, untrack } from "svelte";
 import Card from "../../../lib/components/Card.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
-import { type CoreEvent, commands, type Overview } from "../../../lib/ipc/bindings";
+import { type CoreEvent, commands, type Overview, type TimeRange } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
@@ -34,6 +34,7 @@ let loaded = $state(!inTauri());
 const parsed = $derived(parseOverviewQuery(query));
 const range = $derived(parsed.chart);
 const scoped = $derived(parsed.scoped);
+const sel = $derived(parsed.sel);
 let extra = $state<ChartExtra | null>(null);
 let extraFailed = $state(false);
 /** The range `extra` belongs to: a range change shows a placeholder, not the old range's data. */
@@ -85,12 +86,17 @@ $effect(() => {
 });
 
 function setRange(next: ChartRange) {
-  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: next, scoped }));
+  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: next, scoped, sel: null }));
 }
 
 /** The legend's scoped toggle, kept in the URL like the range; the data is already loaded. */
 function setScoped(on: boolean) {
-  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: range, scoped: on }));
+  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: range, scoped: on, sel }));
+}
+
+/** The range being explained (Step 18m), kept in the URL; no reload, the panel asks itself. */
+function setSel(next: TimeRange | null) {
+  location.hash = hrefFor("overview", null, toOverviewQuery({ chart: range, scoped, sel: next }));
 }
 
 /** `overview:data`: from navigation to the first paint with data (perf budget, Step 15b). */
@@ -125,6 +131,8 @@ onMount(() => {
         onrange: setRange,
         scoped,
         onscoped: setScoped,
+        sel,
+        onsel: setSel,
         onretry: () => void loadChart(range),
       }}
     />
