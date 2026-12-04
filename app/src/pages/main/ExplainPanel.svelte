@@ -117,10 +117,21 @@ const previousText = $derived.by(() => {
 
 const rangeText = $derived(answer ? spanLabel(locale(), answer.range, hour12()) : "");
 const total = $derived(answer?.totals.cost ?? 0);
+const spoken = $derived(
+  answer
+    ? [rangeText, ...shown.map(changeText), t("explain-cost", { cost: money(total) }), previousText]
+        .filter(Boolean)
+        .join(". ")
+    : failed
+      ? t("explain-error")
+      : "",
+);
 const listHref = $derived(answer ? hrefFor("sessions", null, spanSessionsQuery(answer.range)) : "");
 </script>
 
-<section class="explain" aria-label={t("explain-label")} aria-live="polite">
+<section class="explain" aria-label={t("explain-label")}>
+  <!-- Only the first line is spoken when an answer arrives; the list is there to browse. -->
+  <p class="visually-hidden" aria-live="polite">{spoken}</p>
   {#if !range}
     <p class="hint">{t("explain-hint")}</p>
   {:else if failed}

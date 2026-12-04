@@ -130,6 +130,8 @@ export class RangeSelect {
   private moved = false;
   private key: KeyState | null = null;
   private pending: Span | null = null;
+  /** Focus came from the pointer: the keyboard cursor stays out of its way. */
+  private pointing = false;
 
   constructor(private readonly opts: SelectOptions) {}
 
@@ -169,6 +171,7 @@ export class RangeSelect {
 
   pointerdown(e: PointerEvent): void {
     this.down = { x: e.clientX, y: e.clientY };
+    this.pointing = true;
     this.moved = false;
     this.key = null;
     this.pending = null;
@@ -185,7 +188,13 @@ export class RangeSelect {
   }
 
   private released(u: uPlot): void {
-    // A programmatic draw passes `fire = false` and never lands here.
+    // A programmatic draw passes `fire = false` and never lands here. uPlot also fires on a
+    // plain click, with the box it last drew (the committed selection): only a pointer that
+    // really moved selects.
+    const d = this.down;
+    const at = u.cursor.left ?? -1;
+    const from = d ? d.x - u.over.getBoundingClientRect().left : at;
+    if (!d || at < 0 || Math.abs(at - from) < CLICK_PX) return;
     const { left, width } = u.select;
     if (width < CLICK_PX) return;
     this.moved = true;
@@ -204,6 +213,7 @@ export class RangeSelect {
   keydown(e: KeyboardEvent): number | null {
     const u = this.plot;
     if (!u) return null;
+    this.pointing = false;
     const { min, max } = this.opts.bounds();
     const start = this.key ?? { cursor: this.opts.selected()?.to ?? max, anchor: null };
     const action = keyAction(
@@ -247,7 +257,8 @@ export class RangeSelect {
   /** Focus: show the cursor where the keyboard left it (or at the selection's end, or now). */
   focus(): number | null {
     const u = this.plot;
-    if (!u) return null;
+    // A click focuses the plot too; moving uPlot's cursor then would turn the click into a drag.
+    if (!u || this.pointing) return null;
     const { max } = this.opts.bounds();
     const at = this.key?.cursor ?? this.opts.selected()?.to ?? max;
     this.key = { cursor: at, anchor: null };
@@ -257,6 +268,7 @@ export class RangeSelect {
 
   blur(): void {
     this.key = null;
+    this.pointing = false;
     if (this.pending) {
       this.pending = null;
       this.draw(this.opts.selected());

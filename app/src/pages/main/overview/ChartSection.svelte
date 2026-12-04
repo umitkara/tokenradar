@@ -31,7 +31,7 @@ import Segmented from "../../../lib/components/Segmented.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import type { LimitRef, Overview, RangeExplanation, TimeRange } from "../../../lib/ipc/bindings";
-import ExplainPanel from "../ExplainPanel.svelte";
+import ExplainSlot from "../ExplainSlot.svelte";
 import LoadError from "../LoadError.svelte";
 import { chartOf, scopedId } from "../series";
 import { CHART_RANGES, type ChartExtra, type ChartRange } from "./chart";
@@ -191,7 +191,7 @@ const sentenceText = $derived.by(() => {
         <p class="note">{t("pace-unmeasured", { n: pace.unmeasured })}</p>
       {/if}
       {#if onsel && pace.starts_at != null}
-        <ExplainPanel
+        <ExplainSlot
           range={sel}
           limits={drawnLimits}
           previous
@@ -211,7 +211,7 @@ const sentenceText = $derived.by(() => {
       <p class="note">{t("overview-spans-note")}</p>
     {/if}
     {#if onsel}
-      <ExplainPanel range={sel} limits={drawnLimits} onclear={() => onsel(null)} fixture={explained} />
+      <ExplainSlot range={sel} limits={drawnLimits} onclear={() => onsel(null)} fixture={explained} />
     {/if}
   {:else if failed}
     <LoadError inline text={t("main-section-failed")} onretry={() => onretry?.()} />
