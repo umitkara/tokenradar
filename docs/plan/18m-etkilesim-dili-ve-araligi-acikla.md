@@ -17,13 +17,16 @@ Bütün grafikler aynı üç soruya aynı biçimde cevap versin: üzerine gelinc
 - **Gün içi aralıkta oturum başına puan gösterilmez:** atıf 24 saatlik dilimlerde yapılır (ADR-064).
 - Ayrı bir görsel tur yapılmaz; dokunulan grafikler bu adımda iyileştirilir.
 
-## Önerilen kararlar (kullanıcı onayı bekliyor)
+## Kullanıcıyla kararlaştırılanlar (2026-12-04)
+
+Aşağıdaki öneriler 2026-12-04'te kullanıcı tarafından onaylandı. Değişen maddeler "(2026-12-04)" ile işaretli; gerekçe ADR-085'te.
 
 1. **Üzerine gelme kuralı:**
    - Zaman eksenli grafiklerde yüzen ipucu (çizim alanının üstüne ya da altına sabit, 18j).
    - Kategorik grafiklerde (ısı haritası, saat çubukları, hafta ve gün çubukları, karışım) grafiğin altında okuma satırı.
    - Tarayıcının `title` ipucu hiçbir grafikte değeri tek başına taşımaz.
-   - Bugün `title`'a dayananlar: proje hafta çubukları, haftalık döngülerdeki gün çubukları, büyüklük listesi, eşik işaretleri.
+   - Bugün `title`'a dayananlar (2026-12-04'te yeniden sayıldı): haftalık döngülerdeki gün çubukları ve büyüklük listesindeki pay. Proje hafta çubukları 18l'de ipucu ve klavyesi olan `ActivityChart` ile değişti. Eşik işaretlerinin değeri satırın metin sütununda zaten yazıyor.
+   - **(2026-12-04)** Tablo hücresindeki küçük grafikler (haftalık döngülerdeki gün çubukları) okuma satırı yerine yüzen ipucu alır, çünkü satırın altına okuma satırı sığmaz. İpucu hem üzerine gelmede hem odakta açılır.
    - İstisna: kıvılcım çizgisi. Değer taşımaz, yön gösterir; sayılar satırın kendisindedir.
 2. **Tıklama kuralı:** bir oturum kümesini ya da bir pencereyi temsil eden her işaret onu açar. Yeni bağlananlar:
    - Gün içi dağılım çubuğu → o saatin oturumları (haftanın her günü).
@@ -31,12 +34,13 @@ Bütün grafikler aynı üç soruya aynı biçimde cevap versin: üzerine gelinc
    - Oturum maliyet çubuğu bağlanmaz: tek oturumun bir dilimidir, açılacak bir şey yoktur.
 3. **Klavye kuralı:** etkileşimli her grafik tek sekme durağıdır (ısı haritası deseni).
    - Kategorik grafiklerde oklar işaretler arasında gezer, Enter tıklamayla aynıdır.
-   - Zaman grafiklerinde ←/→ imleci bir örnek oynatır, Shift+←/→ seçimi genişletir, Enter seçimi açıklar, Esc seçimi kaldırır.
+   - **(2026-12-04)** Zaman grafiklerinde ←/→ imleci sabit bir zaman adımıyla oynatır: "Bu hafta" ve 7 gün görünümünde 1 saat, 30 günde 6 saat. PageUp/PageDown 1 gün, Home/End uçlara gider. Adımlar 5 dakikalık dilim sınırına oturur. Shift ile seçim genişler, Enter seçimi açıklar, Esc seçimi kaldırır. Plandaki "bir örnek" adımı bırakıldı: okumalar düzensiz geldiği için adım boyu bir dakika ile saatler arasında değişirdi.
    - Bu, 18e'deki "grafik bantlarının klavye karşılığı yoktur" tercihini değiştirir.
 4. **"Aralığı açıkla"nın yeri:** Genel Bakış grafiği (üç aralıkta) ve çekmecedeki kullanım eğrisi. Oturum maliyet grafiğinde yoktur.
-5. **Açıklama paneli** grafiğin altında, kartın içindedir; yeri önceden ayrılır ve boşken "Bir aralığı açıklamak için grafikte sürükleyin" yazar.
+5. **Açıklama paneli** grafiğin altında, kartın içindedir.
+   - **(2026-12-04)** Boşken yalnızca tek satırlık ipucu yer tutar: "Bir aralığı açıklamak için grafikte sürükleyin". Seçim bırakılınca panel sabit yükseklikte bir iskeletle açılır, veri gelince dolar. Bu kayma kullanıcının kendi eyleminden doğar; eşzamansız yüklemenin alttakileri itmesi (18j, R4) yine yoktur. Plandaki "panelin tamamının yeri baştan ayrılır" bırakıldı: Genel Bakış'ta çoğu zaman 200 px'e yakın boş alan kalırdı.
    - Birinci satır: aralık, iki uç okuma ve fark, aralıktaki API karşılığı maliyet. Örnek: "Per 14:10 – 17:40 · Haftalık limit %54 → %62 (+8 puan) · $212".
-   - En çok harcayan 5 oturum: ad, proje, maliyet, aralıktaki maliyet payı.
+   - En çok harcayan 5 oturum: ad, proje, maliyet, aralıktaki maliyet payı. **(2026-12-04)** Panel hiçbir aralıkta oturum başına puan yazmaz, yalnızca maliyet payı yazar.
    - "Bu aralıktaki tüm oturumlar →" bağlantısı; × seçimi kaldırır.
    - Kapsamlı limit çizgisi açıksa onun farkı da yazılır.
 6. **Seçim adreste durur** (`sel=`): listeye gidip dönünce seçim ve panel yerindedir.
@@ -45,9 +49,11 @@ Bütün grafikler aynı üç soruya aynı biçimde cevap versin: üzerine gelinc
    - Uçlardan biri tahminse fark `≈` taşır.
    - Aralıkta ya da uçta okuma boşluğu varsa fark yazılmaz, nedeni söylenir.
    - Panel "yalnızca bu bilgisayardaki Claude Code oturumları listelenir" notunu taşır: artışın bir kısmı başka yüzeylerden gelebilir.
+   - **(2026-12-04) Reset'i geçen aralık:** fark pencere başına toplanır. Reset öncesindeki artış ile reset sonrasındaki artış toplanır; reset anı %0 sayılır. Panel "reset dahil" der. Reset öncesinin son okuması yoksa fark yazılmaz ve nedeni söylenir.
 8. **Tıklama ile sürükleme:** 4 px'ten kısa hareket tıklamadır (bant ya da tempo çizgisi penceresini açar), uzunu seçimdir.
 9. **Tempo görünümü ("Bu hafta"):** seçim bu haftanın çizgisine uygulanır. Panelde tek satırlık karşılaştırma: "Geçen hafta aynı aralıkta +3 puan".
-10. **Oturum listesi kesin aralık kazanır:** `range=span&at=<ms>&to=<ms>`, filtre satırında kaldırılabilir etiket ("Per 14:10–17:40 ×").
+10. **Oturum listesi kesin aralık kazanır.** Filtre satırında kaldırılabilir bir etiket görünür ("Per 14:10–17:40 ×").
+    - **(2026-12-04)** 18l'de eklenen `span=<from>-<to>` parametresi yeniden kullanılır; yeni bir URL biçimi açılmaz. Gün içindeki bir aralıkta etiket saati de yazar.
     - Maliyet ve token yalnızca aralığı sayar; etki sütunu gizlenir (saat dilimi filtresindeki gibi).
 11. **Görsel iyileştirme yöntemi 18j'deki gibidir:** adımın başında dokunulan grafiklerin görüntüleri çekilir, bulgu listesi sunulur, hangilerinin düzeltileceğine kullanıcı karar verir; düzeni değiştiren her düzeltme önce/sonra görüntüsüyle gelir.
     - Aday gözlemler (2026-11-24 görüntülerinden, asistanın okuması; kullanıcı onaylamadı):

@@ -2246,3 +2246,49 @@
 - **Alternatifler:**
   - Tarih ve dışa aktarma kodunu tembelleştirmek: kazanç küçük ve her yeni metinle bütçe yeniden aşılırdı.
   - Bütçeyi yükseltmek: ADR-075'in sınırı başlangıç süresi içindir. Kullanılmayan dili taşımak için yükseltilmez.
+
+### ADR-085 — Grafik etkileşimi tek dil; limit grafiğinde "aralığı açıkla"
+
+**Durum:** Kabul edildi (2026-12-04, Adım 18m). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı. "Uygulamada seçilenler" bölümü adımın sonunda doldurulur ve kullanıcı onayını bekler.
+
+- **Bağlam:**
+  - Grafikler değeri farklı yollarla gösteriyordu: yüzen ipucu, okuma satırı ya da tarayıcının `title` ipucu. Klavye desteği yalnızca ısı haritasında ve 18l'nin iki grafiğinde vardı.
+  - Limit grafiği bir sıçramanın kaynağını söylemiyordu. Kullanıcı bunu oturum listesinde tahminle arıyordu.
+  - 18i, aralık seçmeyi kapsam dışı bırakmıştı ("sürükleme yok").
+- **Karar:**
+  - **Üzerine gelme (kullanıcı kararı):**
+    - Zaman eksenli grafikler yüzen ipucu kullanır, kategorik grafikler grafiğin altında okuma satırı.
+    - Tablo hücresindeki küçük grafikler (haftalık döngülerin gün çubukları) yüzen ipucu kullanır. İpucu üzerine gelmede ve odakta açılır.
+    - `title` hiçbir grafikte değeri tek başına taşımaz. İstisna kıvılcım çizgisidir: yön gösterir, sayılar satırdadır.
+  - **Tıklama (kullanıcı kararı):** bir oturum kümesini ya da pencereyi temsil eden her işaret onu açar.
+    - Gün içi dağılım çubuğu, o saatin oturumlarını açar; bu, haftanın her günü için geçerlidir. Saat dilimi filtresinde hafta günü isteğe bağlı olur.
+    - Haftalık döngülerdeki gün çubuğu, o 24 saatlik dilimin oturumlarını açar.
+    - Oturum maliyet çubuğu bağlanmaz.
+  - **Klavye (kullanıcı kararı):** etkileşimli her grafik tek sekme durağıdır.
+    - Kategorik grafiklerde oklar işaretler arasında gezer, Enter tıklamayla aynıdır.
+    - Zaman grafiklerinde ←/→ imleci sabit bir zaman adımıyla oynatır: "Bu hafta" ve 7 günde 1 saat, 30 günde 6 saat. PageUp/PageDown 1 gün, Home/End uçlar. Adımlar 5 dakikalık dilim sınırına oturur.
+    - Shift ile seçim genişler, Enter seçimi açıklar, Esc seçimi kaldırır.
+    - 18e'deki "grafik bantlarının klavye karşılığı yoktur" tercihi bununla değişir.
+  - **Aralığı açıkla (kullanıcı kararı):**
+    - Yeri: Genel Bakış grafiği ("Bu hafta", 7 gün, 30 gün) ve çekmecedeki kullanım eğrisi.
+    - 4 px'ten kısa hareket tıklamadır, uzunu seçimdir. Yakınlaştırma ve kaydırma yoktur.
+    - Panel grafiğin altında, kartın içindedir. Boşken yalnızca tek satırlık bir ipucu yer tutar. Seçim bırakılınca panel sabit yükseklikte bir iskeletle açılır.
+    - Panelin içeriği:
+      - aralık, iki uç okuma, fark ve aralıktaki API karşılığı maliyet;
+      - açıksa kapsamlı limitin farkı;
+      - en çok harcayan 5 oturum ve maliyet payları;
+      - "Bu aralıktaki tüm oturumlar →" bağlantısı.
+    - Oturum başına puan hiçbir aralıkta yazılmaz, çünkü atıf 24 saatlik dilimlerde yapılır (ADR-064).
+    - Seçim adreste durur (`sel=`).
+    - "Bu hafta" görünümünde seçim bu haftanın çizgisine uygulanır. Panel geçen haftanın aynı aralığındaki farkı tek satırda yazar.
+  - **Farkın dürüstlüğü (kullanıcı kararı):**
+    - Fark iki uç okumadan gelir ve panel iki ucu da yazar. Uçlardan biri tahminse fark `≈` taşır.
+    - Aralıkta ya da uçta okuma boşluğu varsa fark yazılmaz ve nedeni söylenir.
+    - Reset'i geçen aralıkta fark pencere başına toplanır: reset öncesindeki artışa reset sonrasındaki artış eklenir, reset anı %0 sayılır. Panel "reset dahil" der. Reset öncesinin son okuması yoksa fark yazılmaz.
+    - Panel, yalnızca bu bilgisayardaki Claude Code oturumlarının listelendiğini söyler.
+  - **Oturum listesi (kullanıcı kararı):** 18l'nin `span=<from>-<to>` filtresi yeniden kullanılır. Gün içindeki aralıkta etiket saati de yazar. Maliyet ve token yalnızca aralığı sayar, etki sütunu gizlenir.
+- **Uygulamada seçilenler:** _(adım sonunda doldurulur)_
+- **Alternatifler:**
+  - Panelin bütün yerini baştan ayırmak: kayma olmazdı, ama Genel Bakış'ta çoğu zaman 200 px'e yakın boş alan kalırdı.
+  - Klavye imlecini örnekten örneğe oynatmak: okumalar düzensiz geldiği için adım boyu öngörülemezdi.
+  - Reset'i geçen seçimi reset'te kırpmak ya da farkı hiç yazmamak: bir haftanın son gününü ve yeni haftanın ilk saatlerini birlikte incelemeyi engellerdi.
