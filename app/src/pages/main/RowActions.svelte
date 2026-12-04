@@ -42,7 +42,7 @@ onDestroy(() => clearTimeout(timer));
       items={menuFor(r.target, (k) => t(k))}
       anchor={r.anchor}
       label={t("action-menu-of", { name: r.target.name })}
-      onpick={(id) => void pick(r.target, id)}
+      onpick={(id) => void pick(r.target, id) /* `r` is read here: RowMenu picks before it closes */}
       {onclose}
     />
   {/key}

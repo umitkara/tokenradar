@@ -58,8 +58,10 @@ function focusItem(i: number) {
 
 function pick(item: MenuItem) {
   if (item.disabled) return;
-  close(true);
+  // Pick first: `onclose` clears the caller's request, and an `onpick` that reads it (a
+  // `{@const}` is a derived, read when called) would find it gone.
   onpick(item.id);
+  close(true);
 }
 
 function onkeydown(e: KeyboardEvent) {
