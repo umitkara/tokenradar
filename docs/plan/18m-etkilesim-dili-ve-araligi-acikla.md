@@ -107,14 +107,14 @@ Görüntüler galeriden çekildi: sentetik veri; TR, açık ve koyu, 1180 ve 900
 
 ## Görevler
 
-- [ ] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
-- [ ] Dokunulan grafiklerin görüntülerini çek; bulgu listesini kullanıcıya sun.
-- [ ] Çekirdek: `explain_range`, kesin aralık filtresi, gün bağımsız saat dilimi; testler ve benchmark.
-- [ ] Grafik katmanı: sürükleyerek seçim, tıklama eşiği, klavye imleci ve seçimi.
-- [ ] Açıklama paneli; adreste seçim; listeye bağlantı ve aralık etiketi.
-- [ ] Okuma satırları ve ipuçları (`title` yerine); yeni tıklama bağlantıları; klavye gezinmesi.
-- [ ] Onaylanan görsel düzeltmeler; önce/sonra görüntüleri (git dışında).
-- [ ] Galeri, testler, düzen denetimi, ölçüm, `design-language.md`.
+- [x] Adım başında önerilen kararları kullanıcıya sor; ADR'yi yaz.
+- [x] Dokunulan grafiklerin görüntülerini çek; bulgu listesini kullanıcıya sun.
+- [x] Çekirdek: `explain_range`, kesin aralık filtresi, gün bağımsız saat dilimi; testler ve benchmark.
+- [x] Grafik katmanı: sürükleyerek seçim, tıklama eşiği, klavye imleci ve seçimi.
+- [x] Açıklama paneli; adreste seçim; listeye bağlantı ve aralık etiketi.
+- [x] Okuma satırları ve ipuçları (`title` yerine); yeni tıklama bağlantıları; klavye gezinmesi.
+- [x] Onaylanan görsel düzeltmeler; önce/sonra görüntüleri (git dışında).
+- [x] Galeri, testler, düzen denetimi, ölçüm, `design-language.md`.
 
 ## Teknik notlar ve tuzaklar
 
@@ -136,13 +136,13 @@ Görüntüler galeriden çekildi: sentetik veri; TR, açık ve koyu, 1180 ve 900
 
 ## Kabul kriterleri
 
-- [ ] Hiçbir grafikte değer yalnızca tarayıcı ipucunda değildir; istisnalar `design-language.md`'de yazılıdır.
-- [ ] Etkileşimli her grafik klavyeyle okunur; Enter tıklamayla aynı yere götürür.
-- [ ] Sürüklenen aralığın paneli iki uç okumayı, farkı ve maliyeti yazar; "tüm oturumlar" bağlantısının özet satırı aynı maliyeti verir.
-- [ ] Okuma boşluğu olan aralıkta fark yazılmaz; tahmini uçta `≈` vardır.
-- [ ] Seçim klavyeyle de yapılır ve Esc ile kalkar.
-- [ ] Bant ve tempo çizgisi tıklamaları eskisi gibi çalışır.
-- [ ] `explain_range` p95 ≤ 50 ms; paket bütçesi geçer; düzen denetimi kayma bildirmez.
+- [x] Hiçbir grafikte değer yalnızca tarayıcı ipucunda değildir; istisnalar `design-language.md`'de yazılıdır.
+- [x] Etkileşimli her grafik klavyeyle okunur; Enter tıklamayla aynı yere götürür.
+- [x] Sürüklenen aralığın paneli iki uç okumayı, farkı ve maliyeti yazar; "tüm oturumlar" bağlantısının özet satırı aynı maliyeti verir. (Panel ve liste aynı `session_totals`'ı aynı `span` ile çağırır; gerçek uygulamada uçtan uca ölçülmedi.)
+- [x] Okuma boşluğu olan aralıkta fark yazılmaz. Tahmini uç oluşmaz, `≈` gerekmez: tahmini pencerenin okuması yoktur, boşluk olarak yazılır (ADR-085, uygulamada seçilenler; onay bekler).
+- [x] Seçim klavyeyle de yapılır ve Esc ile kalkar.
+- [x] Bant ve tempo çizgisi tıklamaları eskisi gibi çalışır.
+- [x] `explain_range` p95 ≤ 50 ms; paket bütçesi geçer; düzen denetimi kayma bildirmez. (Örüntüler'deki tek kayma `main`'de de var, 18i'den beri.)
 
 ## Doğrulama
 
@@ -158,4 +158,40 @@ node scripts/audit-layout.mjs main --only patterns
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+**Yapılanlar**
+
+- **Çekirdek:**
+  - `explain_range`: her limit için iki uç, pencere başına toplanan fark, reset sayısı, boşluk nedeni, maliyet, en pahalı 5 oturum, önceki haftanın aynı aralığı.
+  - Saat dilimi filtresinde hafta günü isteğe bağlı (`slot=14`).
+  - Testler ve benchmark (`explain_range/3h`, `/30d`, `list_sessions/hour_year`).
+- **Grafik katmanı:** `chart/select.ts` (`RangeSelect`, saf yardımcılar ve testleri). `Chart` ve `PaceChart` aynı kodu kullanır: sürükleme, 4 px tıklama eşiği, klavye imleci, Shift seçimi, Enter, Esc, canlı okuma.
+- **Arayüz:**
+  - `ExplainPanel` Genel Bakış'ta (tembel `ExplainSlot` ile) ve çekmecede. Seçim adreste (`sel=`).
+  - Oturum listesinde saatli aralık etiketi; panelden listeye `span` bağlantısı.
+  - Gün içi dağılım: okuma satırı, saat bağlantısı, klavye.
+  - Haftalık döngülerin gün çubukları: ipucu, 24 saatlik dilim bağlantısı, klavye.
+  - Büyüklük listelerinde pay sütunu; `title` artık yalnızca tam sayıları tekrar eder.
+  - Görsel düzeltmeler G1–G6.
+- **Belgeler:** ADR-085'in "Uygulamada seçilenler" bölümü, `design-language.md` "Grafik etkileşimi" bölümü (eşik, tempo ve çekmece satırları güncellendi), `docs/perf/2026-12-04-explain-range.md`.
+
+**Sapmalar ve onay bekleyenler**
+
+- ADR-085 "Uygulamada seçilenler" maddeleri benim seçimlerimdir ve kullanıcı onayını bekler. En önemlisi: kararın "tahmini uçta `≈`" maddesi uygulanacak bir durum bulmadı (kabul kriterinde not var).
+- G5: 90 eşiği önceden de kırmızıydı (%60'ta 190,34,42 piksel); yalnızca küçültülmüş görüntüde gri görünüyordu. Yine de iki eşik tam güce alındı.
+
+**Açık konular**
+
+- **Paket payı dar:** ilk yükleme 97,1 / 100 KB, toplam 238,1 / 240 KB. Sonraki adım ilk yüklemeye kod eklerse önce yer açmalı (aday: Genel Bakış'ın alt kartlarını tembel yüklemek).
+- **Önceden var olanlar (bu adımda dokunulmadı):**
+  - Galeri özeti "Tepe %96 · takılmadı" diyor, oysa çekmecenin verisi %100'e ulaşıyor.
+  - `gallery-sessions` anahtarı `locales/en/gallery.ftl`'de iki kez tanımlı.
+  - Tempo grafiğinin gün çizgileri hafta başlangıcına görelidir, takvim gününe değil (ADR-077 gereği, ama 30 gün görünümüyle karşılaştırınca şaşırtabilir).
+  - Örüntüler'de model karışımı kartı yüklenirken kayıyor (skor 0,0135).
+  - Haftalık eşik günleri tablosunda rozetli satırlar ötekilerden yüksek; satırlar eşit değil.
+- **Denetim tuzağı:** taşınabilir kopyanın `config.toml`'undaki `claude_config_dir`, `gen_synthetic --config-dir`'e verilen yolla birebir aynı yazılmalı. Aksi halde ikinci, boş bir birincil hesap açılır ve bütün sayfalar boş görünür. `USERPROFILE`'ı boş bir dizine çevirmek gerçek `~/.claude`'un taranmasını önler.
+
+**Sonraki adıma notlar**
+
+- Yeni bir grafik `design-language.md` "Grafik etkileşimi" bölümündeki kurallara uyar: üzerine gelme biçimi, tıklama hedefi, tek sekme durağı, `title`'da tek başına değer yok.
+- `RangeSelect` başka bir zaman grafiğine `bounds`, `origin`, `selected`, `onselect` ve `onclick` verilerek takılabilir. `drag` ve `hooks` uPlot seçeneklerine yalnızca seçim açıkken eklenmelidir.
+- Fare odağı uPlot imlecini oynatmamalı (`pointing` bayrağı). Oynatırsa bırakma sürükleme sayılır.

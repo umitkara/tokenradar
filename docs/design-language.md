@@ -129,7 +129,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - Çizgiler 2 px; düz serinin altı %14 dolgulu, tahmin kesikli (`5 4`) ve dolgusuz.
 - **Renk limite bağlıdır, sıraya değil** (ADR-066): 5 saatlik `--signal-ok`, haftalık `--series-2`, "Diğer" `--signal-other`. Tek çizgi kaldığında da haftalık mavi kalır.
 - Bantlar: limit pencereleri dönüşümlü olarak `--text-1` %4 ile, limitine ulaşmış pencere `--signal-crit` %14 ile, tahmini pencere `--text-2` %8 ile boyanır.
-- 75/90 eşikleri kesikli: 75 `--chart-warn` %75, 90 `--signal-crit` %60. `--chart-warn` yalnızca bu çizgi içindir (Adım 18j): açık temada `--signal-warn` beyazın üstünde seyrelince zeytin rengine dönüyordu; ince çizgi metin kontrastı gerektirmediği için daha açık ve doygun bir turuncu kullanır. Koyu temada `--signal-warn` ile aynıdır. Izgara `--stroke`, eksen yazısı `--text-2`, 11 px.
+- 75/90 eşikleri kesikli: 75 `--chart-warn`, 90 `--signal-crit`, ikisi de tam güçte (Adım 18m; önceden %75 ve %60). `--chart-warn` yalnızca bu çizgi içindir (Adım 18j): açık temada `--signal-warn` beyazın üstünde seyrelince zeytin rengine dönüyordu; ince çizgi metin kontrastı gerektirmediği için daha açık ve doygun bir turuncu kullanır. Koyu temada `--signal-warn` ile aynıdır. Izgara `--stroke`, eksen yazısı `--text-2`, 11 px.
 - İmleç dikey kesikli çizgi (`--text-3`) ve ortak ipucu: başlıkta zaman (`Per 19 Kas 14:05`), her çizgi için 12 px'lik örnek işaret + ad + değer (tahminde `≈`). Sağ kenara yaklaşınca ipucu sola döner. İpucu imleci yalnızca yatayda izler (Adım 18j): dikeyde çizim alanının üstüne, o andaki değerlerin çoğu oradaysa altına sabitlenir; böylece okunan çizgiyi örtmez (`chart/tooltip.ts`).
 - İki ve daha fazla çizgide grafiğin altında açıklama (legend) bulunur; tek çizgide kartın başlığı adı verir.
 - Grafik yalnızca ekrandayken kurulur. Tema ya da dil değişince yeniden kurulur; genişlik değişince yalnızca boyutlanır. Animasyon yoktur.
@@ -138,9 +138,9 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 
 - Genel Bakış grafiğinin kartı "Limit kullanımı" adını taşır, köşesinde aralık seçici vardır: **Bu hafta** (varsayılan) · 7 gün · 30 gün. Seçim adreste durur (`chart=`). 30 günde oturum şeridi yoktur.
 - "Bu hafta" görünümünde x ekseni hafta başlangıcından geçen süredir; gün çizgileri bu haftanın gün adlarını taşır. Önceki haftalar kendi başlangıçlarına hizalanır, takvim gününe değil.
-- Eğriler basamaklıdır (okumalar tam sayı). Hepsi haftalık rengindedir (`--series-2`, ADR-066). Haftalar renkle değil kalınlık ve opaklıkla ayrışır:
+- Eğriler basamaklıdır (okumalar tam sayı). Hepsi haftalık rengindedir (`--series-2`, ADR-066). Haftalar renkle değil çizgi biçimiyle ayrışır (Adım 18m; önceden dört soluk çizgi):
   - bu hafta: 2 px, altı %14 dolgulu;
-  - önceki dört hafta: 1,5 px, en yeniden eskiye %62, %46, %34, %26;
+  - önceki hafta: 1,5 px, aynı renkte kesikli (`5 4`). Lejantta kesikli örnekle, sıfırlaması bu haftanın başlangıcına denk geliyorsa "Geçen hafta", değilse tarihiyle adlanır;
   - daha eski haftalar: tek bir en düşük–en yüksek bandı, %12 dolgu.
 - 75/90 eşikleri zaman grafiğindeki gibi kesiklidir. "Şimdi" `--text-2` noktalı dikey çizgidir.
 - Grafiğin üstünde tek cümle: geçen haftanın bu anındaki değer ve şimdiki değer. Önceki hafta yoksa "karşılaştırma ilk hafta kapanınca başlar", o anda okuma yoksa (boşluk) yalnızca şimdiki değer yazılır.
@@ -261,7 +261,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **5 saatlik şerit:** her yerel gün bir satır, en yenisi üstte, 24 saat soldan sağa. Pencere bloğunun dolgusu tepeyle koyulaşır (`--signal-ok` karışımı, ADR-066). Limite takılan blok `--signal-crit` çerçevelidir, tahmini blok kesikli. Lejant cümlesi bunu söyler; satırlar sanal kaydırılır.
 - **Pencere çekmecesi** sağdan açılan modal bir paneldir (Escape ya da "Kapat" açıldığı sayfaya, yoksa listeye döner):
   - Kapanmış haftalık pencerede önce o haftanın özet kartı (kapatma düğmesi ve bağlantı olmadan).
-  - Kullanım eğrisi (zaman grafiği, 75 ve 90 eşikleri). Tahmini pencerede yerine not vardır.
+  - Kullanım eğrisi (zaman grafiği, 75 ve 90 eşikleri). Tahmini pencerede yerine not vardır. Limite takılan pencerede soluk `--signal-crit` bandı ilk %100 okumasından sıfırlamaya kadar uzanır (Adım 18m); önceden bütün pencereyi boyuyordu. Tepe etiketi üst ızgara çizgisine ortalanır. Altında açıklama paneli vardır (bkz. Grafik etkileşimi).
   - Oturum katkıları: en büyük dört oturum `--series-2…5` sırasıyla, "Diğer oturumlar" `--text-3`; yığılı alan, 1 px zemin rengi ayırıcı. Lejant her zaman vardır, üzerine gelince dikey çizgi ve değerler çıkar. Yığın, üstündeki kullanım eğrisiyle aynı çizim alanını ve zaman eksenini kullanır (Adım 18j): sol kenarı eğrinin `bbox`'ından okunur, tepe değeri eksen boşluğunda yazar, altında aynı gün etiketleri vardır ve sütunlar kendi zamanlarına yerleşir. "Diğer oturumlar" %30 opaklıkla çizilir.
   - Başlığın altındaki özet satırında etiketler `--type-caption`, yalnızca değerler mono'dur (Adım 18j). Bildirim saatleri de mono değildir.
   - Pay tablosu oturumlara bağlantı verir; "Diğer (claude.ai, Desktop)" ayrı satırdır.
@@ -270,7 +270,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Örüntüler sayfası (Adım 17a, ADR-070)
 
 - **Isı haritası (gün × saat):** satırlar yerelin hafta düzeninde (TR Pazartesi, EN Pazar), sütunlar yerel saat. Tek renk tonu, açıktan koyuya: vurgu rengi zemin rengine beş adımda karışır; kullanım yoksa hücre zemin rengindedir. Altta "Az … Çok" lejantı. Üzerine gelinen hücre çerçevelenir, okuma satırı gün, saat, toplam ve etkin gün ortalamasını yazar. Ölçü seçici kartın köşesindedir.
-- **Gün içi dağılım:** saat başına iki çubuk, hafta içi `--series-2` ve hafta sonu `--series-3`, lejantlı, tek ölçek. Eksen yoktur; alttaki not ölçeği verir ("En yüksek çubuk $0,85.", Adım 18j). Limit riski grafiği de aynı notu taşır ("En yüksek çubuk 7 pencere.").
+- **Gün içi dağılım:** saat başına iki çubuk, hafta içi `--series-2` ve hafta sonu `--series-3`, lejantlı, tek ölçek. Eksen yoktur. En yüksek değer kesikli üst çizginin hemen üstünde, solda yazar (Adım 18m; 18j'de alttaki nottaydı). Çubuk çifti saat yuvasının ≈ %70'ini kaplar. Altında okuma satırı vardır, varsayılanı en yoğun saattir. Limit riski grafiği ölçeği hâlâ alttaki notta verir ("En yüksek çubuk 7 pencere.").
 - Isı haritasının altındaki `≈` notunun satırı her ölçüde yer tutar (Adım 18j); ölçü değişince alttaki kartlar kaymaz.
 - **Limit riski:** her başlangıç saati için tüm pencereler `--stroke`, %90'a ulaşanlar açık kırmızı, takılanlar `--signal-crit`. Üst cümle i18n şablonundan gelir. 5 saatlik penceresi olmayan hesapta boş durum, az veride "yeterli veri yok".
 - **Haftalık eşik günleri** (Adım 18g-b, 5 saatlik penceresi olmayan hesapta limit riskinin yerine): üstte tipik gün cümleleri (en az 4 ölçülmüş hafta), altında her kapanmış hafta bir satır. Satırda 7 günlük iz ve 75 / 90 / 100 etiketli işaretler: `--signal-warn`, `--signal-crit` karışımı, `--signal-crit`. Okuma boşluğundan sonra fark edilen geçiş içi boş, kesikli işarettir ve metinde "en geç N. gün" yazar. Satırın sonunda aynı bilgi sözle; eşik geçilmediyse "%75'e ulaşılmadı (tepe %53)" ve iz üç şerit yerine tek şerit yüksekliğindedir (Adım 18j). Renk tek başına bilgi taşımaz.
@@ -288,6 +288,40 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **Model karışımı:** kartın köşesinde "Pay · Maliyet" seçici. Maliyette yığın dolar cinsindendir, sol üstte en yüksek haftanın değeri yazar. Bir haftaya tıklama o haftayla en çok örtüşen haftalık pencereyi açar; okuma satırı açılacak pencerenin kendi tarihlerini söyler, çünkü pencere sıfırlamadan sıfırlamaya koşar.
 - **Pencereler listesinde limit seçici:** "Liste" sekmesinde, aralıkta ikiden fazla seçenek varsa (Tümü, haftalık, kapsamlı limitler…).
 
+### Grafik etkileşimi (Adım 18m, ADR-085)
+
+Bütün grafikler aynı dili konuşur. Yeni bir grafik bu kurallara uyar; uymuyorsa istisna buraya yazılır.
+
+- **Üzerine gelme:**
+  - Zaman eksenli grafikler (limit grafiği, tempo, çekmecedeki eğri) yüzen ipucu açar.
+  - Kategorik grafikler (gün içi dağılım, ısı haritası, model karışımı) grafiğin altında okuma satırı kullanır. Okuma satırı her durumda yer tutar. Hiçbir şeyin üzerine gelinmemişken en yoğun işareti yazar ("En yoğun: …").
+  - Tablo hücresindeki küçük grafikler (haftalık döngülerin gün çubukları) yüzen ipucu açar; ipucu odakta da açılır.
+  - `title` bir değeri tek başına taşımaz. Tam sayıları tekrar edebilir (büyüklük listesi), ama değer görünür bir yerde de yazar.
+  - **İstisna:** kıvılcım çizgisi. Yön gösterir; sayılar satırdadır, `title` yalnızca neyi gösterdiğini söyler.
+- **Tıklama:** bir oturum kümesini ya da pencereyi temsil eden her işaret onu açar.
+  - Limit grafiğinin bandı ve tempo çizgisi: pencereyi.
+  - Gün içi dağılım çubuğu: o saatin oturumlarını, her gün için (`slot=<saat>`, hafta günü yok).
+  - Haftalık döngülerdeki gün çubuğu: sıfırlamaya hizalı o 24 saatlik dilimin oturumlarını (`span=`).
+  - Oturum maliyet çubuğu bağlanmaz.
+  - İmleç yalnızca tıklama bir yere götürecekse el işaretine döner. İpucunun ya da okuma satırının son parçası neyin açılacağını söyler.
+- **Klavye:** etkileşimli her grafik tek sekme durağıdır; ekran okuyucu için gizli bir satır tuşları anlatır, okuma `aria-live` ile söylenir.
+  - Kategorik grafiklerde ←/→ (ısı haritasında dört yön) işaretler arasında gezer, Home/End uçlara gider, Enter tıklamayla aynıdır, Esc okumayı varsayılana döndürür.
+  - Zaman grafiklerinde ←/→ imleci sabit bir adımla oynatır: "Bu hafta" ve 7 günde 1 saat, 30 günde 6 saat. PageUp/PageDown 1 gün, Home/End uçlar. Adımlar 5 dakikalık dilime oturur.
+  - Odak halkası çizim alanının çevresindedir (`--focus-ring`, 2 px).
+- **Aralık seçme** (yalnızca Genel Bakış'ın limit grafiği ve çekmecedeki kullanım eğrisi):
+  - Sürüklemek seçer, 4 px'ten kısa hareket tıklamadır. Ölçek değişmez; yakınlaştırma ve kaydırma yoktur.
+  - Seçim bırakılınca 5 dakikalık dilimlere dışa doğru yuvarlanır: maliyet bu dilimlerde tutulur.
+  - Klavyede Shift ile ok tuşları seçimi genişletir, Enter açıklar, Esc kaldırır.
+  - Seçim kutusu nötr bir örtüdür: `--text-1`'in %6'sı, iki kenarda 1 px `--text-2` çizgi. Renk taşımaz, bantlarla karışmaz. Animasyon yoktur.
+  - Seçim adreste durur (`sel=<baş>-<son>`, ms). Aralık değişince, çekmecede komşu pencereye geçince ve çekmece kapanınca düşer.
+- **Açıklama paneli:** grafiğin altında, kartın içinde, üstünde ince bir ayırıcıyla.
+  - Boşken tek satırlık ipucu. Seçim bırakılınca 168 px'lik iskelet, yanıt gelince içerik; yükleme düzeni kaydırmaz.
+  - İlk satır: aralık (gün içindeyse saatle), çizilen her limitin iki uç okuması ve farkı ("%12 → %19 (+7 puan)"), API karşılığı maliyet. Fark yazılamıyorsa limit soluk yazılır ve nedeni söylenir. Reset'i geçen farkta "reset dahil" yazar.
+  - "Bu hafta" görünümünde ikinci satır geçen haftanın aynı aralığındaki farktır.
+  - En pahalı 5 oturum: ad, proje, maliyet, aralığın maliyetindeki pay. Oturum başına puan yazılmaz.
+  - Altta "Bu aralıktaki N oturumun tümü →" bağlantısı (Genel Bakış'ın öteki "tümü" bağlantıları gibi) ve yalnızca bu bilgisayardaki Claude Code oturumlarının sayıldığını söyleyen not. Sağ üstte × seçimi kaldırır.
+  - Ekran okuyucu yanıt gelince yalnızca ilk satırı duyar.
+
 ### Dışa aktarma
 
 - "Dışa aktar…" düğmesi küçük bir iletişim kutusu açar: biçim (CSV · JSON), oturumlarda "Proje yollarını gizle", sayfanın aralığını ve filtrelerini kullandığını ve yalnızca kullanım ile meta veri içerdiğini söyleyen not. Kaydedince dosya yolu yazılır; vazgeçilirse bir şey yazılmaz.
@@ -302,7 +336,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Büyüklük listesi (Genel Bakış)
 
 - Etiket, en büyük satıra göre boyutlanan 6 px'lik çubuk, sağda değer. Tüm satırlar tek renk (`--signal-ok`): iş büyüklük, kimlik değil.
-- Çubuğun veri ucu 3 px yuvarlak, taban düz; iz (track) yoktur. Değer `--text-2`, tabular rakam. İpucu tam değeri ve payı verir.
+- Çubuğun veri ucu 3 px yuvarlak, taban düz; iz (track) yoktur. Değer `--text-2`, tabular rakam. Pay varsa dördüncü sütunda, daha soluk yazar (Adım 18m); ipucu yalnızca tam sayıları verir.
 - Token türleri bu listeyle gösterilir, yığılmış çubukla değil: cache okuma diğer türleri bastırır (ADR-067). Model karışımı ilk 5 model + "Diğer modeller".
 
 ### Kıvılcım çizgisi (sparkline)

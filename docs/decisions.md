@@ -2287,7 +2287,21 @@
     - Reset'i geçen aralıkta fark pencere başına toplanır: reset öncesindeki artışa reset sonrasındaki artış eklenir, reset anı %0 sayılır. Panel "reset dahil" der. Reset öncesinin son okuması yoksa fark yazılmaz.
     - Panel, yalnızca bu bilgisayardaki Claude Code oturumlarının listelendiğini söyler.
   - **Oturum listesi (kullanıcı kararı):** 18l'nin `span=<from>-<to>` filtresi yeniden kullanılır. Gün içindeki aralıkta etiket saati de yazar. Maliyet ve token yalnızca aralığı sayar, etki sütunu gizlenir.
-- **Uygulamada seçilenler:** _(adım sonunda doldurulur)_
+- **Uygulamada seçilenler** (öneri; kullanıcı onayını bekler):
+  - **Uç okumalar:**
+    - Bitiş ucu, `to` anından hemen önceki durumdur: tam `to`'da gelen okuma sonraki aralığa aittir.
+    - Pencerenin başlangıcı bir %0 okuması sayılır. Aralığın başında pencerede henüz okuma yoksa başlangıç ucu %0'dır.
+    - Reset'ten hemen önceki %100 okuması bilinen bir uçtur, okuma boşluğu sayılmaz.
+    - İçerideki bir okuma boşluğu, iki uç da biliniyorsa farkı engellemez: fark yalnızca uçlardan gelir. Boşluk bir uçtaysa fark yazılmaz ve neden "başta", "sonda" ya da "reset'ten önce" diye söylenir.
+  - **`≈` bu panelde çıkmaz.** Kararın "uçlardan biri tahminse fark `≈` taşır" maddesi uygulanacak bir durum bulmadı. Birleştirilmiş okumalar (statusline, API) ölçümdür. Tahmini bir pencerenin okuması yoktur, bu yüzden uç da yoktur ve fark boşluk olarak yazılır. Kabul kriterindeki "tahmini uçta `≈`" bu yüzden boşluk nedeniyle karşılanır; ileride tahmini okuma saklanırsa `LimitChange` bir kaynak alanı almalıdır.
+  - **Önceki hafta:** aralığın başını içeren pencereden önceki en yeni ölçülmüş (tahmini olmayan) `weekly_all` penceresi; aralık o pencerenin başlangıcına göre hizalanır. Aralık reset'i geçiyorsa karşılaştırma yazılmaz.
+  - **Gün bağımsız saat:** `slot=14` (hafta günü olmadan) her günün o saatidir; ADR-079'un `slot=<gün>-<saat>` biçimi geçerli kalır.
+  - **Tempo grafiği:** tek önceki hafta çizgi olarak çizilir (`PACE_LINES` = 1), kesikli ve aynı renkte; daha eskiler bant. "Bu hafta"daki seçim de bu çizgiyle karşılaştırılır.
+  - **Çekmece:** limite takılma bandı ilk %100 okumasından sıfırlamaya kadardır, eşik çizgileri tam güçtedir (75 `--chart-warn`, 90 `--signal-crit`).
+  - **Paket:** açıklama paneli ilk seçimde yüklenir (`ExplainSlot`); ilk yükleme 98,5 KB'den 97,1 KB'ye indi.
+  - **Adres:** `sel` aralık değişince, çekmecede komşu pencereye geçince ve çekmece kapanınca düşer. Kapsamlı limit anahtarı seçimi korur.
+  - **Seçim kutusu:** `--text-1`'in %6'sı kadar nötr bir örtü ve iki kenarda 1 px çizgi. Odak halkası rengiyle (%14) denendi, bantlarla karışıp grafiği karartıyordu.
+  - **Tıklama ile sürükleme:** fare ile gelen odak uPlot'un imlecini oynatmaz. Oynatınca uPlot bırakmayı sürükleme sanıyor, seçim değişiyor ve bağlantı açılmıyordu.
 - **Alternatifler:**
   - Panelin bütün yerini baştan ayırmak: kayma olmazdı, ama Genel Bakış'ta çoğu zaman 200 px'e yakın boş alan kalırdı.
   - Klavye imlecini örnekten örneğe oynatmak: okumalar düzensiz geldiği için adım boyu öngörülemezdi.
