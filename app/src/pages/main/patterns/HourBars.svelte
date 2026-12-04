@@ -164,22 +164,22 @@ const reading = $derived(
     grid-template-columns: repeat(24, 1fr);
     gap: 4px;
   }
+  /* The room above the top line holds the scale label, clear of the legend. */
   .plot {
     position: relative;
+    padding-top: var(--space-4);
   }
-  /* The tallest value, on the top line (Step 18m, G3). */
+  /* The tallest value, just above the top line (Step 18m, G3). */
   .ymax {
     position: absolute;
     top: 0;
     left: 0;
     font: 400 11px / 1 var(--font-mono);
     color: var(--text-2);
-    transform: translateY(-120%);
     pointer-events: none;
   }
   .bars {
     height: 120px;
-    margin-top: var(--space-3);
     border-top: 1px dashed var(--stroke);
     border-bottom: 1px solid var(--stroke);
   }
