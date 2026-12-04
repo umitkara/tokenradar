@@ -368,8 +368,8 @@ const sortOptions = $derived(
 const shownSort = $derived(toOrder(current).by);
 const slotLabel = $derived(
   current.slot
-    ? t("sessions-slot", {
-        day: weekdayName(locale(), toJsDay(current.slot.weekday)),
+    ? t(current.slot.weekday != null ? "sessions-slot" : "sessions-slot-daily", {
+        day: current.slot.weekday != null ? weekdayName(locale(), toJsDay(current.slot.weekday)) : "",
         from: clockText(locale(), current.slot.hour, 0, hour12()),
         to: clockText(locale(), (current.slot.hour + 1) % 24, 0, hour12()),
       })

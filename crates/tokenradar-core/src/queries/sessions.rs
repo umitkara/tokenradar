@@ -78,10 +78,12 @@ pub(crate) fn no_branch_sql(col: &str) -> String {
     format!("({col} IS NULL OR {col} = '' OR {col} = 'HEAD')")
 }
 
-/// A heat map cell: a local week day (Monday = 0) and hour.
+/// A heat map cell: a local week day (Monday = 0) and hour. Without a week day, that hour on
+/// every day: a bar of the time-of-day chart (Step 18m, ADR-085).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct WeekSlot {
-    pub weekday: u8,
+    #[serde(default)]
+    pub weekday: Option<u8>,
     pub hour: u8,
 }
 
@@ -91,8 +93,9 @@ pub struct WeekSlot {
 pub(crate) struct SlotSql {
     /// `(end, offset)` of each span, oldest first; empty when the range holds no usage.
     spans: Vec<(i64, i64)>,
-    /// Week hour, Monday 00:00 = 0; `None` for a slot outside the week.
-    target: Option<i64>,
+    /// `(modulus, value)` of the local hour count: the week hour (Monday 00:00 = 0) modulo 168,
+    /// or the hour of the day modulo 24; `None` for a slot outside the week.
+    target: Option<(i64, i64)>,
 }
 
 impl SlotSql {
@@ -114,19 +117,25 @@ impl SlotSql {
             .into_iter()
             .map(|(_, end, offset)| (end, offset))
             .collect();
-        let target = (slot.weekday < 7 && slot.hour < 24)
-            .then(|| i64::from(slot.weekday) * 24 + i64::from(slot.hour));
+        let hour = i64::from(slot.hour);
+        let target = match slot.weekday {
+            _ if slot.hour >= 24 => None,
+            Some(d) if d < 7 => Some((168, i64::from(d) * 24 + hour)),
+            Some(_) => None,
+            None => Some((24, hour)),
+        };
         Ok(Self { spans, target })
     }
 
     /// `AND …` keeping the buckets of `col` in the slot. 1970-01-01 was a Thursday, so the
     /// local hour count plus 72 is a Monday-zero week hour.
     pub(crate) fn condition(&self, col: &str) -> String {
-        let (Some(target), Some(offset)) = (self.target, super::zone::offset_sql(&self.spans, col))
+        let (Some((modulus, target)), Some(offset)) =
+            (self.target, super::zone::offset_sql(&self.spans, col))
         else {
             return "AND 0".to_owned();
         };
-        format!("AND (({col} + {offset}) / {HOUR_MS} + 72) % 168 = {target}")
+        format!("AND (({col} + {offset}) / {HOUR_MS} + 72) % {modulus} = {target}")
     }
 }
 

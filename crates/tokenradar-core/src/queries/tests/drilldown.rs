@@ -41,10 +41,12 @@ fn a_slot_lists_the_sessions_and_the_total_of_its_heat_map_cell() {
     let heat = get_heatmap(&e.store, &ctx, range, HeatMetric::Cost).expect("heat");
     let tokens = get_heatmap(&e.store, &ctx, range, HeatMetric::Tokens).expect("heat");
     let slot = WeekSlot {
-        weekday: 2,
+        weekday: Some(2),
         hour: 13,
     };
-    let cell = |h: &Heatmap| h.cells[usize::from(slot.weekday) * 24 + usize::from(slot.hour)].total;
+    let cell = |h: &Heatmap| {
+        h.cells[usize::from(slot.weekday.expect("day")) * 24 + usize::from(slot.hour)].total
+    };
     let filter = SessionFilter {
         range: Some(range),
         slot: Some(slot),
@@ -73,7 +75,7 @@ fn a_slot_lists_the_sessions_and_the_total_of_its_heat_map_cell() {
     // Friday 02:30 local is Thursday 23:30 UTC.
     let friday = SessionFilter {
         slot: Some(WeekSlot {
-            weekday: 4,
+            weekday: Some(4),
             hour: 2,
         }),
         ..filter.clone()
@@ -85,7 +87,7 @@ fn a_slot_lists_the_sessions_and_the_total_of_its_heat_map_cell() {
 
     let outside = SessionFilter {
         slot: Some(WeekSlot {
-            weekday: 7,
+            weekday: Some(7),
             hour: 0,
         }),
         ..filter
@@ -100,6 +102,22 @@ fn a_slot_lists_the_sessions_and_the_total_of_its_heat_map_cell() {
     };
     let all = session_totals(&e.store, &ctx, &open, &[]).expect("totals");
     assert_eq!(all.cost, MicroUsd(3_000_000));
+
+    // Without a week day, the hour on every day (Step 18m): 13:00 is still Wednesday's only,
+    // 02:00 finds Friday's 02:30.
+    let hour = |h: u8| SessionFilter {
+        slot: Some(WeekSlot {
+            weekday: None,
+            hour: h,
+        }),
+        ..SessionFilter::default()
+    };
+    let at13 = session_totals(&e.store, &ctx, &hour(13), &[]).expect("totals");
+    assert_eq!((at13.sessions, at13.cost), (1, MicroUsd(3_000_000)));
+    let at02 = session_totals(&e.store, &ctx, &hour(2), &[]).expect("totals");
+    assert_eq!((at02.sessions, at02.cost), (1, MicroUsd(4_000_000)));
+    let bad = session_totals(&e.store, &ctx, &hour(24), &[]).expect("totals");
+    assert_eq!(bad.sessions, 0, "an hour outside the day matches nothing");
 }
 
 #[test]
@@ -127,7 +145,10 @@ fn a_slot_follows_dst_changes_like_the_heat_map() {
     let cost = |weekday: u8, hour: u8| {
         let f = SessionFilter {
             range: Some(range),
-            slot: Some(WeekSlot { weekday, hour }),
+            slot: Some(WeekSlot {
+                weekday: Some(weekday),
+                hour,
+            }),
             ..SessionFilter::default()
         };
         session_totals(&e.store, &ctx, &f, &[])
@@ -297,7 +318,7 @@ fn exports_follow_the_tab_and_carry_an_envelope() {
     let slot = ExportRequest::Sessions {
         filter: SessionFilter {
             slot: Some(WeekSlot {
-                weekday: 2,
+                weekday: Some(2),
                 hour: 11,
             }),
             ..SessionFilter::default()

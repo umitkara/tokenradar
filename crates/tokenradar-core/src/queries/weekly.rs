@@ -30,7 +30,7 @@ const WEEK_MS: i64 = 7 * DAY_MS;
 /// 2026-11-22).
 pub const HOLD_MS: i64 = 6 * HOUR_MS;
 /// Previous weeks drawn as their own line; older ones make one band.
-pub const PACE_LINES: usize = 4;
+pub const PACE_LINES: usize = 1;
 /// Previous weeks the pace looks at, at most.
 pub const MAX_PACE_WEEKS: u32 = 12;
 /// The crossings the threshold days report.

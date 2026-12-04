@@ -62,6 +62,17 @@ Aşağıdaki öneriler 2026-12-04'te kullanıcı tarafından onaylandı. Değiş
       - ısı haritasının altında boş bir bant var;
       - gün içi dağılımın çubukları ince ve ölçeği yalnızca notta.
 
+## Görsel bulgular (2026-12-04)
+
+Görüntüler galeriden çekildi: sentetik veri; TR, açık ve koyu, 1180 ve 900 px. Görüntüler `%TEMP%\tr-18m\before` altında, git dışında. Kullanıcı hepsinin düzeltilmesine karar verdi.
+
+- **G1, tempo:** önceki dört haftanın çizgileri ayırt edilmiyor. **Karar:** yalnızca "geçen hafta" adlı bir çizgi kalır; daha önceki haftaların hepsi "en düşük–en yüksek" bandına katılır.
+- **G2, ısı haritası:** okuma satırının boş yeri bir bant gibi görünüyor. **Karar:** okuma satırı boşken en yoğun hücreyi yazar.
+- **G3, gün içi dağılım:** çubuklar ince, ölçek yalnızca notta. **Karar:** çubuk çifti dilimin yaklaşık %70'ini doldurur, tepe çizgisinde bir ölçek etiketi durur, altında okuma satırı vardır.
+- **G4, çekmece:** tepe etiketi ("≈%88") sol üstte boşta duruyor. **Karar:** etiket yığının tepesine hizalanır.
+- **G5, çekmece:** %90 eşik çizgisi kırmızı değil gri görünüyor, limite takılma tonu yok. **Karar:** nedeni incelenip düzeltilir.
+- **G6, model karışımı:** sıfıra yakın katmanın kenar çizgisi üstte ince bir çizgi bırakıyor. **Karar:** bu katmanın kenarı çizilmez.
+
 ## Önce oku
 
 - `docs/plan/18l-oturum-hikayesi-ve-proje-etkinligi.md` devir notu

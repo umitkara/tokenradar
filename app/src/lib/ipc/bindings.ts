@@ -214,6 +214,12 @@ export const commands = {
 	getTimeseries: (limit: LimitRef, range: TimeRange, maxPoints: number | null) => typedError<TimeSeries, string>(__TAURI_INVOKE("get_timeseries", { limit, range, maxPoints })),
 	/**  Every scoped weekly limit's series in `range` (Step 18i): the overview chart's third line. */
 	scopedSeries: (range: TimeRange) => typedError<TimeSeries[], string>(__TAURI_INVOKE("scoped_series", { range })),
+	/**
+	 *  What the limits did in `range` and which sessions spent in it: the chart's "explain this
+	 *  range" panel (Step 18m, ADR-085). The answer's `range` is the snapped one the session
+	 *  list's `span` must carry.
+	 */
+	explainRange: (range: TimeRange) => typedError<RangeExplanation, string>(__TAURI_INVOKE("explain_range", { range })),
 	/**  Usage per local week-day and hour in `range`. */
 	getHeatmap: (range: TimeRange, metric: HeatMetric) => typedError<Heatmap, string>(__TAURI_INVOKE("get_heatmap", { range, metric })),
 	/**
@@ -1073,6 +1079,21 @@ export type Item = {
 	untracked: boolean,
 };
 
+/**  What one limit did in the range. */
+export type LimitChange = {
+	limit: LimitRef,
+	/**  The known value at the range's start. */
+	start: RangeEdge | null,
+	/**  The known value at the range's end. */
+	end: RangeEdge | null,
+	/**  Points gained in the range, every window's gain added; `None` exactly when `gap` is set. */
+	change: number | null,
+	/**  Resets inside the range. */
+	resets: number,
+	/**  Why there is no change. */
+	gap: RangeGap | null,
+};
+
 /**  Signals for the notifier (Step 11), which applies its own rules, hysteresis and quiet hours. */
 export type LimitEvent = 
 /**  A limit rose past one of [`THRESHOLDS`] within one window. */
@@ -1574,6 +1595,14 @@ export type Preset =
 /**  The limits at the left, the model, folder and branch at the right (ADR-051). */
 "split";
 
+/**  The pace view's comparison: the same part of an earlier week. */
+export type PreviousStretch = {
+	range: TimeRange,
+	/**  The earlier window's start: the week the line belongs to. */
+	week_start: Timestamp,
+	change: LimitChange,
+};
+
 /**  The weekly window before a summary's, for the comparison line. */
 export type PreviousWeek = {
 	window_id: number,
@@ -1775,6 +1804,46 @@ export type QuietHours = {
 	/**  `HH:MM`; earlier than `start` means the span crosses midnight. */
 	end?: string,
 };
+
+/**  A known value at an edge of the range. */
+export type RangeEdge = {
+	/**  The value, fused (ADR-060): a measurement, never an estimate. */
+	percent: number | null,
+	/**  The reading it comes from; the window's start when no reading came before. */
+	read_at: Timestamp,
+};
+
+/**  The answer for one range. */
+export type RangeExplanation = {
+	/**
+	 *  The asked range widened to whole 5-minute buckets and cut at the core's clock: what every
+	 *  number here counts, and the `span` the session list must use to agree.
+	 */
+	range: TimeRange,
+	/**
+	 *  Each limit with readings around the range: weekly first, then the 5-hour limit, then the
+	 *  scoped weekly limits by scope.
+	 */
+	limits: LimitChange[],
+	/**  The sessions with usage in the range, their cost and tokens there only. */
+	totals: SessionTotals,
+	/**  The most expensive of them, at most [`EXPLAIN_SESSIONS`]. */
+	sessions: SessionRow[],
+	/**
+	 *  The same stretch of the newest earlier measured weekly window, aligned to the window's
+	 *  start as the pace view is. `None` when the range crosses a reset or there is no such week.
+	 */
+	previous_week: PreviousStretch | null,
+};
+
+/**  Why a change cannot be given. */
+export type RangeGap = 
+/**  No known value at the start. */
+"start" | 
+/**  No known value at the end. */
+"end" | 
+/**  No known value just before a reset inside the range. */
+"before_reset";
 
 export type RateMethod = 
 /**  Slope of observed percentages. */
@@ -2627,9 +2696,12 @@ export type WeekPace = {
 	generated_at: Timestamp,
 };
 
-/**  A heat map cell: a local week day (Monday = 0) and hour. */
+/**
+ *  A heat map cell: a local week day (Monday = 0) and hour. Without a week day, that hour on
+ *  every day: a bar of the time-of-day chart (Step 18m, ADR-085).
+ */
 export type WeekSlot = {
-	weekday: number,
+	weekday?: number | null,
 	hour: number,
 };
 

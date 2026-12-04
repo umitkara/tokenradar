@@ -569,7 +569,7 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
                 let f = SessionFilter {
                     range: Some(year),
                     slot: Some(queries::WeekSlot {
-                        weekday: 2,
+                        weekday: Some(2),
                         hour: 14,
                     }),
                     ..SessionFilter::default()
@@ -578,6 +578,37 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
                     queries::list_sessions(store, ctx, &f, SessionSort::Cost, None, None, &[])
                         .expect("q"),
                 );
+            }),
+        ),
+        (
+            "list_sessions/hour_year",
+            Box::new(move || {
+                let f = SessionFilter {
+                    range: Some(year),
+                    slot: Some(queries::WeekSlot {
+                        weekday: None,
+                        hour: 14,
+                    }),
+                    ..SessionFilter::default()
+                };
+                black_box(
+                    queries::list_sessions(store, ctx, &f, SessionSort::Cost, None, None, &[])
+                        .expect("q"),
+                );
+            }),
+        ),
+        (
+            "explain_range/3h",
+            Box::new(move || {
+                let from = Timestamp::from_millis(now.as_millis() - 2 * DAY);
+                let to = Timestamp::from_millis(from.as_millis() + 3 * 3_600_000);
+                black_box(queries::explain_range(store, ctx, TimeRange::new(from, to)).expect("q"));
+            }),
+        ),
+        (
+            "explain_range/30d",
+            Box::new(move || {
+                black_box(queries::explain_range(store, ctx, month).expect("q"));
             }),
         ),
         (

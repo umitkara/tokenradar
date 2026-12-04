@@ -147,6 +147,13 @@ describe("heat map slot (Step 18i)", () => {
     expect(toFilter(q, new Date(0)).slot).toEqual({ weekday: 0, hour: 14 });
   });
 
+  it("reads and writes an hour on every day (Step 18m)", () => {
+    const q = parseQuery("slot=14");
+    expect(q.slot).toEqual({ weekday: null, hour: 14 });
+    expect(toQuery(q)).toBe("slot=14");
+    expect(parseQuery("slot=24").slot).toBeNull();
+  });
+
   it("drops a malformed slot", () => {
     for (const raw of ["7-1", "0-24", "a-1", "0-", "-1-2", "0-1-2"]) {
       expect(parseSlot(raw)).toBeNull();

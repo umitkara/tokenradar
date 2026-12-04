@@ -187,6 +187,7 @@ sessions-range-custom = Özel
 sessions-range-since = { TR_SUFFIX($at, "abl") } beri
 sessions-range-since-clear = Bu aralığı kaldır
 sessions-slot = { $day } { $from }–{ $to }
+sessions-slot-daily = Her gün { $from }–{ $to }
 sessions-slot-tip = Yalnızca haftanın bu saatindeki (yerel saat) kullanım sayılır; liste ısı haritasındaki hücreyle aynı toplamı verir. Etki sütunu gizlidir: bir oturumun haftalık payı saatlere bölünemez.
 sessions-slot-clear = Saat filtresini kaldır
 sessions-span-tip = Yalnızca bu gündeki (ya da haftadaki) kullanım sayılır; liste etkinlik çubuğuyla aynı toplamı verir. Etki sütunu gizlidir: bir oturumun haftalık payı günlere bölünemez.

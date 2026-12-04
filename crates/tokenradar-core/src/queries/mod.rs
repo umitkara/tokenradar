@@ -14,6 +14,7 @@
 mod activity;
 mod cycles;
 mod digest;
+mod explain;
 mod lttb;
 mod overview;
 mod patterns;
@@ -51,6 +52,10 @@ pub use digest::{
     DailyDigest, FiveHourHits, PreviousWeek, SUMMARY_VERSION, WeekBounds, WeeklyDigest,
     WeeklySummary, daily_digest, get_digest, latest_digest, list_digests, store_weekly_summary,
     stored_weekly_summary, week_bounds, weekly_digest,
+};
+pub use explain::{
+    EXPLAIN_SESSIONS, LimitChange, PreviousStretch, RangeEdge, RangeExplanation, RangeGap,
+    explain_range, snap_range,
 };
 pub use lttb::lttb;
 pub use overview::{

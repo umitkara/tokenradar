@@ -153,15 +153,19 @@ export function showsImpact(f: Pick<SessionQuery, "slot" | "span">): boolean {
   return f.slot == null && f.span == null;
 }
 
-/** `"<weekday>-<hour>"`, Monday-zero, local time; anything else is no slot. */
+/**
+ * `"<weekday>-<hour>"`, Monday-zero, local time: a heat map cell. A bare `"<hour>"` is that hour
+ * on every day, a bar of the time-of-day chart (Step 18m). Anything else is no slot.
+ */
 export function parseSlot(raw: string | null): WeekSlot | null {
-  const m = raw != null ? /^([0-6])-(\d{1,2})$/.exec(raw) : null;
+  const m = raw != null ? /^(?:([0-6])-)?(\d{1,2})$/.exec(raw) : null;
   const hour = m ? Number(m[2]) : 24;
-  return m && hour < 24 ? { weekday: Number(m[1]), hour } : null;
+  if (!m || hour >= 24) return null;
+  return { weekday: m[1] != null ? Number(m[1]) : null, hour };
 }
 
 export function slotText(slot: WeekSlot): string {
-  return `${slot.weekday}-${slot.hour}`;
+  return slot.weekday != null ? `${slot.weekday}-${slot.hour}` : String(slot.hour);
 }
 
 /** `dir=asc` → ascending; anything else is the default, descending. */

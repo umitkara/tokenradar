@@ -43,9 +43,9 @@ use tokenradar_core::export::{ExportFormat, ExportRequest};
 use tokenradar_core::queries::{
     self, HeatMetric, Heatmap, ImpactRow, LimitRisk, MixTrend, Overview, ProjectActivity,
     ProjectBranches, ProjectChoice, ProjectDetail, ProjectFilter, ProjectOrder, ProjectPage,
-    ProjectTotals, ProjectTree, SessionDetail, SessionFilter, SessionOrder, SessionPage,
-    SessionTotals, ThresholdDays, TimeRange, TimeSeries, WeekCycles, WeekPace, WeeklySummary,
-    WindowDetail, WindowFilter, WindowPage, WindowStrip,
+    ProjectTotals, ProjectTree, RangeExplanation, SessionDetail, SessionFilter, SessionOrder,
+    SessionPage, SessionTotals, ThresholdDays, TimeRange, TimeSeries, WeekCycles, WeekPace,
+    WeeklySummary, WindowDetail, WindowFilter, WindowPage, WindowStrip,
 };
 
 /// Relative to the `app/src-tauri` crate. Release builds never write the bindings.
@@ -143,6 +143,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             project_choices,
             get_timeseries,
             scoped_series,
+            explain_range,
             get_heatmap,
             list_weeks,
             window_strip,
@@ -660,6 +661,16 @@ async fn get_project_branches(
         })
     })
     .await
+}
+
+/// What the limits did in `range` and which sessions spent in it: the chart's "explain this
+/// range" panel (Step 18m, ADR-085). The answer's `range` is the snapped one the session
+/// list's `span` must carry.
+#[tauri::command]
+#[specta::specta]
+async fn explain_range(app: AppHandle, range: TimeRange) -> Result<RangeExplanation, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::explain_range(&q.store, ctx, range)))
+        .await
 }
 
 /// Opens a project's folder in the file manager (Step 18h). The path comes from the database,

@@ -48,7 +48,7 @@ fn pace_without_earlier_weeks_draws_this_week_with_its_gaps() {
 }
 
 #[test]
-fn pace_draws_four_lines_bands_the_rest_and_leaves_estimated_weeks_out() {
+fn pace_draws_last_week_bands_the_rest_and_leaves_estimated_weeks_out() {
     let e = Env::new();
     for k in 1..=6 {
         let s = week_start(k);
@@ -75,26 +75,24 @@ fn pace_draws_four_lines_bands_the_rest_and_leaves_estimated_weeks_out() {
     assert_eq!(p.current.as_ref().and_then(|c| c.at_now), Some(25.0));
     assert_eq!(p.lines.len(), PACE_LINES);
     let starts: Vec<_> = p.lines.iter().map(|l| l.starts_at).collect();
-    assert_eq!(
-        starts,
-        (1..=4).map(|k| ts(week_start(k))).collect::<Vec<_>>()
-    );
+    // Only last week is a line (Step 18m, G1); the older weeks make the band.
+    assert_eq!(starts, [ts(week_start(1))]);
     // The same moment of last week: its 20 h reading, two hours old.
     assert_eq!(p.lines[0].at_now, Some(21.0));
     let band = p.band.expect("band");
-    assert_eq!(band.weeks, 2);
-    assert_eq!((band.from, band.to), (ts(week_start(6)), ts(week_start(4))));
+    assert_eq!(band.weeks, 5);
+    assert_eq!((band.from, band.to), (ts(week_start(6)), ts(week_start(1))));
     let i = p
         .offsets
         .iter()
         .position(|&x| x == 20 * HOUR)
         .expect("offset");
-    assert_eq!((band.low[i], band.high[i]), (Some(25.0), Some(26.0)));
+    assert_eq!((band.low[i], band.high[i]), (Some(22.0), Some(26.0)));
     assert_eq!(p.unmeasured, 1, "the estimated week is counted, not drawn");
 
-    // Asking for two weeks only: no band.
-    let p = week_pace(&e.store, &ctx, 2).expect("pace");
-    assert_eq!(p.lines.len(), 2);
+    // Asking for one week only: no band.
+    let p = week_pace(&e.store, &ctx, 1).expect("pace");
+    assert_eq!(p.lines.len(), 1);
     assert!(p.band.is_none());
 }
 

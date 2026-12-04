@@ -188,6 +188,7 @@ sessions-range-custom = Custom
 sessions-range-since = Since { $at }
 sessions-range-since-clear = Remove this range
 sessions-slot = { $day } { $from }–{ $to }
+sessions-slot-daily = Every day { $from }–{ $to }
 sessions-slot-tip = Only usage in this hour of the week (local time) counts, so the list adds up to the heat map cell. The impact column is hidden: a session's weekly share cannot be split by hour.
 sessions-slot-clear = Remove the hour filter
 sessions-span-tip = Only usage on this day (or week) counts, so the list adds up to the activity bar. The impact column is hidden: a session's weekly share cannot be split by day.
