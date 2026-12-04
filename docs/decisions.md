@@ -2249,7 +2249,7 @@
 
 ### ADR-085 — Grafik etkileşimi tek dil; limit grafiğinde "aralığı açıkla"
 
-**Durum:** Kabul edildi (2026-12-04, Adım 18m). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı. "Uygulamada seçilenler" bölümü adımın sonunda doldurulur ve kullanıcı onayını bekler.
+**Durum:** Kabul edildi (2026-12-04, Adım 18m). "(kullanıcı kararı)" işaretli maddeler adımın başında kullanıcıyla kararlaştırıldı. "Uygulamada seçilenler" bölümü adımın sonunda dolduruldu ve kullanıcı onayladı (2026-12-04).
 
 - **Bağlam:**
   - Grafikler değeri farklı yollarla gösteriyordu: yüzen ipucu, okuma satırı ya da tarayıcının `title` ipucu. Klavye desteği yalnızca ısı haritasında ve 18l'nin iki grafiğinde vardı.
@@ -2287,7 +2287,7 @@
     - Reset'i geçen aralıkta fark pencere başına toplanır: reset öncesindeki artışa reset sonrasındaki artış eklenir, reset anı %0 sayılır. Panel "reset dahil" der. Reset öncesinin son okuması yoksa fark yazılmaz.
     - Panel, yalnızca bu bilgisayardaki Claude Code oturumlarının listelendiğini söyler.
   - **Oturum listesi (kullanıcı kararı):** 18l'nin `span=<from>-<to>` filtresi yeniden kullanılır. Gün içindeki aralıkta etiket saati de yazar. Maliyet ve token yalnızca aralığı sayar, etki sütunu gizlenir.
-- **Uygulamada seçilenler** (öneri; kullanıcı onayını bekler):
+- **Uygulamada seçilenler** (kullanıcı onayladı, 2026-12-04):
   - **Uç okumalar:**
     - Bitiş ucu, `to` anından hemen önceki durumdur: tam `to`'da gelen okuma sonraki aralığa aittir.
     - Pencerenin başlangıcı bir %0 okuması sayılır. Aralığın başında pencerede henüz okuma yoksa başlangıç ucu %0'dır.

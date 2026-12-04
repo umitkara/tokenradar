@@ -139,7 +139,7 @@ Görüntüler galeriden çekildi: sentetik veri; TR, açık ve koyu, 1180 ve 900
 - [x] Hiçbir grafikte değer yalnızca tarayıcı ipucunda değildir; istisnalar `design-language.md`'de yazılıdır.
 - [x] Etkileşimli her grafik klavyeyle okunur; Enter tıklamayla aynı yere götürür.
 - [x] Sürüklenen aralığın paneli iki uç okumayı, farkı ve maliyeti yazar; "tüm oturumlar" bağlantısının özet satırı aynı maliyeti verir. (Panel ve liste aynı `session_totals`'ı aynı `span` ile çağırır; gerçek uygulamada uçtan uca ölçülmedi.)
-- [x] Okuma boşluğu olan aralıkta fark yazılmaz. Tahmini uç oluşmaz, `≈` gerekmez: tahmini pencerenin okuması yoktur, boşluk olarak yazılır (ADR-085, uygulamada seçilenler; onay bekler).
+- [x] Okuma boşluğu olan aralıkta fark yazılmaz. Tahmini uç oluşmaz, `≈` gerekmez: tahmini pencerenin okuması yoktur, boşluk olarak yazılır (ADR-085, uygulamada seçilenler; kullanıcı onayladı).
 - [x] Seçim klavyeyle de yapılır ve Esc ile kalkar.
 - [x] Bant ve tempo çizgisi tıklamaları eskisi gibi çalışır.
 - [x] `explain_range` p95 ≤ 50 ms; paket bütçesi geçer; düzen denetimi kayma bildirmez. (Örüntüler'deki tek kayma `main`'de de var, 18i'den beri.)
@@ -176,7 +176,7 @@ node scripts/audit-layout.mjs main --only patterns
 
 **Sapmalar ve onay bekleyenler**
 
-- ADR-085 "Uygulamada seçilenler" maddeleri benim seçimlerimdir ve kullanıcı onayını bekler. En önemlisi: kararın "tahmini uçta `≈`" maddesi uygulanacak bir durum bulmadı (kabul kriterinde not var).
+- ADR-085 "Uygulamada seçilenler" maddelerini adımın sonunda ben önerdim, kullanıcı onayladı (2026-12-04). En önemlisi: kararın "tahmini uçta `≈`" maddesi uygulanacak bir durum bulmadı (kabul kriterinde not var).
 - G5: 90 eşiği önceden de kırmızıydı (%60'ta 190,34,42 piksel); yalnızca küçültülmüş görüntüde gri görünüyordu. Yine de iki eşik tam güce alındı.
 
 **Açık konular**
