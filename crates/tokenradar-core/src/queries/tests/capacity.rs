@@ -3,6 +3,25 @@
 
 use super::*;
 
+/// Tokens of one simulated message.
+#[derive(Clone, Copy)]
+struct Tok {
+    input: u64,
+    output: u64,
+    read: u64,
+    w5: u64,
+    w1: u64,
+}
+
+/// About $1 on Opus 5.5, half on Sonnet 5.5.
+const TOKENS: Tok = Tok {
+    input: 30_000,
+    output: 15_000,
+    read: 1_000_000,
+    w5: 0,
+    w1: 50_000,
+};
+
 /// Usage of one simulated week.
 #[derive(Clone, Copy)]
 struct Week {
@@ -14,7 +33,7 @@ struct Week {
     days: i64,
     /// Events per active day, one every 20 minutes from an hour after the reset time.
     events: i64,
-    usd: f64,
+    tokens: Tok,
 }
 
 const NORMAL: Week = Week {
@@ -22,7 +41,7 @@ const NORMAL: Week = Week {
     sonnet: 0.2,
     days: 7,
     events: 18,
-    usd: 1.0,
+    tokens: TOKENS,
 };
 
 /// The true weight of Sonnet in the simulated limit.
@@ -48,6 +67,39 @@ fn snap(e: &Env, kind: LimitKind, at: i64, percent: f64, resets: i64, len: i64) 
         .expect("snapshot");
 }
 
+/// One message priced by the table; returns its cost in USD.
+fn message(e: &Env, session: SessionId, sonnet: bool, at: i64, t: Tok) -> f64 {
+    let k = e.key.get() + 1;
+    e.key.set(k);
+    let (model, name) = if sonnet {
+        (e.sonnet, "claude-sonnet-5-5")
+    } else {
+        (e.opus, "claude-opus-5-5")
+    };
+    let mut usage = Usage::default();
+    usage.tokens.input = t.input;
+    usage.tokens.output = t.output;
+    usage.tokens.cache_read = t.read;
+    usage.tokens.cache_w5m = t.w5;
+    usage.tokens.cache_w1h = t.w1;
+    let cost = crate::pricing::Pricing::claude().cost(name, &usage).cost;
+    e.store
+        .writer()
+        .upsert_events(vec![UsageEvent {
+            account_id: e.account,
+            session_id: session,
+            model_id: model,
+            ts: ts(at),
+            msg_key: MsgKey::from_ids(&format!("c{k}"), &format!("r{k}")),
+            usage,
+            cost,
+        }])
+        .expect("event");
+    #[allow(clippy::cast_precision_loss)]
+    let usd = cost.0 as f64 / 1e6;
+    usd
+}
+
 /// 5-hour capacity of the simulation: a fixed fraction of the weekly one, low enough that no
 /// window reaches 100 % (a capped reading would hide points the cost still counts).
 const SESSION_SHARE: f64 = 0.15;
@@ -70,13 +122,9 @@ fn simulate(e: &Env, weeks: &[Week], five_hour: bool) {
                 #[allow(clippy::cast_precision_loss)]
                 let slot = ((n * 37 + d * 11 + i * 5) % 100) as f64 / 100.0;
                 let sonnet = slot < w.sonnet;
-                let (model, alpha) = if sonnet {
-                    (e.sonnet, ALPHA_SONNET)
-                } else {
-                    (e.opus, 1.0)
-                };
-                e.use_(s, model, at, w.usd, 0);
-                weighted += w.usd * alpha;
+                let alpha = if sonnet { ALPHA_SONNET } else { 1.0 };
+                let used = message(e, s, sonnet, at, w.tokens) * alpha;
+                weighted += used;
                 snap(
                     e,
                     LimitKind::WeeklyAll,
@@ -86,13 +134,13 @@ fn simulate(e: &Env, weeks: &[Week], five_hour: bool) {
                     WEEK,
                 );
                 if five_hour {
-                    let (reset, used) = match window {
+                    let (reset, so_far) = match window {
                         Some((r, u)) if at < r => (r, u),
                         _ => (at - at.rem_euclid(HOUR) + 5 * HOUR, 0.0),
                     };
-                    let used = used + w.usd * alpha;
-                    window = Some((reset, used));
-                    let p = (used / (w.capacity * SESSION_SHARE)).floor().min(100.0);
+                    let so_far = so_far + used;
+                    window = Some((reset, so_far));
+                    let p = (so_far / (w.capacity * SESSION_SHARE)).floor().min(100.0);
                     snap(e, LimitKind::Session, at + MIN, p, reset, 5 * HOUR);
                 }
             }
@@ -142,10 +190,22 @@ fn constant_capacity_with_a_sliding_mix_is_unchanged() {
     assert_eq!(h.verdict.verdict, Verdict::Unchanged, "{:?}", h.verdict);
     assert!(!h.verdict.pooled);
     assert_eq!(h.verdict.reference_periods, 4);
-    // Without the weights the mix slide reads as a capacity change.
+    // Without weights the mix slide would read as a capacity change: no verdict.
     let h = capacity_history(&e.store, &e.ctx(&[], &zone, after(6)), &weekly()).expect("history");
     assert_eq!(h.alpha, AlphaSource::Equal);
-    assert_ne!(h.verdict.verdict, Verdict::Unchanged, "{:?}", h.verdict);
+    assert_eq!(h.verdict.verdict, Verdict::Unknown, "{:?}", h.verdict);
+    assert_eq!(h.verdict.reason, Some(UnknownReason::NoCalibration));
+    assert!(h.verdict.change.is_some(), "the comparison stays visible");
+
+    // One family only: the weights do not matter and the verdict stands.
+    let e = Env::new();
+    let opus = Week {
+        sonnet: 0.0,
+        ..NORMAL
+    };
+    simulate(&e, &[opus; 6], false);
+    let h = capacity_history(&e.store, &e.ctx(&[], &zone, after(6)), &weekly()).expect("history");
+    assert_eq!(h.verdict.verdict, Verdict::Unchanged, "{:?}", h.verdict);
 }
 
 #[test]
@@ -315,4 +375,147 @@ fn a_five_hour_limit_that_went_away_is_retired() {
             .iter()
             .any(|l| l.limit.kind == LimitKind::WeeklyAll && !l.retired)
     );
+}
+
+/// Id of the weekly window of simulated week `i`.
+fn week_id(e: &Env, i: i64) -> i64 {
+    e.store
+        .read(|c| {
+            Ok(c.query_row(
+                "SELECT id FROM limit_windows WHERE limit_kind = 'weekly_all' AND resets_at = ?1",
+                [T0 + (i + 1) * WEEK],
+                |r| r.get(0),
+            )?)
+        })
+        .expect("window")
+}
+
+/// The ring's part of the change, and checks that the parts add up to it.
+fn share_of(b: &WeekBreakdown, ring: Ring) -> f64 {
+    let change = b.change.expect("change");
+    let sum: f64 = b.rings.iter().map(|r| r.points).sum();
+    assert!(
+        (sum - change).abs() <= 0.1,
+        "parts {sum} vs change {change}"
+    );
+    let tokens: f64 = b.tokens.iter().map(|t| t.points).sum();
+    let mix = b
+        .rings
+        .iter()
+        .find(|r| r.ring == Ring::TokenMix)
+        .expect("token mix")
+        .points;
+    assert!(
+        (tokens - mix).abs() <= 0.01,
+        "token parts {tokens} vs ring {mix}"
+    );
+    b.rings
+        .iter()
+        .find(|r| r.ring == ring)
+        .expect("ring")
+        .points
+        / change
+}
+
+fn breakdown(e: &Env, now: i64, week: i64, against: Against) -> WeekBreakdown {
+    let cals = [opus_sonnet_cal(LimitKind::WeeklyAll)];
+    let zone = FixedZone::utc();
+    week_breakdown(
+        &e.store,
+        &e.ctx(&cals, &zone, now),
+        week_id(e, week),
+        against,
+        &weekly(),
+    )
+    .expect("breakdown")
+}
+
+#[test]
+fn a_model_mix_shift_lands_on_the_model_ring() {
+    let e = Env::new();
+    let weeks = [
+        Week {
+            sonnet: 0.1,
+            ..NORMAL
+        },
+        Week {
+            sonnet: 0.6,
+            ..NORMAL
+        },
+    ];
+    simulate(&e, &weeks, false);
+    let b = breakdown(&e, after(2), 1, Against::Previous);
+    assert_eq!(b.status, BreakdownStatus::Ready);
+    assert_eq!(b.compared, Comparison::Previous);
+    assert!(b.capacity_measured);
+    assert!(b.change.expect("change") < -10.0, "{b:?}");
+    let share = share_of(&b, Ring::ModelMix);
+    assert!(share >= 0.8, "model mix share {share}: {:?}", b.rings);
+    // Sonnet carries a quarter of the weighted cost: as Opus it would have cost more.
+    let cf = b.counterfactual.expect("counterfactual");
+    assert_eq!(cf.family, ModelFamily::Sonnet);
+    assert!(cf.share > COUNTERFACTUAL_SHARE && cf.points > 0.0, "{cf:?}");
+}
+
+#[test]
+fn a_token_type_shift_lands_on_the_token_ring_and_its_type() {
+    let e = Env::new();
+    // The same tokens per message, 100k of them moved from cache reads to 1-hour writes.
+    let heavy = Tok {
+        read: TOKENS.read - 100_000,
+        w1: TOKENS.w1 + 100_000,
+        ..TOKENS
+    };
+    let weeks = [
+        NORMAL,
+        Week {
+            tokens: heavy,
+            ..NORMAL
+        },
+    ];
+    simulate(&e, &weeks, false);
+    let b = breakdown(&e, after(2), 1, Against::Previous);
+    assert!(b.change.expect("change") > 10.0, "{b:?}");
+    let share = share_of(&b, Ring::TokenMix);
+    assert!(share >= 0.8, "token mix share {share}: {:?}", b.rings);
+    let top = b
+        .tokens
+        .iter()
+        .max_by(|x, y| x.points.abs().total_cmp(&y.points.abs()))
+        .expect("parts");
+    assert_eq!(top.kind, TokenKind::CacheWrite1h);
+}
+
+#[test]
+fn more_messages_land_on_volume_and_the_average_holds_four_weeks() {
+    let e = Env::new();
+    let mut weeks = vec![NORMAL; 5];
+    weeks[4].events = 24;
+    simulate(&e, &weeks, false);
+    let b = breakdown(&e, after(5), 4, Against::Average);
+    assert_eq!(b.compared, Comparison::Average);
+    assert_eq!(b.reference.expect("reference").weeks, 4);
+    let share = share_of(&b, Ring::Volume);
+    assert!(share >= 0.8, "volume share {share}: {:?}", b.rings);
+    // The oldest week has nothing before it.
+    let b = breakdown(&e, after(5), 0, Against::Previous);
+    assert_eq!(b.status, BreakdownStatus::NoReference);
+}
+
+#[test]
+fn an_open_week_waits_then_meets_the_same_moment_of_last_week() {
+    let e = Env::new();
+    let weeks = [NORMAL, Week { days: 4, ..NORMAL }];
+    simulate(&e, &weeks, false);
+    // One active day, about 11 points.
+    let early = breakdown(&e, T0 + WEEK + 8 * HOUR, 1, Against::Previous);
+    assert_eq!(early.status, BreakdownStatus::Early);
+    assert_eq!(early.compared, Comparison::SameMoment);
+    let b = breakdown(&e, T0 + WEEK + 3 * DAY + 8 * HOUR, 1, Against::Average);
+    assert_eq!(b.status, BreakdownStatus::Ready);
+    assert_eq!(b.compared, Comparison::SameMoment);
+    // Both sides cut at the same moment: about the same points.
+    let (s, r) = (b.subject.expect("subject"), b.reference.expect("reference"));
+    assert!((s.points - r.points).abs() <= 3.0, "{s:?} {r:?}");
+    assert_eq!(s.messages, r.messages);
 }

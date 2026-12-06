@@ -50,6 +50,8 @@ pub const CHANGED_ABOVE: f64 = 0.15;
 pub const SURFACE_NOTE_POINTS: f64 = 5.0;
 /// Jackknife block length.
 const BLOCK_MS: i64 = 12 * HOUR_MS;
+/// Without weights, the verdict needs one family to carry at least this share of the cost.
+pub const SINGLE_FAMILY_SHARE: f64 = 0.9;
 /// A limit without a window for this long, while the weekly limit goes on, is gone.
 const RETIRED_AFTER_MS: i64 = 14 * DAY_MS;
 /// Two standard errors either side.
@@ -129,6 +131,9 @@ pub enum UnknownReason {
     Retired,
     /// No measured period: only estimated windows.
     NotMeasured,
+    /// No calibration and usage spread over several families: with every weight at 1 a
+    /// shift in the model mix would read as a capacity change.
+    NoCalibration,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
@@ -419,7 +424,13 @@ pub fn capacity_history(
     let verdict = if is_retired {
         CapacityVerdict::unknown(UnknownReason::Retired)
     } else {
-        verdict(&periods, &measures, &epochs)
+        guarded(
+            store,
+            ctx,
+            alpha,
+            &slots,
+            verdict(&periods, &measures, &epochs),
+        )?
     };
     Ok(CapacityHistory {
         limit: limit.clone(),
@@ -454,12 +465,62 @@ fn surface_points(
     })
 }
 
+/// Without weights a comparison over mixed usage gets no verdict (ADR-087 addendum): a shift
+/// in the model mix would read as a capacity change, or hide one.
+fn guarded(
+    store: &Store,
+    ctx: &QueryContext<'_>,
+    alpha: AlphaSource,
+    slots: &[Slot],
+    v: CapacityVerdict,
+) -> Result<CapacityVerdict> {
+    let (Some(from), Some(to)) = (v.subject_from, v.subject_to) else {
+        return Ok(v);
+    };
+    if alpha != AlphaSource::Equal || v.change.is_none() {
+        return Ok(v);
+    }
+    // From the oldest period the comparison may have read.
+    let first = slots.first().map_or(from.as_millis(), |s| s.starts);
+    if largest_family_share(store, ctx, first, to.as_millis())? >= SINGLE_FAMILY_SHARE {
+        return Ok(v);
+    }
+    Ok(CapacityVerdict {
+        verdict: Verdict::Unknown,
+        reason: Some(UnknownReason::NoCalibration),
+        ..v
+    })
+}
+
+/// The largest family's share of the cost in `[from, to)`; 1 without cost.
+fn largest_family_share(store: &Store, ctx: &QueryContext<'_>, from: i64, to: i64) -> Result<f64> {
+    let rows: Vec<i64> = store.read(|c| {
+        Ok(c.prepare_cached(&format!(
+            "SELECT SUM(u.cost_micro_usd) FROM usage_5m u JOIN models m ON m.id = u.model_id
+             WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3 GROUP BY m.family",
+            b = bucket_col(from, to)
+        ))?
+        .query_map(params![ctx.account.0, from, to], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+    })?;
+    let all: i64 = rows.iter().sum();
+    #[allow(clippy::cast_precision_loss)]
+    Ok(if all <= 0 {
+        1.0
+    } else {
+        *rows.iter().max().unwrap_or(&0) as f64 / all as f64
+    })
+}
+
 /// Times of plan changes; the first mark is where the history starts, not a change.
 fn plan_changes(plans: &[PlanMark]) -> impl Iterator<Item = i64> + '_ {
     plans.iter().skip(1).map(|m| m.since.as_millis())
 }
 
-fn weights(ctx: &QueryContext<'_>, limit: &LimitRef) -> (BTreeMap<ModelFamily, f64>, AlphaSource) {
+pub(super) fn weights(
+    ctx: &QueryContext<'_>,
+    limit: &LimitRef,
+) -> (BTreeMap<ModelFamily, f64>, AlphaSource) {
     if limit.kind == LimitKind::WeeklyScoped {
         return (BTreeMap::new(), AlphaSource::Family);
     }

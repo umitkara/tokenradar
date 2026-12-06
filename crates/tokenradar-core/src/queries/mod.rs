@@ -12,6 +12,7 @@
 //!   cursors stay in UTC.
 
 mod activity;
+mod breakdown;
 mod capacity;
 mod cycles;
 mod digest;
@@ -45,10 +46,16 @@ pub use activity::{
     ActivityBar, ActivityStack, ActivityStep, BranchRow, OtherBranches, ProjectActivity,
     ProjectBranches, project_activity, project_branches,
 };
+pub use breakdown::{
+    AVERAGE_WEEKS, Against, BreakdownStatus, COUNTERFACTUAL_SHARE, Comparison, Counterfactual,
+    EARLY_DAYS, EARLY_POINTS, Ring, RingPart, TokenKind, TokenPart, WeekBreakdown, WeekSide,
+    week_breakdown,
+};
 pub use capacity::{
     AlphaSource, CHANGED_ABOVE, CapacityBand, CapacityHistory, CapacityLimit, CapacityPeriod,
-    CapacityVerdict, HISTORY_PERIODS, MIN_DAYS, MIN_POINTS, POOL, PeriodStatus, UNCHANGED_BELOW,
-    UnknownReason, Verdict, capacity_history, capacity_limits,
+    CapacityVerdict, HISTORY_PERIODS, MIN_DAYS, MIN_POINTS, POOL, PeriodStatus,
+    SINGLE_FAMILY_SHARE, UNCHANGED_BELOW, UnknownReason, Verdict, capacity_history,
+    capacity_limits,
 };
 pub use cycles::{
     CycleDay, CycleProject, CycleRow, ScopedPeak, StripDay, StripSegment, StripSession,
