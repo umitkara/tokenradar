@@ -16,6 +16,10 @@ ignore = [
     # pulled in by tauri and specta, so nothing of it runs in the shipped binaries. Drop this when
     # they move to a fork (Step 12).
     { id = "RUSTSEC-2024-0436", reason = "unmaintained compile-time macro crate from tauri and specta; no safe upgrade" },
+    # ttf-parser is unmaintained (no known vulnerability). The Nerd Font helper reads only the name
+    # and cmap tables of installed fonts and of the font it downloads from GitHub Releases. Drop
+    # this when the helper moves to a maintained parser (docs/plan/bekleyenler.md).
+    { id = "RUSTSEC-2026-0192", reason = "unmaintained font parser used by the Nerd Font helper; no safe upgrade" },
 ]
 
 [licenses]

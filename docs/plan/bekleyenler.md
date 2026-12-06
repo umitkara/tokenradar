@@ -10,6 +10,7 @@ Devir notlarından ve ADR'lerden kalan, bugün yapılamayan işler (açık işle
 | 4 | 5 saatlik limitin kapasite ve öngörü davranışı | Kullanıcının hesabında 5 saatlik pencere yok (2026-11-05'ten beri); yalnızca sentetik veride görüldü | 5 saatlik penceresi olan bir hesap: Adım 19'un çoklu hesabı fırsat verebilir | ADR-041, 18n |
 | 5 | Statusline `pr.*` alanları, PR bağlantısı ve oturum zinciri | Kayıt biçimleri hiç gözlenmedi | PR açılan bir Claude Code oturumu. O zaman yalnızca alan adları ve biçim okunur, içerik okunmaz | 12q, 18k |
 | 6 | Uygulama kapalıyken statusline gecikmesindeki p95 aykırılığı (11 koşunun 3'ünde 59–65 ms, medyan bütçede) | Beklemiyor, ama ölçüm boyunca kurulu uygulamanın kapalı kalması gerekiyor | Kullanıcının uygun olduğu bir oturum: spool kuyruk okumasını kapatan bir A/B ölçümü | 12r |
+| 7 | Nerd Font yardımcısının font ayrıştırıcısı `ttf-parser` bakılmıyor (RUSTSEC-2026-0192, bilinen açık yok); `deny.toml`'da istisna | Güvenli yükseltme yok; bakımı süren bir ayrıştırıcıya (ör. `read-fonts`) geçmek ayrı bir iş | Bir sonraki statusline ya da Nerd Font işine dokunan adım; ya da `ttf-parser` için bir güvenlik bildirimi çıkarsa hemen | 12o, `deny.toml` |
 
 ## Bu listeye alınmayanlar
 
