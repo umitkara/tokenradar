@@ -10,7 +10,7 @@
 //   node scripts/audit-layout.mjs panel --real       the tray panel on the copied data
 //
 // Options: --sizes 900x600,1180x760,max  --locales tr,en  --themes light,dark
-//          --only <text>  (states or scenes whose name contains it)  --keep  (leave the app running)
+//          --only a,b     (states or scenes whose name contains any of them)  --keep  (leave the app running)
 //          --out <dir>    (default: <work dir>/out/<mode>)
 //
 // Needs Vite on :1420 (`pnpm -C app dev`) and a debug build (`cargo build -p tokenradar-app`).
@@ -39,6 +39,8 @@ const option = (name, fallback) => {
   return i >= 0 && rest[i + 1] ? rest[i + 1] : fallback;
 };
 const list = (name, fallback) => option(name, fallback).split(",").filter(Boolean);
+// `--only` keeps a name when it contains any of the listed parts; no list keeps everything.
+const matches = (name, parts) => parts.length === 0 || parts.some((p) => name.includes(p));
 
 // ---------------------------------------------------------------------------------------------
 // The scan: runs in the page. Returns findings; never changes the page.
@@ -606,7 +608,7 @@ async function runMain() {
   const sizes = list("sizes", "900x600,1180x760,max").map(parseSize);
   const locales = list("locales", "tr,en");
   const themes = list("themes", "light,dark");
-  const only = option("only", "");
+  const only = list("only", "");
   const out = resolve(option("out", join(work, "out", "main")));
   mkdirSync(out, { recursive: true });
 
@@ -668,7 +670,7 @@ async function runMain() {
       ["settings-notifications", "#settings/notifications"],
       ["settings-privacy", "#settings/privacy"],
       ["settings-about", "#settings/about"],
-    ].filter(([name, hash]) => hash && name.includes(only));
+    ].filter(([name, hash]) => hash && matches(name, only));
     console.log(`states: ${states.map(([n]) => n).join(", ")}`);
 
     const results = [];
@@ -719,8 +721,8 @@ async function runPanel() {
   const real = flag("real");
   const locales = list("locales", "tr,en");
   const themes = list("themes", "light,dark");
-  const only = option("only", "");
-  const scenes = real ? ["real"] : SCENES.filter((s) => s.includes(only));
+  const only = list("only", "");
+  const scenes = real ? ["real"] : SCENES.filter((s) => matches(s, only));
   const out = resolve(option("out", join(work, "out", real ? "panel-real" : "panel")));
   mkdirSync(out, { recursive: true });
 
