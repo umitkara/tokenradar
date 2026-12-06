@@ -6,9 +6,10 @@ Bir maddeyi denediğinde kutuyu işaretle ve sorun varsa yanına kısa bir not d
 
 ## 0. Hazırlık
 
-- [ ] `main`'in derlemesini kur. Kurulu sürüm `v0.2.0`'dan sonraki bir yerel derleme; bu listedeki çoğu madde daha yeni commit'leri gerektiriyor.
+- [x] `main`'in derlemesini kur. *(2026-12-06, `2e748ac`, ajan kurdu.)* Kurulu sürüm `v0.2.0`'dan sonraki bir yerel derleme; bu listedeki çoğu madde daha yeni commit'leri gerektiriyor.
   - Kurulum dosyası yerelde derlenir; sürüm yayımlamak ya da etiket açmak gerekmez.
-- [ ] İlk açılışta tam yeniden indeksleme olur (göç 8, ADR-089). Önceki göçlerde ≈ 28 sn sürmüştü. Bittiğinde sayıların öncekiyle aynı göründüğünü kontrol et.
+- [x] İlk açılışta tam yeniden indeksleme olur (göç 8, ADR-089). *(2026-12-06: ≈ 29 sn, günlükte hata yok.)*
+- [ ] Sayılar öncekiyle aynı görünüyor; yalnızca alt klasörde kalan birkaç oturum başladığı projeye taşınmış.
 
 ## 1. Tepsi ve bildirimler
 
