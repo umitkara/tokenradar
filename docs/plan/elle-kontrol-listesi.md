@@ -15,6 +15,7 @@ Bir maddeyi denediğinde kutuyu işaretle ve sorun varsa yanına kısa bir not d
 
 - [ ] Tepsi menüsünde Ayarlar, Hakkında, güncelleme denetimi ve "Başlangıç rehberi…" doğru pencereyi ve sekmeyi açıyor (11, 18c).
 - [ ] Ayarlar → Bildirimler → "Geçen haftanın özetini şimdi göster": toast geliyor, tıklayınca Genel Bakış açılıyor (17).
+- [ ] Panelin haftalık yüzdesi Claude Code'un `/usage` ekranıyla aynı; 1 puanlık yuvarlama farkı kalmadı (12s, ADR-060).
 - [ ] *Fırsat olunca:* tepsi ipucunda bir tahmin 10'un altındaysa tek ondalıkla yazıyor (`≈%3,1`), 10 ve üstünde tam sayı (ADR-076 eki).
 - [ ] *Fırsat olunca:* haftalık %75 geçildiğinde Claude Code'daki bant görünüyor ve toast bir kez çıkıyor; uygulama açıkken toast'u yalnızca uygulama gönderiyor (12d).
 

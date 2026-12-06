@@ -20,6 +20,7 @@
 ## Yol haritası ve durum
 
 > Devir notlarından kalan, kullanıcının elle denemesi gereken maddeler tek listede: [elle-kontrol-listesi.md](elle-kontrol-listesi.md).
+> Zaman ya da veri bekleyen işler, tetikleyicileriyle: [bekleyenler.md](bekleyenler.md).
 
 **Durum işaretleri:** ⬜ başlanmadı · 🟨 sürüyor · ✅ tamamlandı · ⛔ engellendi
 
@@ -74,7 +75,7 @@ Doğrulanmış Ultra hesaplarında 5 saatlik pencere kalktı (ADR-041). Bu adım
 | 14 | [Atıf motoru ve pencere arşivi](14-atif-ve-pencereler.md) | 13 | ✅ (2026-11-20, ADR-064, ADR-065). 14a: atıf, pencere sonlandırma, tahmini haftalar, çapraz doğrulama · 14b: sorgu API'leri ve komutları, sentetik üretici, her sorgu p95 ≤ 39 ms; açık: ≥ 10 kapanmış pencere incelemesi veri bekliyor |
 | 15 | [Ana pencere kabuğu ve Genel Bakış](15-ana-pencere-genel-bakis.md) | 14 | ✅ (2026-11-20, ADR-066, ADR-067). 15a: kabuk, yaşam döngüsü, deep link ve `tokenradar open`, uPlot sarmalayıcısı · 15b: Genel Bakış bölümleri, plan ücreti, soğuk açılış 434 ms, bellek ≤ 129 MB; açık: 75 eşik rengi, ipucu örtmesi denenmedi |
 | 16 | [Oturumlar ve Projeler](16-oturumlar-ve-projeler.md) | 15 | ✅ 16a (2026-11-20, ADR-068): şema v4 öznitelikleri, Oturumlar · 16b (2026-11-21, ADR-069): şema v5 görünen yol, Projeler listesi, ağacı ve ayrıntısı, geçici dizin filtresi; gerçek veride filtre yanıtı ≤ 113 ms, atlanan kare yok |
-| 17 | [Pencereler, Örüntüler, özet ve v0.2 sürümü](17-pencereler-oruntuler-v0.2.md) | 16 | ✅ 17a (Pencereler, Örüntüler, dışa aktarma; ADR-070) · 17b (dönemsel özet, v0.2.0; ADR-071, ADR-072). v0.2.0 yayınlandı (2026-11-21). Açık: panel sıcak açılışı 56 ms (≤ 50), winget PR |
+| 17 | [Pencereler, Örüntüler, özet ve v0.2 sürümü](17-pencereler-oruntuler-v0.2.md) | 16 | ✅ 17a (Pencereler, Örüntüler, dışa aktarma; ADR-070) · 17b (dönemsel özet, v0.2.0; ADR-071, ADR-072). v0.2.0 yayınlandı (2026-11-21). Açık: winget PR (panel sıcak açılışı 2026-12-06'da 42,4 ms, bütçede) |
 
 ### v0.3 — Genişleme
 
@@ -83,9 +84,9 @@ Doğrulanmış Ultra hesaplarında 5 saatlik pencere kalktı (ADR-041). Bu adım
 | 18 | [Native kompakt şerit (yüzen mod)](18-widget.md) | 12 | ✅ (2026-11-11, ADR-058). Açık: sürükleme, menü, kısayol, tam ekran, %150/HC ve sanal masaüstü elle denenmedi |
 | 18b | [Widget'ın görev çubuğu modu](18b-gorev-cubugu-modu.md) | 18 | ✅ (2026-11-11, ADR-058). Açık: hover, sürükleme, menüden mod değişimi, koyu görev çubuğu ve %100/%150 elle denenmedi |
 | 18c | [Ayarlar ana pencerede](18c-ayarlar-ana-pencerede.md) | 15, 11 | ✅ (2026-11-21, ADR-073). Açık: tray ve widget menüleri elle denenmedi; bundle payı 2,2 KB; yeni sürüm gerekli |
-| 18d | [Düzen denetimi: kayma ve taşma](18d-duzen-denetimi.md) | 18c | ✅ (2026-11-21, ADR-074). Açık: pencere çekmecesinde yükleme kayması; statusline diyalogları taranmadı; bundle payı 0,8 KB; yeni sürüm gerekli |
+| 18d | [Düzen denetimi: kayma ve taşma](18d-duzen-denetimi.md) | 18c | ✅ (2026-11-21, ADR-074). Açık: statusline diyalogları taranmadı (çekmece kayması 18i'de kapandı); bundle payı 0,8 KB; yeni sürüm gerekli |
 | 18e | [Paket bütçesi ve sayfalar arası bağlantılar](18e-baglantilar-ve-durum.md) | 18d | ✅ |
-| 18f | [Dürüst sayılar, tazelik ve hata durumları](18f-durust-sayilar-ve-tazelik.md) | 18e | ✅ (2026-11-22, ADR-076). Açık: tepsi/widget 10'un altında tam sayı yazıyor; Örüntüler'de yüzdeye geçişte önceden var olan kayma |
+| 18f | [Dürüst sayılar, tazelik ve hata durumları](18f-durust-sayilar-ve-tazelik.md) | 18e | ✅ (2026-11-22, ADR-076). Açık işleri 2026-12-06'da kapandı (ADR-076 eki, Örüntüler yükleme kayması) |
 | 18g | [Haftalık odak: tempo, karşılaştırma, özetler](18g-haftalik-odak.md) | 18f | ✅ 18g-a (2026-11-22, çekirdek, şema v6) · 18g-b (2026-11-23, arayüz; ADR-077 eki onaylandı) |
 | 18h | [Listeler ve ayrıntılar](18h-listeler-ve-ayrintilar.md) | 18e | ✅ (2026-11-24; ADR-078 kabul edildi) |
 | 18i | [Grafikler ve keşif](18i-grafikler-ve-kesif.md) | 18g | ✅ (2026-11-24; ADR-079 kabul edildi) |
