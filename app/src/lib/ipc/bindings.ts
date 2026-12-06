@@ -220,6 +220,15 @@ export const commands = {
 	 *  list's `span` must carry.
 	 */
 	explainRange: (range: TimeRange) => typedError<RangeExplanation, string>(__TAURI_INVOKE("explain_range", { range })),
+	/**
+	 *  The limits a capacity history can be shown for (Step 18n, ADR-087); retired ones stay
+	 *  readable.
+	 */
+	capacityLimits: () => typedError<CapacityLimit[], string>(__TAURI_INVOKE("capacity_limits")),
+	/**  One limit's capacity per period and the verdict on its latest period (Step 18n). */
+	capacityHistory: (limit: LimitRef) => typedError<CapacityHistory, string>(__TAURI_INVOKE("capacity_history", { limit })),
+	/**  Why weekly window `window_id` used more or less of `limit` than `against` (Step 18n). */
+	weekBreakdown: (windowId: number, against: Against, limit: LimitRef) => typedError<WeekBreakdown, string>(__TAURI_INVOKE("week_breakdown", { windowId, against, limit })),
 	/**  Usage per local week-day and hour in `range`. */
 	getHeatmap: (range: TimeRange, metric: HeatMetric) => typedError<Heatmap, string>(__TAURI_INVOKE("get_heatmap", { range, metric })),
 	/**
@@ -351,6 +360,12 @@ export type ActivityStep = "day" |
 /**  A local week starting on Monday. */
 "week";
 
+/**
+ *  What a closed week is compared with. An open week is always compared with the same moment
+ *  of the week before.
+ */
+export type Against = "previous" | "average";
+
 /**  A notification the window caused. */
 export type AlertRow = {
 	/**  `threshold`, `projection`, `final` or `reset`. */
@@ -358,6 +373,17 @@ export type AlertRow = {
 	threshold: number | null,
 	at: Timestamp,
 };
+
+/**  Where the family weights came from. */
+export type AlphaSource = 
+/**  The limit's own calibration. */
+"own" | 
+/**  The weekly limit's calibration. */
+"weekly" | 
+/**  No calibration: every family weighs 1, low confidence. */
+"equal" | 
+/**  A scoped limit counts one family; weights do not apply. */
+"family";
 
 /**  The 16 terminal colors. The terminal's own palette decides what they look like. */
 export type AnsiColor = "black" | "red" | "green" | "yellow" | "blue" | "magenta" | "cyan" | "white" | "gray" | "bright_red" | "bright_green" | "bright_yellow" | "bright_blue" | "bright_magenta" | "bright_cyan" | "bright_white";
@@ -453,6 +479,14 @@ export type BranchRow = {
 	last_active: Timestamp | null,
 };
 
+export type BreakdownStatus = "ready" | 
+/**  An open week with fewer than [`EARLY_DAYS`] active days and [`EARLY_POINTS`] points. */
+"early" | 
+/**  No earlier week to compare with. */
+"no_reference" | 
+/**  A side without messages or points: nothing to split. */
+"no_usage";
+
 export type CacheStats = {
 	/**  `cache_read / (input + cache_read + cache_write)`, 0–1; `None` without input. */
 	hit_ratio: number | null,
@@ -488,6 +522,71 @@ export type CalibrationView = {
 	n_obs: number,
 	/**  Set while a recent change in `k` is being relearned. */
 	drift: Drift | null,
+};
+
+/**  Weighted cost of local usage per point of the limit, `≈`. */
+export type CapacityBand = {
+	/**  USD of `Σ α · cost` per point. */
+	value: number | null,
+	low: number | null,
+	high: number | null,
+};
+
+export type CapacityHistory = {
+	limit: LimitRef,
+	/**  Oldest first. */
+	periods: CapacityPeriod[],
+	verdict: CapacityVerdict,
+	/**  The limit is no longer on the account; the history stays readable. */
+	retired: boolean,
+	alpha: AlphaSource,
+	/**  Only the weekly limit has a surface split; the others cannot see outside use. */
+	surfaces_known: boolean,
+	generated_at: Timestamp,
+};
+
+/**  A limit the selector offers. */
+export type CapacityLimit = {
+	limit: LimitRef,
+	retired: boolean,
+};
+
+export type CapacityPeriod = {
+	starts_at: Timestamp,
+	ends_at: Timestamp,
+	open: boolean,
+	status: PeriodStatus,
+	/**  Only for [`PeriodStatus::Measured`]. */
+	capacity: CapacityBand | null,
+	/**  Points the edges span. */
+	points: number | null,
+	/**  Local days with an edge. */
+	days: number,
+	/**  The series the edges came from; sources are never mixed. */
+	source: Source | null,
+	/**
+	 *  Points of the weekly limit used outside Claude Code, when above
+	 *  [`SURFACE_NOTE_POINTS`]: capacity may read low. Not corrected (ADR-087).
+	 */
+	other_surfaces: number | null,
+	/**  A plan change falls in this period: nothing before it is compared with it. */
+	plan_changed: boolean,
+};
+
+export type CapacityVerdict = {
+	verdict: Verdict,
+	reason: UnknownReason | null,
+	/**  `subject / reference − 1`; `None` when nothing was compared. */
+	change: number | null,
+	/**  The last four periods pooled against the four before. */
+	pooled: boolean,
+	subject: CapacityBand | null,
+	reference: CapacityBand | null,
+	/**  What `subject` covers. */
+	subject_from: Timestamp | null,
+	subject_to: Timestamp | null,
+	/**  Periods behind `reference`. */
+	reference_periods: number,
 };
 
 export type ChartPoint = {
@@ -546,6 +645,12 @@ export type CompactMark = {
  *  is kept as `Other` and still counts (ADR-042).
  */
 export type CompactTrigger = "auto" | "manual" | "other";
+
+export type Comparison = "previous" | 
+/**  The mean of up to [`AVERAGE_WEEKS`] closed weeks before. */
+"average" | 
+/**  The week before, cut at the same offset from its start. */
+"same_moment";
 
 /**  Ordered: `Low < Medium < High`. */
 export type Confidence = "low" | "medium" | "high";
@@ -638,6 +743,16 @@ export type CoreEvent =
 
 /**  A core event, forwarded to the windows that are visible. */
 export type CoreEventEmitted = CoreEvent;
+
+/**  "Had `family`'s messages been Opus messages, the week would have used `points` more." */
+export type Counterfactual = {
+	family: ModelFamily,
+	/**  The family's share of the week's weighted cost, 0–1. */
+	share: number | null,
+	messages: number,
+	/**  `≈` change in points; negative when Opus would have cost less. */
+	points: number | null,
+};
 
 /**  The first reading at or above a threshold in a closed week. */
 export type Crossing = {
@@ -1509,6 +1624,16 @@ export type PeriodMark = {
 	time_percent: number | null,
 };
 
+export type PeriodStatus = 
+/**  Enough edges: the period has a capacity. */
+"measured" | 
+/**  Readings, but fewer than [`MIN_POINTS`] points or [`MIN_DAYS`] days of edges. */
+"thin" | 
+/**  Only estimated windows: no capacity by definition. */
+"estimated" | 
+/**  No window at all (the 5-hour limit in a week without use). */
+"empty";
+
 export type PickError = { error: "not_a_directory" } | 
 /**  Neither `projects\` nor `settings.json` inside: probably the wrong folder. */
 { error: "not_claude_dir" } | { error: "io"; message: string };
@@ -1913,6 +2038,20 @@ export type RestoreStep = {
 	to: string | null,
 	/**  After the restore no font is set and the terminal's default applies. */
 	to_default: boolean,
+};
+
+export type Ring = 
+/**  Points per weighted dollar; shown as its inverse, the capacity. */
+"capacity" | "model_mix" | "token_mix" | "tokens_per_message" | "volume";
+
+/**  One ring: its value on both sides and its share of the change in points. */
+export type RingPart = {
+	ring: Ring,
+	/**  Capacity in USD per point, the mixes as ratios, tokens per message, messages. */
+	before: number | null,
+	after: number | null,
+	/**  `≈` points of the change this ring accounts for. */
+	points: number | null,
 };
 
 /**  5-hour windows that started in one local hour. */
@@ -2564,6 +2703,19 @@ export type TokenBreakdown = {
 	cache_write_1h: number,
 };
 
+export type TokenKind = "input" | "output" | "cache_read" | "cache_write5m" | "cache_write1h" | 
+/**  Fast mode, long-context prices and web searches. */
+"other";
+
+/**  A token type's part of the token mix ring. */
+export type TokenPart = {
+	kind: TokenKind,
+	/**  Cost of this type over the base cost (over the tokens for a scoped limit). */
+	before: number | null,
+	after: number | null,
+	points: number | null,
+};
+
 /**  Input, output, cache-read and cache-write tokens. */
 export type TokenSums = {
 	input: number,
@@ -2613,6 +2765,23 @@ export type TypicalDay = {
 /**  The resolved UI language: `system` already applied. */
 export type UiLocale = "en" | "tr";
 
+export type UnknownReason = 
+/**  Even four periods pooled hold too little. */
+"low_usage" | 
+/**  Fewer than two periods to compare with (since a plan change, or at all). */
+"no_history" | 
+/**  The change is between the thresholds, or the bands overlap. */
+"unclear" | 
+/**  The limit is no longer on the account. */
+"retired" | 
+/**  No measured period: only estimated windows. */
+"not_measured" | 
+/**
+ *  No calibration and usage spread over several families: with every weight at 1 a
+ *  shift in the model mix would read as a capacity change.
+ */
+"no_calibration";
+
 /**  Sent to visible windows whenever [`UpdateView`] changes. */
 export type UpdateChanged = UpdateView;
 
@@ -2637,6 +2806,35 @@ export type UpdateView = {
 	checked_at: number | null,
 	/**  `false` for portable copies and development builds: no installer to run. */
 	can_install: boolean,
+};
+
+export type Verdict = "unchanged" | 
+/**  Less usage per point than before. */
+"narrowed" | 
+/**  More usage per point than before. */
+"widened" | 
+/**  See the reason. */
+"unknown";
+
+export type WeekBreakdown = {
+	window_id: number,
+	limit: LimitRef,
+	compared: Comparison,
+	status: BreakdownStatus,
+	subject: WeekSide | null,
+	reference: WeekSide | null,
+	/**  Points after minus before. */
+	change: number | null,
+	/**  Capacity, model mix (not for a scoped limit), token mix, tokens per message, volume. */
+	rings: RingPart[],
+	tokens: TokenPart[],
+	/**
+	 *  Both sides rest on measured windows. Otherwise the capacity ring holds what the
+	 *  estimate cannot tell apart and is shown without a number.
+	 */
+	capacity_measured: boolean,
+	counterfactual: Counterfactual | null,
+	generated_at: Timestamp,
 };
 
 export type WeekCycles = {
@@ -2694,6 +2892,21 @@ export type WeekPace = {
 	scoped: PaceScoped[],
 	/**  When the query ran (the core's clock). */
 	generated_at: Timestamp,
+};
+
+/**  One side of the comparison. */
+export type WeekSide = {
+	from: Timestamp,
+	to: Timestamp,
+	/**  Weeks averaged (1 unless the reference is the average). */
+	weeks: number,
+	points: number | null,
+	messages: number | null,
+	/**  Five-minute slices with use (ADR-081), in milliseconds. */
+	active_ms: number | null,
+	subagent_messages: number | null,
+	/**  A window behind `points` is estimated. */
+	estimated: boolean,
 };
 
 /**

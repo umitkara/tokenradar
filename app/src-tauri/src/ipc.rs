@@ -41,11 +41,12 @@ use tokenradar_core::deeplink::MainRoute;
 use tokenradar_core::domain::{LimitRef, ProjectId, SessionId};
 use tokenradar_core::export::{ExportFormat, ExportRequest};
 use tokenradar_core::queries::{
-    self, HeatMetric, Heatmap, ImpactRow, LimitRisk, MixTrend, Overview, ProjectActivity,
-    ProjectBranches, ProjectChoice, ProjectDetail, ProjectFilter, ProjectOrder, ProjectPage,
-    ProjectTotals, ProjectTree, RangeExplanation, SessionDetail, SessionFilter, SessionOrder,
-    SessionPage, SessionTotals, ThresholdDays, TimeRange, TimeSeries, WeekCycles, WeekPace,
-    WeeklySummary, WindowDetail, WindowFilter, WindowPage, WindowStrip,
+    self, Against, CapacityHistory, CapacityLimit, HeatMetric, Heatmap, ImpactRow, LimitRisk,
+    MixTrend, Overview, ProjectActivity, ProjectBranches, ProjectChoice, ProjectDetail,
+    ProjectFilter, ProjectOrder, ProjectPage, ProjectTotals, ProjectTree, RangeExplanation,
+    SessionDetail, SessionFilter, SessionOrder, SessionPage, SessionTotals, ThresholdDays,
+    TimeRange, TimeSeries, WeekBreakdown, WeekCycles, WeekPace, WeeklySummary, WindowDetail,
+    WindowFilter, WindowPage, WindowStrip,
 };
 
 /// Relative to the `app/src-tauri` crate. Release builds never write the bindings.
@@ -144,6 +145,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             get_timeseries,
             scoped_series,
             explain_range,
+            capacity_limits,
+            capacity_history,
+            week_breakdown,
             get_heatmap,
             list_weeks,
             window_strip,
@@ -671,6 +675,43 @@ async fn get_project_branches(
 async fn explain_range(app: AppHandle, range: TimeRange) -> Result<RangeExplanation, String> {
     blocking(move || history::run(&app, |q, ctx| queries::explain_range(&q.store, ctx, range)))
         .await
+}
+
+/// The limits a capacity history can be shown for (Step 18n, ADR-087); retired ones stay
+/// readable.
+#[tauri::command]
+#[specta::specta]
+async fn capacity_limits(app: AppHandle) -> Result<Vec<CapacityLimit>, String> {
+    blocking(move || history::run(&app, |q, ctx| queries::capacity_limits(&q.store, ctx))).await
+}
+
+/// One limit's capacity per period and the verdict on its latest period (Step 18n).
+#[tauri::command]
+#[specta::specta]
+async fn capacity_history(app: AppHandle, limit: LimitRef) -> Result<CapacityHistory, String> {
+    blocking(move || {
+        history::run(&app, |q, ctx| {
+            queries::capacity_history(&q.store, ctx, &limit)
+        })
+    })
+    .await
+}
+
+/// Why weekly window `window_id` used more or less of `limit` than `against` (Step 18n).
+#[tauri::command]
+#[specta::specta]
+async fn week_breakdown(
+    app: AppHandle,
+    window_id: i64,
+    against: Against,
+    limit: LimitRef,
+) -> Result<WeekBreakdown, String> {
+    blocking(move || {
+        history::run(&app, |q, ctx| {
+            queries::week_breakdown(&q.store, ctx, window_id, against, &limit)
+        })
+    })
+    .await
 }
 
 /// Opens a project's folder in the file manager (Step 18h). The path comes from the database,

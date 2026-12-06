@@ -18,6 +18,7 @@
 //!   the history: nothing before it is compared with anything after it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -670,7 +671,12 @@ fn measure(
     if line.is_empty() && api.is_empty() {
         return Ok((measures, sources));
     }
-    let costs = CostIndex::load(store, ctx, lo, hi, weights, family)?;
+    let ranges: Vec<(i64, i64)> = slots
+        .iter()
+        .filter(|s| !s.measured.is_empty())
+        .map(|s| (s.starts, s.ends))
+        .collect();
+    let costs = CostIndex::load(store, ctx, &ranges, weights, family)?;
     let slot_of = |iv: &Interval| -> Option<usize> {
         let r = iv.resets_at.as_millis();
         slots.iter().position(|s| {
@@ -720,45 +726,67 @@ struct CostIndex {
 }
 
 impl CostIndex {
+    /// Reads `ranges` (ascending, apart) through the time index, one query each: wider reads
+    /// would group a whole table scan by bucket. The weights become a `CASE` on the model id,
+    /// so SQLite groups by bucket alone, in index order.
     fn load(
         store: &Store,
         ctx: &QueryContext<'_>,
-        lo: i64,
-        hi: i64,
+        ranges: &[(i64, i64)],
         weights: &BTreeMap<ModelFamily, f64>,
         family: Option<ModelFamily>,
     ) -> Result<Self> {
-        let rows: Vec<(i64, String, i64)> = store.read(|c| {
-            Ok(c.prepare_cached(&format!(
-                "SELECT u.bucket_ts, m.family, SUM(u.cost_micro_usd) FROM usage_5m u
-                 JOIN models m ON m.id = u.model_id
-                 WHERE u.account_id = ?1 AND {b} >= ?2 AND {b} < ?3
-                 GROUP BY u.bucket_ts, m.family ORDER BY u.bucket_ts",
-                b = bucket_col(lo, hi)
-            ))?
-            .query_map(params![ctx.account.0, lo - BUCKET_MS, hi], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })?
-            .collect::<rusqlite::Result<_>>()?)
-        })?;
         let mut mids: Vec<i64> = Vec::new();
         let mut prefix = vec![0.0];
-        for (bucket, fam, cost) in rows {
-            let fam = fam.parse::<ModelFamily>().unwrap_or(ModelFamily::Unknown);
-            if family.is_some_and(|f| f != fam) {
-                continue;
+        store.read(|c| {
+            let models: Vec<(i64, String)> = c
+                .prepare_cached("SELECT id, family FROM models")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut case = String::from("CASE u.model_id");
+            for (id, fam) in models {
+                let fam = fam.parse::<ModelFamily>().unwrap_or(ModelFamily::Unknown);
+                let w = if family.is_some_and(|f| f != fam) {
+                    0.0
+                } else {
+                    weights.get(&fam).copied().unwrap_or(1.0)
+                };
+                if (w - 1.0).abs() > f64::EPSILON {
+                    let _ = write!(case, " WHEN {id} THEN {w:?}");
+                }
             }
-            #[allow(clippy::cast_precision_loss)]
-            let w = cost as f64 * weights.get(&fam).copied().unwrap_or(1.0);
-            let mid = bucket + BUCKET_MS / 2;
-            if mids.last() == Some(&mid) {
-                *prefix.last_mut().expect("one per bucket") += w;
+            // Every weight 1: no `WHEN` arm, and a `CASE` without one is not valid SQL.
+            let case = if case.contains("WHEN") {
+                case + " ELSE 1.0 END"
             } else {
-                let last = *prefix.last().expect("starts with 0");
-                mids.push(mid);
-                prefix.push(last + w);
+                "1.0".to_owned()
+            };
+            let sql = format!(
+                "SELECT u.bucket_ts, SUM(u.cost_micro_usd * ({case})) FROM usage_5m u
+                 WHERE u.account_id = ?1 AND u.bucket_ts >= ?2 AND u.bucket_ts < ?3
+                 GROUP BY u.bucket_ts ORDER BY u.bucket_ts"
+            );
+            let mut stmt = c.prepare(&sql)?;
+            let mut last_end = i64::MIN;
+            for &(lo, hi) in ranges {
+                // Overlapping ranges (the 5-hour slots never overlap; windows may touch).
+                let lo = (lo - BUCKET_MS).max(last_end);
+                if lo >= hi {
+                    continue;
+                }
+                last_end = hi;
+                let rows = stmt.query_map(params![ctx.account.0, lo, hi], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?))
+                })?;
+                for row in rows {
+                    let (bucket, w) = row?;
+                    let total = *prefix.last().expect("starts with 0");
+                    mids.push(bucket + BUCKET_MS / 2);
+                    prefix.push(total + w);
+                }
             }
-        }
+            Ok(())
+        })?;
         Ok(Self { mids, prefix })
     }
 

@@ -17,7 +17,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use tokenradar_core::domain::{LimitKind, LimitRef, Scope, SessionId, Timestamp};
 use tokenradar_core::export::{self, ExportFormat, ExportRequest};
 use tokenradar_core::queries::{
-    self, FixedZone, HeatMetric, PlanInput, ProjectFilter, ProjectSort, QueryContext,
+    self, Against, FixedZone, HeatMetric, PlanInput, ProjectFilter, ProjectSort, QueryContext,
     SessionFilter, SessionSort, TimeRange, WindowFilter,
 };
 use tokenradar_core::store::Store;
@@ -136,6 +136,15 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
         .items
         .last()
         .map(|w| w.window.id);
+    // The open week and the newest closed one (Step 18n).
+    let latest_weeks: Vec<i64> = queries::list_weeks(store, ctx, twelve)
+        .expect("weeks")
+        .items
+        .iter()
+        .take(2)
+        .map(|w| w.window.id)
+        .collect();
+    let (open_week, closed_week) = (latest_weeks[0], latest_weeks[1]);
     let plan = PlanInput {
         subscription: Some("max"),
         tier: Some("default_claude_max_20x"),
@@ -621,6 +630,50 @@ fn cases<'a>(store: &'a Store, ctx: &'a QueryContext<'a>) -> Vec<(&'static str, 
             "scoped_series/30d",
             Box::new(move || {
                 black_box(queries::scoped_series(store, ctx, month).expect("q"));
+            }),
+        ),
+        (
+            "capacity_history/weekly",
+            Box::new(move || {
+                let limit = LimitRef::new(LimitKind::WeeklyAll, None);
+                black_box(queries::capacity_history(store, ctx, &limit).expect("q"));
+            }),
+        ),
+        (
+            "capacity_history/session",
+            Box::new(move || {
+                let limit = LimitRef::new(LimitKind::Session, None);
+                black_box(queries::capacity_history(store, ctx, &limit).expect("q"));
+            }),
+        ),
+        (
+            "week_breakdown/previous",
+            Box::new(move || {
+                let limit = LimitRef::new(LimitKind::WeeklyAll, None);
+                black_box(
+                    queries::week_breakdown(store, ctx, closed_week, Against::Previous, &limit)
+                        .expect("q"),
+                );
+            }),
+        ),
+        (
+            "week_breakdown/average",
+            Box::new(move || {
+                let limit = LimitRef::new(LimitKind::WeeklyAll, None);
+                black_box(
+                    queries::week_breakdown(store, ctx, closed_week, Against::Average, &limit)
+                        .expect("q"),
+                );
+            }),
+        ),
+        (
+            "week_breakdown/open",
+            Box::new(move || {
+                let limit = LimitRef::new(LimitKind::WeeklyAll, None);
+                black_box(
+                    queries::week_breakdown(store, ctx, open_week, Against::Previous, &limit)
+                        .expect("q"),
+                );
             }),
         ),
         (
