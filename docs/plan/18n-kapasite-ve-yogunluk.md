@@ -262,7 +262,7 @@ node scripts/audit-layout.mjs main --only patterns
 **Sapmalar ve kararlar**
 
 - Paket toplamı 240 KB'yi aşacaktı. Kullanıcı "Tek dil say"ı seçti (ADR-088). Kapasite metinleri de dil başına parçaya bölündü, böylece kural onları da kapsıyor.
-- "Uygulamada seçilenler" maddeleri ADR-087'nin "Ek: 18n-b" bölümünde. 18n-a'nın maddeleriyle birlikte kullanıcının onayını bekliyor.
+- "Uygulamada seçilenler" maddeleri ADR-087'nin "Ek: 18n-b" bölümünde. Kullanıcı 18n-a'nın maddeleriyle birlikte adımın sonunda (2026-12-06) onayladı.
 
 **Açık konular**
 

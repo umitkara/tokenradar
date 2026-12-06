@@ -2367,7 +2367,7 @@
   - **Kullanıcı kararları:**
     - **Plan geçmişi (plan ile gerçeğin ayrıştığı yer).** Planın öngördüğü plan değişikliği kaydı yoktu. Kullanıcı şunu seçti: hesap planı (`subscriptionType`, `rateLimitTier`) değiştikçe `kv`'de `plan_history:<hesap>` altına bir işaret yazılır ve kırılma bu geçmişten okunur. İlk kayıttan önceki değişiklikler bilinmez. Şema değişmez.
     - **Kalibrasyonsuz hüküm.** Bütün ağırlıklar 1'e düştüğünde ve maliyetin en büyük ailesi %90'ın altında kaldığında hüküm "söylenemez: kalibrasyon yok"tur. Dönem kapasiteleri yine gösterilir. Gerekçe: ağırlık olmadan model karışımındaki kayış kapasite değişimi gibi görünür. Kural uygulama sırasında eklendi, kullanıcı adımın çekirdek oturumunun sonunda onayladı.
-  - **Uygulamada seçilenler (18n-b sonunda kullanıcıya sunulacak):**
+  - **Uygulamada seçilenler (kullanıcı 18n-b sonunda, 2026-12-06, onayladı):**
     - **5 saatlik dönemler** en yeni haftalık sıfırlamaya hizalı 7 günlük dilimlerdir; açık dilim boş da olsa listede durur. Haftalık penceresi olmayan hesapta yerel pazartesi haftaları kullanılır. Geçmiş en çok 16 dönemdir.
     - **Kaynak seçimi.** Bir dönemde statusline aralıkları en az 10 tane ise ya da API'ninkinden az puan kapsamıyorsa statusline kullanılır, değilse API. İki kaynak karıştırılmaz.
     - **Kalkmış limit.** Bir limitin 14 gün boyunca hiç penceresi yoksa ve haftalık pencereler bundan sonra en az bir hafta sürdüyse limit "artık yok" sayılır.
@@ -2377,7 +2377,7 @@
   - **Gerçek veri karşılaştırması (nitel, sayılar git dışında).** Haftalık ve kapsamlı (Fable) limitte hüküm "değişmedi"dir. Haftalık farkta hacim dışındaki en büyük parçalar token türü karışımı ve model karışımıdır. Bu, keşfin yönüyle aynıdır. 5 saatlik limit gerçek veride sınanmadı (bkz. yukarıdaki madde).
 - **Ek: 18n-b (2026-12-06, adımın arayüz oturumu).**
   - **Kullanıcı kararı:** paket bütçesinin toplamı tek dil sayar (ADR-088).
-  - **Uygulamada seçilenler (kullanıcıya sunulacak):**
+  - **Uygulamada seçilenler (kullanıcı 2026-12-06'da onayladı):**
     - **Yerleşim.** Kapasite kartı Örüntüler'in son kartıdır. Ayrıştırma, hafta çekmecesinde kullanım eğrisinden sonra gelir. Yalnızca haftalık, kapsamsız pencerede görünür; çekirdek başkasını kabul etmez.
     - **Ortak seçim.** Kartın ve çekmecenin limit seçimi ile karşılaştırma seçimi ("Önceki hafta" / "4 hafta ortalaması") pencere ömrünce bellekte ortaktır. Adrese ya da ayarlara yazılmaz.
     - **Kapasite noktaları bağlantı değildir.** Okuma satırı dönemi anlatır, pencere açmaz.
