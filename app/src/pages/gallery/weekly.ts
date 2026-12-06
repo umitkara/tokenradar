@@ -10,6 +10,7 @@ import type {
   ThresholdWeek,
   WeeklySummary,
   WeekPace,
+  WindowRow,
 } from "../../lib/ipc/bindings";
 
 const HOUR = 3_600_000;
@@ -182,24 +183,26 @@ export function thresholdsDemo(now: number): ThresholdDays {
 
 /**
  * Last week's summary, or `of` another weekly window's (a drawer's): stored when it closed, or
- * computed later from the archive.
+ * computed later from the archive. A drawer's summary repeats its window's peak and hit, so the
+ * two never disagree on one screen; the hit time is the one the week table shows.
  */
 export function digestDemo(
   now: number,
   recomputed: boolean,
-  of?: { id: number; starts_at: number; resets_at: number },
+  of?: Pick<WindowRow, "id" | "starts_at" | "resets_at" | "peak_percent" | "hit_limit">,
 ): WeeklySummary {
   const start = of?.starts_at ?? weekStart(now) - WEEK;
+  const hit = of?.hit_limit === true;
   return {
     window_id: of?.id ?? (recomputed ? 948 : 949),
     starts_at: start,
     resets_at: of?.resets_at ?? start + WEEK,
     generated_at: recomputed ? now : start + WEEK + HOUR,
     recomputed,
-    peak_percent: 96,
+    peak_percent: of?.peak_percent ?? 96,
     estimated: false,
-    hit_limit: false,
-    hit_at: null,
+    hit_limit: hit,
+    hit_at: hit ? start + 5 * DAY + 14 * HOUR : null,
     cost: Math.round(412.37 * USD),
     scoped: [
       {
