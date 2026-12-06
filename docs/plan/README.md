@@ -19,6 +19,8 @@
 
 ## Yol haritası ve durum
 
+> Devir notlarından kalan, kullanıcının elle denemesi gereken maddeler tek listede: [elle-kontrol-listesi.md](elle-kontrol-listesi.md).
+
 **Durum işaretleri:** ⬜ başlanmadı · 🟨 sürüyor · ✅ tamamlandı · ⛔ engellendi
 
 ### v0.1 — Radar Çekirdeği (MVP)
