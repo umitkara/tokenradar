@@ -333,6 +333,8 @@ fn estimated_weeks_have_no_capacity() {
             .iter()
             .all(|p| p.status == PeriodStatus::Estimated && p.capacity.is_none())
     );
+    // An empty sum, not -0 (which would print as "-0").
+    assert!(h.periods.iter().all(|p| p.points.is_sign_positive()));
     assert_eq!(h.verdict.reason, Some(UnknownReason::NotMeasured));
 }
 

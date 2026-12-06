@@ -2,7 +2,7 @@
 
 | Sürüm | Bağımlılık | Tahmini süre | Durum |
 |---|---|---|---|
-| v0.3 (19'dan önce) | 18m | 2–3 oturum (18n-a çekirdek, gerekirse ikiye bölünür; 18n-b arayüz) | ⬜ |
+| v0.3 (19'dan önce) | 18m | 2–3 oturum (18n-a çekirdek, gerekirse ikiye bölünür; 18n-b arayüz) | 🟡 18n-a ✅ 2026-12-06 |
 
 ## Amaç
 
@@ -138,13 +138,13 @@ Gerçek veritabanının salt okunur bir kopyasında yapıldı. Kopya ve betikler
 
 **18n-a**
 
-- [ ] Önerilen kararları kullanıcıya sor; adımın ADR'sini yaz.
-- [ ] Keşif betiklerinin sonucunu Öneri 9'daki zincirle yeniden üret (git dışında); yön aynı mı?
-- [ ] `capacity_history`: dönem tanımı (pencere ya da 5 saatlik pencerelerin haftalık havuzu), kapasite, jackknife bandı, yeterlilik ve 4 dönemlik havuz, yüzey düzeltmesi, kırılma, hüküm.
-- [ ] `week_breakdown`: LMDI ayrıştırması, token türü alt satırları, hacim, karşı-olgusal sayılar; limit türüne göre kapasite halkası.
-- [ ] Sentetik senaryolar ve testler (hüküm ve ayrıştırma beklenen halkayı bulmalı).
-- [ ] Benchmark; IPC komutları; `bindings.ts`.
-- [ ] Gerçek veri kopyasında haftalık ve kapsamlı limiti keşifle karşılaştır (sayılar git dışında kalır).
+- [x] Önerilen kararları kullanıcıya sor; adımın ADR'sini yaz.
+- [x] Keşif betiklerinin sonucunu Öneri 9'daki zincirle yeniden üret (git dışında); yön aynı mı?
+- [x] `capacity_history`: dönem tanımı (pencere ya da 5 saatlik pencerelerin haftalık havuzu), kapasite, jackknife bandı, yeterlilik ve 4 dönemlik havuz, yüzey düzeltmesi, kırılma, hüküm.
+- [x] `week_breakdown`: LMDI ayrıştırması, token türü alt satırları, hacim, karşı-olgusal sayılar; limit türüne göre kapasite halkası.
+- [x] Sentetik senaryolar ve testler (hüküm ve ayrıştırma beklenen halkayı bulmalı).
+- [x] Benchmark; IPC komutları; `bindings.ts`.
+- [x] Gerçek veri kopyasında haftalık ve kapsamlı limiti keşifle karşılaştır (sayılar git dışında kalır).
 
 **18n-b**
 
@@ -202,4 +202,37 @@ node scripts/audit-layout.mjs main --only patterns
 
 ## Devir notu
 
-_(Oturum sonunda doldurulur: yapılanlar · sapmalar · açık konular · sonraki adıma notlar)_
+### 18n-a, çekirdek (2026-12-06)
+
+**Yapılanlar**
+
+- `queries::capacity_limits`, `capacity_history`, `week_breakdown` ve aynı adlı IPC komutları; `bindings.ts` yenilendi.
+- Plan geçmişi: `store/plans.rs` (`kv` içinde `plan_history:<hesap>`), `Store::plan_history`, `Writer::record_plan`. Çalışma zamanı hesabı kaydederken ve `.credentials.json` değişince yazar.
+- Sentetik senaryolar `queries/tests/capacity.rs` içinde, 10 test:
+  - sabit kapasite ve kayan karışım (kalibrasyonlu, kalibrasyonsuz, yalnızca Opus);
+  - %20 basamak (haftalık ve 5 saatlik);
+  - havuz ve "kullanım az"; plan kırılması; yalnızca tahmini haftalar; kalkmış 5 saatlik limit;
+  - model, token ve hacim halkaları, 4 haftalık ortalama, açık haftada "erken" ve "aynı an".
+- Benchmark'a beş yeni durum eklendi; ölçümler `docs/perf/2026-12-06-capacity-core.md` içinde.
+- Gerçek veri kopyasında karşılaştırma yapıldı (sayılar git dışında). Haftalık ve Fable limitinde hüküm "değişmedi". Hacim dışındaki en büyük parçalar token türü ve model karışımı. Yön keşifle aynı.
+
+**Sapmalar ve kararlar** (ayrıntı ADR-087'nin "Ek: 18n-a" bölümünde)
+
+- Plan geçmişi yoktu. Kullanıcı `kv`'de plan geçmişini seçti.
+- Kalibrasyon yoksa ve tek aile maliyetin %90'ından azını taşıyorsa hüküm "söylenemez: kalibrasyon yok" olur. Kullanıcı onayladı.
+- "Uygulamada seçilenler" maddeleri 18n-b sonunda kullanıcıya sunulacak: 5 saatlik dilimler, kaynak seçimi, kalkmış limit kuralı, ayrıştırmada puan tanımı, USD / puan, sorgu biçimi.
+- Gerçek veride görülüp düzeltilenler:
+  - kapasite halkası mikro-USD'deydi, USD / puan oldu;
+  - boş dönemin puanı `-0` görünüyordu.
+
+**Açık konular ve 18n-b için notlar**
+
+- **5 saatlik limit gerçek veride doğrulanmadı.** Kullanıcının hesabında bu pencere yok (ADR-041). Arayüz metni bunu ve "ölçüm haftanın bütün pencerelerinin ortalamasıdır" notunu söylemeli.
+- Gerçek veride haftalık geçmişin eski dönemlerinin hepsi `Estimated`. Kart bu dönemleri "ölçüm yok" diye göstermeli, nokta çizmemeli.
+- Kapsamlı limitin açık haftası çoğu zaman `Thin` olur; hüküm son kapanmış dönemden gelir (`subject_from` / `subject_to`).
+- `CapacityPeriod.other_surfaces` bu veride hiç dolmadı. Yüzey notunun arayüzü yalnızca sentetik sahneyle görülebilir.
+- `WeekBreakdown.capacity_measured = false` olan haftada kapasite halkası yine bir sayı taşır (tahmini pencere). Arayüz bunu "ölçüm yok" yazmalı.
+- Karşı-olgusal tutar büyük çıkabiliyor (bir Fable mesajı birkaç Opus mesajı). Cümle varsayımı açıkça söylemeli.
+- `export/daily_csv_year` derleme sırasında yapılan bir koşuda bütçeyi aştı. Sessiz koşuda 33,8 ms ölçüldü; sorgu bu adımda değişmedi.
+- Doğrulamadaki paket ölçümü ve düzen denetimi 18n-b'ye kaldı: bu oturumda arayüz değişmedi.
+- `%TEMP%\tr-explore` 18n kapanınca (18n-b sonunda) silinecek.

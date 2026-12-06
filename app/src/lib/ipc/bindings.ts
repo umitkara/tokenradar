@@ -2047,7 +2047,7 @@ export type Ring =
 /**  One ring: its value on both sides and its share of the change in points. */
 export type RingPart = {
 	ring: Ring,
-	/**  Capacity in USD per point, the mixes as ratios, tokens per message, messages. */
+	/**  Capacity in USD of weighted cost per point (`W` is in micro-USD), the mixes as ratios, tokens per message, messages. */
 	before: number | null,
 	after: number | null,
 	/**  `≈` points of the change this ring accounts for. */

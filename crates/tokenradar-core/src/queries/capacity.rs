@@ -241,7 +241,8 @@ struct Measure {
 
 impl Measure {
     fn points(&self) -> f64 {
-        self.blocks.values().map(|b| b.dp).sum()
+        // `fold` from +0: an empty float `sum` is -0, which the UI would print as "-0".
+        self.blocks.values().fold(0.0, |total, b| total + b.dp)
     }
 
     fn days(&self) -> u32 {

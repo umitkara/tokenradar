@@ -2363,3 +2363,15 @@
   - Her limitte haftalık `α`: 5 saatlik limit modelleri farklı ağırlıklandırıyorsa o limitin kapasitesi bozulur.
   - Yüzey payıyla düzeltmek: `surface_breakdown` geçmiş haftalar için güvenilir olmayabilir. Bir tahmin başka bir tahminle düzeltilmiş olur.
   - Saklanan `k` geçmişini göstermek: dönemler bağımsız olmaz ve gerçek kapasite değişimleri yumuşatılır.
+- **Ek: 18n-a (2026-12-06, adımın çekirdek oturumu).**
+  - **Kullanıcı kararları:**
+    - **Plan geçmişi (plan ile gerçeğin ayrıştığı yer).** Planın öngördüğü plan değişikliği kaydı yoktu. Kullanıcı şunu seçti: hesap planı (`subscriptionType`, `rateLimitTier`) değiştikçe `kv`'de `plan_history:<hesap>` altına bir işaret yazılır ve kırılma bu geçmişten okunur. İlk kayıttan önceki değişiklikler bilinmez. Şema değişmez.
+    - **Kalibrasyonsuz hüküm.** Bütün ağırlıklar 1'e düştüğünde ve maliyetin en büyük ailesi %90'ın altında kaldığında hüküm "söylenemez: kalibrasyon yok"tur. Dönem kapasiteleri yine gösterilir. Gerekçe: ağırlık olmadan model karışımındaki kayış kapasite değişimi gibi görünür. Kural uygulama sırasında eklendi, kullanıcı adımın çekirdek oturumunun sonunda onayladı.
+  - **Uygulamada seçilenler (18n-b sonunda kullanıcıya sunulacak):**
+    - **5 saatlik dönemler** en yeni haftalık sıfırlamaya hizalı 7 günlük dilimlerdir; açık dilim boş da olsa listede durur. Haftalık penceresi olmayan hesapta yerel pazartesi haftaları kullanılır. Geçmiş en çok 16 dönemdir.
+    - **Kaynak seçimi.** Bir dönemde statusline aralıkları en az 10 tane ise ya da API'ninkinden az puan kapsamıyorsa statusline kullanılır, değilse API. İki kaynak karıştırılmaz.
+    - **Kalkmış limit.** Bir limitin 14 gün boyunca hiç penceresi yoksa ve haftalık pencereler bundan sonra en az bir hafta sürdüyse limit "artık yok" sayılır.
+    - **Ayrıştırmada puan.** Haftalık limitte puan haftanın tepesidir. Kapsamlı limitte aynı sıfırlamaya sahip pencerenin tepesidir. 5 saatlik limitte, sıfırlaması haftanın içinde kalan pencerelerin tepelerinin toplamıdır. Açık hafta "aynı an"da kesilir. Tahmini bir haftanın kesiti maliyet payıyla ölçeklenir.
+    - **Kapasite halkası** USD / puan olarak gösterilir (ağırlıklı maliyet). Kapsamlı limitte model halkası yoktur, token halkası `C / T`'dir.
+    - **Sorgu biçimi.** Maliyet dönem başına zaman indeksinden okunur; ağırlıklar model kimliği üzerinde bir `CASE` olarak SQL'e girer. Tek geniş okuma sentetik yılda p95 104 ms veriyordu, bu biçim 23 ms veriyor.
+  - **Gerçek veri karşılaştırması (nitel, sayılar git dışında).** Haftalık ve kapsamlı (Fable) limitte hüküm "değişmedi"dir. Haftalık farkta hacim dışındaki en büyük parçalar token türü karışımı ve model karışımıdır. Bu, keşfin yönüyle aynıdır. 5 saatlik limit gerçek veride sınanmadı (bkz. yukarıdaki madde).
