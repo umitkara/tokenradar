@@ -21,6 +21,9 @@
   - Step 18m (ADR-085): a range dragged on the usage curve is explained under it, as on the
     overview. It is kept as `sel=` in the drawer's address; a step to a neighbour or closing
     drops it.
+  - Step 18n (ADR-087): on a weekly window, "Why this week differs" splits the change from the
+    week before into rings. Its code, messages and first data arrive with the window, so the
+    first paint has it; a new limit or comparison keeps the old split on screen, faint.
 -->
 <script lang="ts">
 import { onMount, untrack } from "svelte";
@@ -30,19 +33,26 @@ import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { clock as clockText, estimateDigits, num } from "../../../lib/i18n/format";
 import { hour12, locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
+  type Against,
+  type CapacityLimit,
   type CoreEvent,
   commands,
   type LimitKind,
+  type LimitRef,
   type PeakCause,
   type RangeExplanation,
   type Scope,
   type TimeRange,
+  type WeekBreakdown,
   type WeeklySummary,
   type WindowDetail,
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
 import { basisStyle, peakStyle } from "../basis";
+import { capacityChoice } from "../capacity/choice.svelte";
+import { loadWeekWhy, type WeekWhyComponent } from "../capacity/lazy";
+import { pickLimit } from "../capacity/view";
 import ExplainPanel from "../ExplainPanel.svelte";
 import ExportButton from "../ExportButton.svelte";
 import Freshness from "../Freshness.svelte";
@@ -69,6 +79,8 @@ interface Props {
   /** The gallery's explained range and its answer. */
   presetSel?: TimeRange | null;
   presetExplained?: RangeExplanation | null;
+  /** The gallery's week breakdown for `preset`. */
+  presetWhy?: { data: WeekBreakdown; limits: CapacityLimit[] } | null;
 }
 
 let {
@@ -79,6 +91,7 @@ let {
   inline = false,
   presetSel = null,
   presetExplained = null,
+  presetWhy = null,
 }: Props = $props();
 
 /** `query` without the drawer's own `sel`: what the list and the neighbours get. */
@@ -106,6 +119,44 @@ let digest = $state<WeeklySummary | null>(null);
 /** The id `detail` belongs to: a step to a neighbour keeps the old one until the new arrives. */
 let shownId = $state<number | null>(null);
 let DigestCard = $state<DigestCardComponent | null>(null);
+let why = $state<WeekBreakdown | null>(null);
+let whyLimits = $state<CapacityLimit[]>([]);
+let WeekWhy = $state<WeekWhyComponent | null>(null);
+let whyBusy = $state(false);
+
+/** Only the whole-account weekly limit's windows have a breakdown (open or closed). */
+function weekly(d: WindowDetail | null): boolean {
+  const w = d?.window;
+  return w != null && w.kind === "weekly_all" && w.scope == null;
+}
+
+/** The breakdown's code and messages with the chosen limit's split; `null` if any failed. */
+async function loadWhy(
+  windowId: number,
+): Promise<{ data: WeekBreakdown; limits: CapacityLimit[] } | null> {
+  try {
+    const [component, l] = await Promise.all([loadWeekWhy(), commands.capacityLimits()]);
+    WeekWhy = component;
+    if (l.status !== "ok") return null;
+    const limit = pickLimit(l.data, capacityChoice.limit);
+    const b = await commands.weekBreakdown(windowId, capacityChoice.against, limit);
+    return b.status === "ok" ? { data: b.data, limits: l.data } : null;
+  } catch {
+    // The breakdown is extra: the drawer shows the rest without it.
+    return null;
+  }
+}
+
+async function rewhy(limit: LimitRef, against: Against) {
+  capacityChoice.limit = limit;
+  capacityChoice.against = against;
+  if (preset || !inTauri()) return;
+  const asked = id;
+  whyBusy = true;
+  const b = await commands.weekBreakdown(asked, against, limit);
+  whyBusy = false;
+  if (asked === id && b.status === "ok") why = b.data;
+}
 
 /** Only a closed weekly window (the whole-account limit) has a summary. */
 function summarized(d: WindowDetail | null): boolean {
@@ -140,7 +191,11 @@ const live = createLive({
       const g = await commands.getDigest(id);
       if (g.status === "ok") await loadDigest(g.data);
     }
+    // Same for the breakdown: with the window, not after it.
+    const split = r.status === "ok" && weekly(r.data) ? await loadWhy(asked) : null;
     if (asked !== id) return undefined;
+    why = split?.data ?? null;
+    whyLimits = split?.limits ?? [];
     loaded = true;
     if (r.status !== "ok") return null;
     detail = r.data;
@@ -206,6 +261,11 @@ onMount(() => {
   if (preset) {
     detail = preset;
     void loadDigest(presetDigest);
+    if (presetWhy) {
+      why = presetWhy.data;
+      whyLimits = presetWhy.limits;
+      void loadWeekWhy().then((c) => (WeekWhy = c));
+    }
     loaded = true;
     live.state.at = preset.generated_at;
     return;
@@ -381,6 +441,17 @@ function time(ms: number): string {
         <p class="note">{t("window-curve-none")}</p>
       {/if}
     </section>
+
+    {#if why && WeekWhy}
+      <WeekWhy
+        data={why}
+        limits={whyLimits}
+        against={capacityChoice.against}
+        onlimit={(l) => void rewhy(l, capacityChoice.against)}
+        onagainst={(a) => void rewhy(why?.limit ?? capacityChoice.limit, a)}
+        busy={whyBusy}
+      />
+    {/if}
 
     <section>
       <h3>{t("window-contrib")}</h3>

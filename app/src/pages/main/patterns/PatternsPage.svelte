@@ -7,6 +7,8 @@
     Without them the card shows the weekly threshold days instead (Step 18g-b, ADR-077): on
     which day of each closed week 75, 90 and 100 % were first crossed.
   - Model mix by week, weeks starting on the locale's first day.
+  - Capacity history (Step 18n, ADR-087): per period of the chosen limit, with the verdict on
+    the latest. Independent of the range; its code and messages load with its first data.
 
   Range and metric live in the URL fragment. Refreshes while visible on new usage, limits or
   calibration, at most every 10 s. Each card fails on its own with a retry (Step 18f).
@@ -19,11 +21,14 @@ import Segmented from "../../../lib/components/Segmented.svelte";
 import Skeleton from "../../../lib/components/Skeleton.svelte";
 import { locale, percentText, t } from "../../../lib/i18n/i18n.svelte";
 import {
+  type CapacityHistory,
+  type CapacityLimit,
   type CoreEvent,
   commands,
   type HeatCell,
   type HeatMetric,
   type Heatmap,
+  type LimitRef,
   type LimitRisk,
   type MixTrend,
   type ThresholdDays,
@@ -31,6 +36,9 @@ import {
 } from "../../../lib/ipc/bindings";
 import { inTauri } from "../../../lib/ipc/runtime";
 import { usd } from "../../panel/detail";
+import { capacityChoice } from "../capacity/choice.svelte";
+import { type CapacityCardComponent, loadCapacityCard } from "../capacity/lazy";
+import { pickLimit } from "../capacity/view";
 import ExportButton from "../ExportButton.svelte";
 import LoadError from "../LoadError.svelte";
 import { createLive } from "../live.svelte";
@@ -61,6 +69,7 @@ export interface PatternsPreset {
   risk: LimitRisk;
   mix: MixTrend;
   thresholds: ThresholdDays;
+  capacity?: { history: CapacityHistory; limits: CapacityLimit[] };
 }
 
 interface Props {
@@ -82,8 +91,13 @@ let heatmap = $state<Heatmap | null>(untrack(() => preset?.heatmap) ?? null);
 let risk = $state<LimitRisk | null>(untrack(() => preset?.risk) ?? null);
 let mix = $state<MixTrend | null>(untrack(() => preset?.mix) ?? null);
 let thresholds = $state<ThresholdDays | null>(untrack(() => preset?.thresholds) ?? null);
+let capacity = $state<CapacityHistory | null>(untrack(() => preset?.capacity?.history) ?? null);
+let capLimits = $state<CapacityLimit[]>(untrack(() => preset?.capacity?.limits) ?? []);
+let CapacityCard = $state<CapacityCardComponent | null>(null);
+/** A new limit's history is loading: the old one stays, faint. */
+let capBusy = $state(false);
 // Which cards' last load failed; a card with older data keeps it (the title row warns).
-let failed = $state({ heat: false, risk: false, mix: false });
+let failed = $state({ heat: false, risk: false, mix: false, capacity: false });
 let generation = 0;
 /** The range the shown data was loaded for (week presets are aligned by the backend). */
 let range = $state<TimeRange | null>(null);
@@ -114,6 +128,8 @@ async function load(q: PatternsQuery, weekStart: number): Promise<number | null 
   const span = await resolveSpan(q, new Date());
   if (mine !== generation) return undefined;
   range = span;
+  // The capacity card is the last one and needs two queries: the others do not wait for it.
+  const pending = loadCapacity();
   const [h, r, m, d] = await Promise.all([
     commands.getHeatmap(span, q.metric),
     commands.limitRisk(span),
@@ -127,14 +143,54 @@ async function load(q: PatternsQuery, weekStart: number): Promise<number | null 
   if (d.status === "ok") thresholds = d.data;
   // The risk card is either of two; it fails if the one it shows failed.
   const riskFailed = r.status === "error" || d.status === "error";
-  failed = { heat: h.status === "error", risk: riskFailed, mix: m.status === "error" };
-  if (h.status !== "ok" || r.status !== "ok" || m.status !== "ok" || d.status !== "ok") return null;
+  failed = { ...failed, heat: h.status === "error", risk: riskFailed, mix: m.status === "error" };
+  const c = await pending;
+  if (mine !== generation) return undefined;
+  if (c) {
+    capacity = c.history;
+    capLimits = c.limits;
+  }
+  failed = {
+    heat: h.status === "error",
+    risk: riskFailed,
+    mix: m.status === "error",
+    capacity: c == null,
+  };
+  if (h.status !== "ok" || r.status !== "ok" || m.status !== "ok" || d.status !== "ok" || !c) {
+    return null;
+  }
   return Math.min(
     h.data.generated_at,
     r.data.generated_at,
     m.data.generated_at,
     d.data.generated_at,
+    c.history.generated_at,
   );
+}
+
+/** The card's code and messages with the chosen limit's history; `null` if any failed. */
+async function loadCapacity(): Promise<{
+  history: CapacityHistory;
+  limits: CapacityLimit[];
+} | null> {
+  try {
+    const [card, l] = await Promise.all([loadCapacityCard(), commands.capacityLimits()]);
+    CapacityCard = card;
+    if (l.status !== "ok") return null;
+    const h = await commands.capacityHistory(pickLimit(l.data, capacityChoice.limit));
+    return h.status === "ok" ? { history: h.data, limits: l.data } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function pickCapacity(limit: LimitRef) {
+  capacityChoice.limit = limit;
+  if (preset || !inTauri()) return;
+  capBusy = true;
+  const h = await commands.capacityHistory(limit);
+  capBusy = false;
+  if (h.status === "ok") capacity = h.data;
 }
 
 function apply(change: Partial<PatternsQuery>) {
@@ -177,9 +233,13 @@ const emptyHeat = $derived(heatmap != null && (heatmap.max_total ?? 0) <= 0);
 // bars, axis, readout and note of `HourBars` and of `MixChart`.
 const PAIR_BODY = "192px";
 const MIX_BODY = "212px";
+const CAPACITY_BODY = "300px";
 
 onMount(() => {
-  if (preset) return;
+  if (preset) {
+    if (preset.capacity) void loadCapacityCard().then((c) => (CapacityCard = c));
+    return;
+  }
   return live.start();
 });
 </script>
@@ -270,6 +330,16 @@ onMount(() => {
       <EmptyState title={t("patterns-empty")} />
     {:else}
       <MixChart trend={mix} scale={current.mix} />
+    {/if}
+  </Card>
+
+  <Card title={t("patterns-capacity")}>
+    {#if (!capacity || !CapacityCard) && failed.capacity}
+      <LoadError inline text={t("main-section-failed")} onretry={retry} />
+    {:else if !capacity || !CapacityCard}
+      <Skeleton width="100%" height={CAPACITY_BODY} />
+    {:else}
+      <CapacityCard history={capacity} limits={capLimits} onlimit={pickCapacity} busy={capBusy} />
     {/if}
   </Card>
 </div>

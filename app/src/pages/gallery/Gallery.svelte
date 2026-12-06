@@ -22,6 +22,8 @@ import { locale, setLocale, t } from "../../lib/i18n/i18n.svelte";
 import type { Source, ThemePref, TimeSeries } from "../../lib/ipc/bindings";
 import { inTauri } from "../../lib/ipc/runtime";
 import { applyTheme, settings } from "../../lib/settings.svelte";
+import CapacityCard from "../main/capacity/CapacityCard.svelte";
+import WeekWhy from "../main/capacity/WeekWhy.svelte";
 import Freshness from "../main/Freshness.svelte";
 import LoadError from "../main/LoadError.svelte";
 import ChartSection from "../main/overview/ChartSection.svelte";
@@ -37,6 +39,16 @@ import WindowDrawer from "../main/windows/WindowDrawer.svelte";
 import WindowsPage from "../main/windows/WindowsPage.svelte";
 import Detail from "../panel/Detail.svelte";
 import { detailOf, session, snapshot } from "../panel/fixtures";
+import {
+  capacityFiveDemo,
+  capacityLimitsDemo,
+  capacityPooledDemo,
+  capacityUnknownDemo,
+  capacityWeeklyDemo,
+  weekWhyDemo,
+  weekWhyEarlyDemo,
+  weekWhyEstimatedDemo,
+} from "./capacity";
 import { emptyChart, sparks, twoLines, weeklyOnly } from "./charts";
 import { bars as initialBars, limit, nudge, ringCases, sessions, weekly } from "./fixtures";
 import { explainDemo, overviewDemo } from "./overview";
@@ -96,6 +108,16 @@ function scopedDemo(series: TimeSeries[]): TimeSeries[] {
 const overview = overviewDemo();
 const drawerDemo = windowDetailDemo(Date.now());
 const weakDrawerDemo = windowDetailWeakDemo(Date.now());
+const capacityScenes = [
+  { key: "weekly", history: capacityWeeklyDemo(Date.now()) },
+  { key: "five", history: capacityFiveDemo(Date.now()) },
+  { key: "pooled", history: capacityPooledDemo(Date.now()) },
+  { key: "unknown", history: capacityUnknownDemo(Date.now()) },
+];
+const whyScenes = [
+  { key: "estimated", data: weekWhyEstimatedDemo(898, drawerDemo.window.starts_at) },
+  { key: "early", data: weekWhyEarlyDemo(898, drawerDemo.window.starts_at) },
+];
 const paceScenes = [0, 2, 8].map((n) => ({ n, pace: paceDemo(Date.now(), n) }));
 
 const DAY = 24 * 3_600_000;
@@ -343,6 +365,7 @@ function change() {
         inline
         preset={drawerDemo}
         presetDigest={digestDemo(Date.now(), false, drawerDemo.window)}
+        presetWhy={{ data: weekWhyDemo(898, drawerDemo.window.starts_at), limits: capacityLimitsDemo }}
         presetSel={{ from: drawerDemo.window.starts_at + 3 * 86_400_000, to: drawerDemo.window.starts_at + 4 * 86_400_000 + 6 * HOUR_MS }}
         presetExplained={explainDemo(
           { from: drawerDemo.window.starts_at + 3 * 86_400_000, to: drawerDemo.window.starts_at + 4 * 86_400_000 + 6 * HOUR_MS },
@@ -376,6 +399,7 @@ function change() {
           risk: riskDemo(),
           mix: mixDemo(Date.now()),
           thresholds: { ...thresholdsDemo(Date.now()), five_hour: true },
+          capacity: { history: capacityWeeklyDemo(Date.now()), limits: capacityLimitsDemo },
         }}
       />
     </div>
@@ -392,6 +416,22 @@ function change() {
           thresholds: thresholdsDemo(Date.now()),
         }}
       />
+    </div>
+  </section>
+
+  <section id="capacity">
+    <h2>{t("gallery-capacity")}</h2>
+    <div class="overview">
+      {#each capacityScenes as scene (scene.key)}
+        <Card title={t(`gallery-capacity-${scene.key}`)}>
+          <CapacityCard history={scene.history} limits={capacityLimitsDemo} onlimit={() => {}} />
+        </Card>
+      {/each}
+      {#each whyScenes as scene (scene.key)}
+        <Card title={t(`gallery-why-${scene.key}`)}>
+          <WeekWhy data={scene.data} limits={capacityLimitsDemo} against="previous" onlimit={() => {}} onagainst={() => {}} />
+        </Card>
+      {/each}
     </div>
   </section>
 

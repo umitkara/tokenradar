@@ -546,6 +546,7 @@ patterns-risk-windows = Tüm pencereler
 patterns-risk-tip = { $hour } · { $n } pencere · { $hit } takıldı · { $high } tanesi %90 ve üstü
 patterns-risk-scale = En yüksek çubuk { NUM($n, 0) } pencere.
 patterns-mix = Haftalara göre model karışımı
+patterns-capacity = Kapasite geçmişi
 patterns-mix-note = Her haftanın API karşılığı maliyetindeki pay.
 patterns-mix-scale = Karışım ölçeği
 patterns-mix-scale-share = Pay

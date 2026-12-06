@@ -575,6 +575,7 @@ patterns-risk-scale = { $n ->
        *[other] The tallest bar is { NUM($n, 0) } windows.
     }
 patterns-mix = Model mix by week
+patterns-capacity = Capacity history
 patterns-mix-note = Share of each week's API-equivalent cost.
 patterns-mix-scale = Mix scale
 patterns-mix-scale-share = Share
