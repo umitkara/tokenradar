@@ -581,7 +581,7 @@ pub fn list_sessions(
                   SUM(CASE WHEN w.limit_kind = 'session' THEN a.est_percent END) AS five
            FROM attributions a JOIN limit_windows w ON w.id = a.window_id
            WHERE w.account_id = ?1 AND w.scope IS NULL AND w.resets_at > ?2 AND w.starts_at < ?3
-             AND a.root_session_id IN (SELECT root FROM u)
+             AND a.root_session_id IN (SELECT root FROM u) {impact}
            GROUP BY a.root_session_id)
          SELECT * FROM (
            SELECT s.id, s.uuid, s.title, s.first_ts, s.last_ts, p.id, p.display_name,
@@ -599,6 +599,8 @@ pub fn list_sessions(
             SessionSort::Duration => active.clone(),
             _ => sort_expr(order),
         },
+        // A share cannot be cut by hour or day: the shares stay empty (ADR-079, ADR-083).
+        impact = if filter.shows_impact() { "" } else { "AND 0" },
         after = order.dir.after(k, id),
         dir = order.dir.sql(),
         limit = n + 1,
@@ -660,7 +662,9 @@ pub fn list_sessions(
         for row in &mut items {
             row.models = tree_models(c, row.id, from, to, slot.as_ref())?;
             row.active_ms = tree_active(c, row.id, from, to, slot.as_ref())? * BUCKET_MS;
-            row.impact_basis = impact_basis(c, ctx, row.id, from, to)?;
+            if filter.shows_impact() {
+                row.impact_basis = impact_basis(c, ctx, row.id, from, to)?;
+            }
             row.transcript_deleted = transcript_deleted(c, row.id)?;
         }
         Ok(())

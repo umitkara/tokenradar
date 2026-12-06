@@ -523,3 +523,43 @@ fn project_dir_and_choices() {
     let temp = crate::queries::temp_like_patterns(&["work/BE*".to_owned()], |_| None);
     assert_eq!(names(&temp), ["alpha", "x"]);
 }
+
+#[test]
+fn a_slot_or_a_span_leaves_the_window_share_out() {
+    let e = Env::new();
+    let (main, ..) = week_fixture(&e);
+    let cals = [cal(0.5, 0.9, 3)];
+    let zone = FixedZone::utc();
+    let ctx = e.ctx(&cals, &zone, T0 + WEEK + 2 * DAY);
+    attribution::refresh(&e.store, e.account, &cals, ctx.now, true, true).expect("refresh");
+    let row = |filter: &SessionFilter| {
+        list_sessions(&e.store, &ctx, filter, SessionSort::Cost, None, None, &[])
+            .expect("list")
+            .items
+            .into_iter()
+            .find(|s| s.id == main)
+            .expect("main is listed")
+    };
+    let all = row(&SessionFilter::default());
+    assert!(all.weekly_percent.is_some(), "the fixture has a share");
+    let span = SessionFilter {
+        span: Some(TimeRange::new(ts(T0), ts(T0 + WEEK))),
+        ..SessionFilter::default()
+    };
+    let day = SessionFilter {
+        slot: Some(WeekSlot {
+            weekday: None,
+            hour: u8::try_from(((T0 + HOUR) / HOUR).rem_euclid(24)).expect("hour"),
+        }),
+        ..SessionFilter::default()
+    };
+    for filter in [span, day] {
+        let r = row(&filter);
+        assert_eq!(
+            r.weekly_percent, None,
+            "a share cannot be cut by hour or day"
+        );
+        assert_eq!(r.session_percent, None);
+        assert!(r.impact_basis.is_none());
+    }
+}
