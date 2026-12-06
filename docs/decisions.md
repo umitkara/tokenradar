@@ -2375,3 +2375,32 @@
     - **Kapasite halkası** USD / puan olarak gösterilir (ağırlıklı maliyet). Kapsamlı limitte model halkası yoktur, token halkası `C / T`'dir.
     - **Sorgu biçimi.** Maliyet dönem başına zaman indeksinden okunur; ağırlıklar model kimliği üzerinde bir `CASE` olarak SQL'e girer. Tek geniş okuma sentetik yılda p95 104 ms veriyordu, bu biçim 23 ms veriyor.
   - **Gerçek veri karşılaştırması (nitel, sayılar git dışında).** Haftalık ve kapsamlı (Fable) limitte hüküm "değişmedi"dir. Haftalık farkta hacim dışındaki en büyük parçalar token türü karışımı ve model karışımıdır. Bu, keşfin yönüyle aynıdır. 5 saatlik limit gerçek veride sınanmadı (bkz. yukarıdaki madde).
+- **Ek: 18n-b (2026-12-06, adımın arayüz oturumu).**
+  - **Kullanıcı kararı:** paket bütçesinin toplamı tek dil sayar (ADR-088).
+  - **Uygulamada seçilenler (kullanıcıya sunulacak):**
+    - **Yerleşim.** Kapasite kartı Örüntüler'in son kartıdır. Ayrıştırma, hafta çekmecesinde kullanım eğrisinden sonra gelir. Yalnızca haftalık, kapsamsız pencerede görünür; çekirdek başkasını kabul etmez.
+    - **Ortak seçim.** Kartın ve çekmecenin limit seçimi ile karşılaştırma seçimi ("Önceki hafta" / "4 hafta ortalaması") pencere ömrünce bellekte ortaktır. Adrese ya da ayarlara yazılmaz.
+    - **Kapasite noktaları bağlantı değildir.** Okuma satırı dönemi anlatır, pencere açmaz.
+    - **Havuz çizgisi.** Havuzlanmış hükümde dört dönemin ortak kapasitesi tek bir yatay çizgidir ("Havuz" lejantıyla). Tek tek dönemlerin noktası çizilmez, çünkü hiçbiri tek başına ölçülemedi.
+    - **Token alt satırları** token türü karışımının altında her zaman görünür. Mutlak değeri 0,05 puanın altındaki türler gizlenir.
+    - **Hacim ayrı durur.** Mesaj sayısı kesikli bir çizginin altındadır. Okuma satırının varsayılanı hacim dışındaki en büyük parçadır; ölçülmemiş kapasite halkası varsayılan olmaz.
+    - **Metin yeri.** Kart başlığı `main.ftl` içindedir (iskelet bileşenden önce çizilir). Geri kalan metinler `capacity.ftl` içindedir; dil başına ayrı tembel parçalardır.
+    - **Örüntüler'in yüklenmesi.** Öbür kartlar kapasite sorgularını beklemez. Kapasite kartı sabit yükseklikte bir iskeletle başlar.
+
+### ADR-088 — Paket bütçesinin toplamı tek dil sayar
+
+**Durum:** Kabul edildi (2026-12-06, Adım 18n-b). Kullanıcı kararı: "Tek dil say".
+
+- **Bağlam:**
+  - Ana pencerenin toplam bütçesi 240 KB gzip JS'dir (ADR-075). 18n-b başında toplam 238,2 KB idi; kapasite kartı ve ayrıştırma bunu aşacaktı.
+  - Toplam iki dilin metin parçalarını birlikte sayıyordu. Pencere ise yalnızca etkin dili yükler, öbürünü dil değişince yükler (ADR-084). Kullanıcı hiçbir an ikisini birlikte taşımaz.
+- **Karar:**
+  - `check-bundle-size.mjs` toplamı sayarken her `*-en.ts` / `*-tr.ts` çiftinden yalnızca büyük olanı ve onun bağımlılıklarını sayar. Küçük dilin yalnızca kendisine ait parçaları düşülür.
+  - Bu, ilk yüklemenin kuralıyla aynıdır (ADR-084). 240 KB sınırı değişmez.
+  - Yeni tembel metinler de dil başına ayrı parça olur (`capacity/catalog-en.ts`, `catalog-tr.ts`), böylece kural onları da kapsar.
+- **Bedel:**
+  - Toplam artık "indirilen her şey" değil, "bir kullanıcının bir dilde yükleyebileceği her şey"dir. Kurulum boyutu iki dili de içerir.
+  - 18n-b sonunda toplam 238,6 KB'dir. Payın azlığı sonraki adımlarda yeniden bir karar gerektirebilir.
+- **Alternatifler:**
+  - Bütçeyi yükseltmek: sınırın gerekçesi başlangıç ve gezinme süresidir. Kullanılmayan dili saymak bu gerekçeye girmez.
+  - Başka sayfaları tembelleştirmek: toplamı düşürmez, yalnızca ilk yüklemeyi düşürür.

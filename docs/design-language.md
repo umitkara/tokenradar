@@ -322,6 +322,25 @@ Bütün grafikler aynı dili konuşur. Yeni bir grafik bu kurallara uyar; uymuyo
   - Altta "Bu aralıktaki N oturumun tümü →" bağlantısı (Genel Bakış'ın öteki "tümü" bağlantıları gibi) ve yalnızca bu bilgisayardaki Claude Code oturumlarının sayıldığını söyleyen not. Sağ üstte × seçimi kaldırır.
   - Ekran okuyucu yanıt gelince yalnızca ilk satırı duyar.
 
+### Kapasite geçmişi (Örüntüler, Adım 18n-b, ADR-087)
+
+- Örüntüler'in son kartı. Başlığın altında limit seçici (segment kontrolü; yalnızca hesapta bulunan limitler), sonra hüküm cümlesi: "Kapasite değişmedi: son dönem öncekilere göre ≈ +%1." Altında neyle karşılaştırıldığı küçük yazıyla.
+- **Grafik:** 140 px yüksek, CSS ızgarası, dönem başına bir sütun. Solda yalnızca en yüksek ve en düşük değer (`≈$4,65`). Ölçülen dönem bir bant (`--series-2`, %30) ve ortasında bir noktadır. Hükmün konusu olan dönemin noktası büyüktür ve `--text-1` çerçevelidir. Açık dönemin noktası içi boştur. Ölçülemeyen dönem (az veri, tahmini ya da boş) nokta taşımaz; tabanında noktalı bir çizgi vardır.
+- Referans kesikli yatay çizgidir. Havuzlanmış hükümde dört dönemin ortak kapasitesi 3 px `--series-2` düz bir çizgidir. Plan değişikliği o dönemin solunda `--signal-warn` kesikli dikey çizgidir. Lejant yalnızca çizilen işaretleri gösterir.
+- Kalibrasyon yoksa (bütün ağırlıklar 1) grafik soluk çizilir.
+- Eksende dönem başlangıç tarihleri; 8'den fazla dönemde birer atlayarak.
+- **Okuma satırı ve klavye** ADR-085 kurallarıyla: tek sekme durağı, `←` `→` Home End, Esc varsayılana döner. Varsayılan dönem hükmün konusudur. Satır tarihi, kapasite bandını, puanı ve gün sayısını yazar; ölçülemeyen dönemde nedenini.
+- **Notlar** kartın altında küçük yazıyla: son ölçümün anlamı, `α` kaynağı, kalkmış limit, 5 saatlik limitin haftanın bütün pencerelerinin ortalaması olduğu ve gerçek bir hesapta sınanmadığı, yüzey kırılımının bilinmediği, yalnızca bu bilgisayardaki Claude Code'un sayıldığı.
+
+### Hafta ayrıştırması (pencere çekmecesi, Adım 18n-b, ADR-087)
+
+- Yalnızca haftalık, kapsamsız pencerenin çekmecesinde, kullanım eğrisinden sonra. Başlık "Önceki haftaya göre neden farklı?"; sağda limit seçici ve karşılaştırma seçici ("Önceki hafta · 4 hafta ortalaması"). Açık haftada karşılaştırma "aynı an"dır ve seçici yoktur.
+- Değişim cümlesi: "Önceki hafta %57, bu hafta %71: +14 puan".
+- **Satırlar:** kapasite, model karışımı, token türü karışımı (altında girintili token türleri), mesaj başına token; kesikli bir çizginin altında mesaj sayısı (hacim). Satır üç sütundur: ad, ortası sıfır olan çubuk izi, değer (`≈+8,1 puan`). Artış sağa, azalış sola. Çubuklar `--series-2`, alt satırlarınki %60 opaktır. Bütün çubuklar tek ölçeği paylaşır.
+- Ölçülmemiş kapasite halkası çubuk çizmez, değer sütununda "ölçüm yok" yazar.
+- **Okuma satırı** ADR-085 kurallarıyla, `↑` `↓` da çalışır. Çekmecenin `←` `→` gezinmesi odak buradayken çalışmaz. Varsayılan, hacim dışındaki en büyük parçadır ("En büyük: …").
+- Altta karşı-olgusal cümle (varsayımını açıkça söyler) ve notlar: her parça tahmindir, parçalar farkın tamamını verir, iş birimi mesajdır ve konuşma içeriği okunmaz.
+
 ### Dışa aktarma
 
 - "Dışa aktar…" düğmesi küçük bir iletişim kutusu açar: biçim (CSV · JSON), oturumlarda "Proje yollarını gizle", sayfanın aralığını ve filtrelerini kullandığını ve yalnızca kullanım ile meta veri içerdiğini söyleyen not. Kaydedince dosya yolu yazılır; vazgeçilirse bir şey yazılmaz.
@@ -598,6 +617,15 @@ Native çizilir (`tiny-skia` + layered window, ADR-058). Üst çubuk haftalık, 
 | Thinking within output | Çıktının içinde düşünme | Çıktının alt kalemi, çıktıya eklenmez |
 | Resume / Open in terminal | Devam et / Terminalde aç | Satır menüsü ve ayrıntı eylem satırı |
 | Active days / First seen | Etkin gün / İlk görülme | Proje okumaları |
+| Capacity | Kapasite | Limitin %1'inin karşılığı olan ağırlıklı API maliyeti, `≈$4,15` (ADR-087) |
+| Intensity | Yoğunluk | Aynı iş biriminin (mesaj) maliyeti; kapasiteden ayrı tutulur |
+| Model mix | Model karışımı | Ayrıştırma halkası ve Örüntüler kartı |
+| Token type mix | Token türü karışımı | Girdi, çıktı, cache okuma ve yazma payları |
+| Tokens per message | Mesaj başına token | |
+| Messages (volume) | Mesaj sayısı (hacim) | Ayrıştırmada ayrı durur |
+| Unchanged / Narrowed / Widened | Değişmedi / Daraldı / Genişledi | Kapasite hükmü |
+| Can't tell | Söylenemez | Hükmün yerine, nedeniyle: "Söylenemez: kullanım az" |
+| Pooled | Havuz | Az kullanımda dört dönemin birlikte ölçülmesi |
 
 **Türkçe yazım kuralları:**
 - Yüzde işareti sayıdan önce yazılır: `%72`.

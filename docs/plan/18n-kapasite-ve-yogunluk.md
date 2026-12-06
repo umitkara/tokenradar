@@ -148,11 +148,11 @@ Gerçek veritabanının salt okunur bir kopyasında yapıldı. Kopya ve betikler
 
 **18n-b**
 
-- [ ] Hafta çekmecesinde ayrıştırma bölümü; okuma satırı ve klavye (ADR-085 kuralları).
-- [ ] Örüntüler'de kapasite geçmişi kartı ve hüküm cümlesi; limit seçici.
-- [ ] Fluent metinleri; sözlük; TR düzeninde taşma denetimi.
-- [ ] Galeri sahneleri; düzen denetimi; paket ölçümü; `docs/perf/`.
-- [ ] `design-language.md`; devir notu (5 saatlik limitin gerçek veride doğrulanmadığı notuyla).
+- [x] Hafta çekmecesinde ayrıştırma bölümü; okuma satırı ve klavye (ADR-085 kuralları).
+- [x] Örüntüler'de kapasite geçmişi kartı ve hüküm cümlesi; limit seçici.
+- [x] Fluent metinleri; sözlük; TR düzeninde taşma denetimi.
+- [x] Galeri sahneleri; düzen denetimi; paket ölçümü; `docs/perf/`.
+- [x] `design-language.md`; devir notu (5 saatlik limitin gerçek veride doğrulanmadığı notuyla).
 
 ## Teknik notlar ve tuzaklar
 
@@ -178,16 +178,16 @@ Gerçek veritabanının salt okunur bir kopyasında yapıldı. Kopya ve betikler
 
 ## Kabul kriterleri
 
-- [ ] "Sabit kapasite, kayan karışım" senaryosunda hüküm "değişmedi"dir ve farkın en az %80'i doğru halkaya yazılır.
-- [ ] "Kapasitede %20 basamak" senaryosunda hüküm, basamaktan sonraki ilk kapanmış dönemde "değişti"dir. Aynısı 5 saatlik penceresi olan sentetik hesapta da geçerlidir.
-- [ ] Az kullanan sentetik hesapta hüküm 4 haftalık havuzdan gelir ve bunu söyler; çok az kullanan hesapta "söylenemez: kullanım az" yazar.
-- [ ] Plan kırılmasının hemen ardında ve yalnızca tahmini haftalarda hüküm "söylenemez"dir ve nedeni yazılır.
-- [ ] Limit seçici yalnızca hesapta bulunan limitleri sunar; kalkmış bir limitin geçmişi "artık yok" notuyla okunur.
-- [ ] Ayrıştırmanın parçaları farkın tamamını verir (yuvarlama payı ≤ 0,1 puan).
-- [ ] Tahmini pencere hiçbir yerde kapasite değeri göstermez.
-- [ ] Her kapasite, katkı ve karşı-olgusal değer `≈` taşır; mesajın vekil olduğu arayüzde yazılıdır.
-- [ ] Yeni sorgular p95 ≤ 50 ms; paket bütçesi geçer; düzen denetimi kayma bildirmez.
-- [ ] Gerçek veri kopyasında haftalık ve kapsamlı limitin sonucu keşifle aynı yöndedir (nitel not; sayılar git dışında). 5 saatlik limitin gerçek veride doğrulanmadığı devir notunda ve ADR'de yazılıdır.
+- [x] "Sabit kapasite, kayan karışım" senaryosunda hüküm "değişmedi"dir ve farkın en az %80'i doğru halkaya yazılır.
+- [x] "Kapasitede %20 basamak" senaryosunda hüküm, basamaktan sonraki ilk kapanmış dönemde "değişti"dir. Aynısı 5 saatlik penceresi olan sentetik hesapta da geçerlidir.
+- [x] Az kullanan sentetik hesapta hüküm 4 haftalık havuzdan gelir ve bunu söyler; çok az kullanan hesapta "söylenemez: kullanım az" yazar.
+- [x] Plan kırılmasının hemen ardında ve yalnızca tahmini haftalarda hüküm "söylenemez"dir ve nedeni yazılır.
+- [x] Limit seçici yalnızca hesapta bulunan limitleri sunar; kalkmış bir limitin geçmişi "artık yok" notuyla okunur.
+- [x] Ayrıştırmanın parçaları farkın tamamını verir (yuvarlama payı ≤ 0,1 puan).
+- [x] Tahmini pencere hiçbir yerde kapasite değeri göstermez.
+- [x] Her kapasite, katkı ve karşı-olgusal değer `≈` taşır; mesajın vekil olduğu arayüzde yazılıdır.
+- [x] Yeni sorgular p95 ≤ 50 ms; paket bütçesi geçer; düzen denetimi kayma bildirmez. (Yeni arayüz kayma getirmedi. Örüntüler'de 18j'den beri açık olan model karışımı kayması `main`'de de ölçüldü; bkz. 18n-b devir notu.)
+- [x] Gerçek veri kopyasında haftalık ve kapsamlı limitin sonucu keşifle aynı yöndedir (nitel not; sayılar git dışında). 5 saatlik limitin gerçek veride doğrulanmadığı devir notunda ve ADR'de yazılıdır.
 
 ## Doğrulama
 
@@ -236,3 +236,39 @@ node scripts/audit-layout.mjs main --only patterns
 - `export/daily_csv_year` derleme sırasında yapılan bir koşuda bütçeyi aştı. Sessiz koşuda 33,8 ms ölçüldü; sorgu bu adımda değişmedi.
 - Doğrulamadaki paket ölçümü ve düzen denetimi 18n-b'ye kaldı: bu oturumda arayüz değişmedi.
 - `%TEMP%\tr-explore` 18n kapanınca (18n-b sonunda) silinecek.
+
+### 18n-b, arayüz (2026-12-06)
+
+**Yapılanlar**
+
+- `app/src/pages/main/capacity/`: `CapacityCard.svelte` (Örüntüler), `WeekWhy.svelte` (hafta çekmecesi), `view.ts` ve testleri, `lazy.ts` (bileşen ve dil başına metin parçası birlikte yüklenir), `choice.svelte.ts` (ortak limit ve karşılaştırma seçimi).
+- Örüntüler'in son kartı "Kapasite geçmişi": limit seçici, hüküm cümlesi, bantlı nokta grafiği, okuma satırı ve klavye (ADR-085), notlar. Öbür kartlar kapasite sorgularını beklemez.
+- Hafta çekmecesinde, kullanım eğrisinden sonra "Önceki haftaya göre neden farklı?": limit ve karşılaştırma seçicileri, değişim cümlesi, ortası sıfır çubuklar, token alt satırları, ayrı duran hacim, okuma satırı, karşı-olgusal cümle, notlar. Bölüm verisiyle birlikte gelir, çekmece kaymaz.
+- Fluent: `locales/{en,tr}/capacity.ftl` (yeni), `main.ftl` (`patterns-capacity`), `gallery.ftl`. Sözlüğe dokuz satır eklendi.
+- Galeri: `#capacity` bölümünde dört kart sahnesi (haftalık, 5 saatlik basamak, havuz, kalibrasyonsuz) ve üç ayrıştırma sahnesi (hazır, tahmini haftaya karşı, erken). Pencere çekmecesi sahnesi ayrıştırmayı da gösterir. EN ve TR 1000 px'te gözle kontrol edildi, taşma yok.
+- `check-bundle-size.mjs`: toplam her `*-en` / `*-tr` çiftinden yalnızca büyüğünü sayar (ADR-088, kullanıcı kararı).
+- `design-language.md`: "Kapasite geçmişi" ve "Hafta ayrıştırması" alt bölümleri. `performance-budget.md`: toplam satırı.
+- Ölçümler `docs/perf/2026-12-06-capacity-ui.md` içinde.
+
+**Doğrulama**
+
+- `pnpm check:all` temiz: çekirdek 699 test, ön yüz 376 test (12'si yeni `view.test.ts`).
+- Paket: ilk yükleme 97,2 / 100 KB, toplam 238,6 / 240 KB, panel 47,8 / 60 KB.
+- `cargo bench`: bkz. perf kaydı. Çekirdek bu oturumda değişmedi.
+- Düzen denetimi sentetik veritabanıyla (boş `claude_config_dir`, boş `USERPROFILE`) yapıldı. Kurulu uygulama kullanıcının izniyle kapatıldı, sonra yeniden başlatıldı.
+  - Pencereler: 12 birleşim × 5 durum, bulgu ve kayma yok.
+  - Örüntüler: bulgu yok. 1180 px ve tam ekranda bir kayma var: model karışımı kartı yükleme sırasında aşağı itiliyor (skor 0,0076). Aynı kayma `main` dalının ön yüzünde de birebir ölçüldü. 18j devir notundaki açık kaymadır: üstteki "Haftalık eşik günleri" kartının boyu hafta sayısına bağlı. Bu adımda düzeltilmedi.
+
+**Sapmalar ve kararlar**
+
+- Paket toplamı 240 KB'yi aşacaktı. Kullanıcı "Tek dil say"ı seçti (ADR-088). Kapasite metinleri de dil başına parçaya bölündü, böylece kural onları da kapsıyor.
+- "Uygulamada seçilenler" maddeleri ADR-087'nin "Ek: 18n-b" bölümünde. 18n-a'nın maddeleriyle birlikte kullanıcının onayını bekliyor.
+
+**Açık konular**
+
+- **5 saatlik limit gerçek veride doğrulanmadı.** Kullanıcının hesabında bu pencere yok (ADR-041). Kart bunu notta söylüyor. Arayüz yalnızca sentetik sahnede görüldü.
+- Örüntüler'deki yükleme kayması 18j'den beri açık; ayrı bir küçük iş olarak ele alınmalı.
+- Toplam pakette yalnızca 1,4 KB pay kaldı. Sonraki arayüz adımı büyük olasılıkla bütçe kararı ister.
+- `CapacityPeriod.other_surfaces` gerçek veride hiç dolmadı; yüzey notu yalnızca galeride görüldü.
+- Gerçek veride kart ve ayrıştırma bu oturumda gözle incelenmedi (denetim sentetik veriyle yapıldı). Kullanıcı kendi verisinde açıp bakmalı.
+- `%TEMP%\tr-explore` silindi.
