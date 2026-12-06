@@ -87,7 +87,7 @@ pub enum Ring {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
 pub struct RingPart {
     pub ring: Ring,
-    /// Capacity in USD per point, the mixes as ratios, tokens per message, messages.
+    /// Capacity in USD of weighted cost per point (`W` is in micro-USD), the mixes as ratios, tokens per message, messages.
     pub before: f64,
     pub after: f64,
     /// `≈` points of the change this ring accounts for.
@@ -407,12 +407,12 @@ fn split(subject: &Agg, reference: &Agg, scoped: bool) -> (Vec<RingPart>, Vec<To
         .map(|((ring, after), (_, before))| RingPart {
             ring,
             before: if ring == Ring::Capacity {
-                1.0 / before
+                1e-6 / before
             } else {
                 before
             },
             after: if ring == Ring::Capacity {
-                1.0 / after
+                1e-6 / after
             } else {
                 after
             },

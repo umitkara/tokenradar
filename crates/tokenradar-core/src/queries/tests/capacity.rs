@@ -449,6 +449,15 @@ fn a_model_mix_shift_lands_on_the_model_ring() {
     assert_eq!(b.compared, Comparison::Previous);
     assert!(b.capacity_measured);
     assert!(b.change.expect("change") < -10.0, "{b:?}");
+    let cap = b
+        .rings
+        .iter()
+        .find(|r| r.ring == Ring::Capacity)
+        .expect("ring");
+    assert!(
+        (cap.after - 1.5).abs() < 0.15,
+        "capacity in USD per point: {cap:?}"
+    );
     let share = share_of(&b, Ring::ModelMix);
     assert!(share >= 0.8, "model mix share {share}: {:?}", b.rings);
     // Sonnet carries a quarter of the weighted cost: as Opus it would have cost more.
