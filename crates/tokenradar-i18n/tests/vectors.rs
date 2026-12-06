@@ -69,6 +69,15 @@ fn pct_vectors() {
 }
 
 #[test]
+fn estimate_pct_vectors() {
+    let v = vectors();
+    for case in list(&v, "estimate_pct") {
+        let n = format::estimate_digits(f64_of(case, "n"));
+        assert_eq!(format::pct(locale(case), n), out(case), "{case}");
+    }
+}
+
+#[test]
 fn dur_vectors() {
     let v = vectors();
     for case in list(&v, "dur") {

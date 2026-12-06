@@ -502,7 +502,7 @@ Native çizilir (`tiny-skia` + layered window, ADR-058). Üst çubuk haftalık, 
 
 ### Dürüst sayılar, tazelik ve hatalar (Adım 18f, ADR-076)
 
-- **Basamak kuralı:** ölçülen yüzde tam sayıdır. Tahmini yüzde 10'dan itibaren tam sayı, altında tek ondalıklıdır (`≈%42`, `≈%3,1`). Sınır 9,95'tir, tek ondalıkla "10,0" yazılacak değer tam 10 olur. Dışa aktarılan dosyalar tam değeri taşır. Tepsi ipucu ve widget her zaman tam sayı yazar.
+- **Basamak kuralı:** ölçülen yüzde tam sayıdır. Tahmini yüzde 10'dan itibaren tam sayı, altında tek ondalıklıdır (`≈%42`, `≈%3,1`). Sınır 9,95'tir, tek ondalıkla "10,0" yazılacak değer tam 10 olur. Dışa aktarılan dosyalar tam değeri taşır. Tepsi ipucu ve widget aynı kuralı izler; ölçülen değeri orada da tam sayı yazar (ADR-076 eki).
 - **Güven:** `basis.dim` olan atıf değerleri (paylar, "Diğer", tahmini tepe, düşük güvenli günler, ısı haritası) `opacity: 0.6` ile çizilir ve ipucu "Düşük güven" der. Eşik arayüzde tanımlanmaz, karar arka uçtan gelir. Maliyet kesin olduğu için soluklaşmaz.
 - **Ölçülen pencerenin tepesi** bir okumadır: atfının güveni ne olursa olsun düz yazılır. Tahmini pencerenin tepesi kendi `basis`'iyle çizilir ve her zaman `≈` alır.
 - **Yeniden hesaplanıyor işareti:** `basis.stale` olan değerin hemen ardından `--text-2` renkte küçük bir `↻`. İpucu nedenini söyler, ekran okuyucu "(yeniden hesaplanıyor)" okur.

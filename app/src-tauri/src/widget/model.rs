@@ -10,6 +10,7 @@ use tokenradar_core::limits::{Freshness, LimitView, Severity};
 use tokenradar_i18n::{Arg, Localizer, Weekday};
 
 use crate::tray::system::LocalClock;
+use crate::tray::tooltip::shown_percent;
 use crate::tray::visual::TrayModel;
 
 const MINUTE_MS: i64 = 60_000;
@@ -165,7 +166,7 @@ impl Row {
         let value = l10n.fmt(
             "tray-value",
             &[
-                ("pct", Arg::Num(bar.percent.round())),
+                ("pct", Arg::Num(shown_percent(bar.percent, bar.estimate))),
                 (
                     "estimate",
                     Arg::Str(if bar.estimate { "yes" } else { "no" }),
@@ -368,6 +369,18 @@ pub(crate) mod tests {
         assert_eq!(v.rows[1].value, "≈%40");
         assert!(v.rows[1].estimate && v.rows[1].stale);
         assert!(!v.rows[0].stale);
+
+        // Below 10 an estimate keeps one decimal, as in the main window (ADR-076).
+        let mut small = limit(LimitKind::Session, 3.12, Freshness::Fresh);
+        small.source = Source::Estimate;
+        let weekly = limit(LimitKind::WeeklyAll, 10.0, Freshness::Fresh);
+        let v = WidgetModel::of(&tray(vec![weekly, small])).visual(
+            &l10n(Locale::Tr),
+            &UtcFake,
+            NOW,
+            false,
+        );
+        assert_eq!(v.rows[1].value, "≈%3,1");
     }
 
     #[test]

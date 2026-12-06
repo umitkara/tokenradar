@@ -16,7 +16,7 @@
 
 use tokenradar_core::domain::{Scope, Source, Timestamp};
 use tokenradar_core::limits::LimitView;
-use tokenradar_i18n::format::{clock, weekday_clock};
+use tokenradar_i18n::format::{clock, estimate_digits, weekday_clock};
 use tokenradar_i18n::{Arg, Localizer};
 
 use super::system::{LocalClock, LocalTime};
@@ -179,21 +179,27 @@ fn short_clock(l10n: &Localizer, clock: &dyn LocalClock, t: LocalTime) -> String
     self::clock(l10n.locale(), t.hour, t.minute, clock.hour_cycle())
 }
 
-/// `%72`, or `≈%0` for an estimate. Whole points, like the ring: a 0.1-point change must not
-/// rewrite the tooltip.
+/// `%72`, or `≈%3,1` for an estimate.
 fn value(l10n: &Localizer, l: &LimitView) -> String {
-    let estimate = if l.source == Source::Estimate {
-        "yes"
-    } else {
-        "no"
-    };
+    let estimate = l.source == Source::Estimate;
     l10n.fmt(
         "tray-value",
         &[
-            ("pct", Arg::Num(l.percent.round())),
-            ("estimate", Arg::Str(estimate)),
+            ("pct", Arg::Num(shown_percent(l.percent, estimate))),
+            ("estimate", Arg::Str(if estimate { "yes" } else { "no" })),
         ],
     )
+}
+
+/// The percentage a tooltip or the widget prints. A reading in whole points, like the ring, so
+/// a 0.1-point change does not rewrite it; an estimate as the main window writes it (ADR-076):
+/// whole from 10 up, one decimal below.
+pub fn shown_percent(percent: f64, estimate: bool) -> f64 {
+    if estimate {
+        estimate_digits(percent)
+    } else {
+        percent.round()
+    }
 }
 
 /// A countdown rounded **up** to whole minutes: "resets in 1 h 49 m" never claims an earlier
@@ -373,6 +379,20 @@ Notifications muted until 10:00 AM"
             s.limits[0].percent = 72.4;
         }
         assert!(text(&m, Locale::Tr, HourCycle::H23).contains("5s: %72 ·"));
+    }
+
+    #[test]
+    fn estimates_below_ten_keep_one_decimal() {
+        let mut m = model();
+        if let Some(s) = m.snapshot.as_mut() {
+            s.limits[0].percent = 3.12;
+            s.limits[0].source = Source::Estimate;
+        }
+        assert!(text(&m, Locale::Tr, HourCycle::H23).contains("5s: ≈%3,1 ·"));
+        if let Some(s) = m.snapshot.as_mut() {
+            s.limits[0].percent = 42.4;
+        }
+        assert!(text(&m, Locale::Tr, HourCycle::H23).contains("5s: ≈%42 ·"));
     }
 
     #[test]

@@ -26,6 +26,18 @@
     {"locale": "tr", "n": 23.04, "out": "%23"},
     {"locale": "en", "n": 23.04, "out": "23%"}
   ],
+  "$estimate_pct": "An estimate's percentage (ADR-076): whole from 10 up, one decimal below. PCT of estimate_digits(n).",
+  "estimate_pct": [
+    {"locale": "tr", "n": 3.14, "out": "%3,1"},
+    {"locale": "en", "n": 3.14, "out": "3.1%"},
+    {"locale": "tr", "n": 0.04, "out": "%0"},
+    {"locale": "tr", "n": 0.05, "out": "%0,1"},
+    {"locale": "tr", "n": 9.94, "out": "%9,9"},
+    {"locale": "tr", "n": 9.95, "out": "%10"},
+    {"locale": "en", "n": 42.4, "out": "42%"},
+    {"locale": "tr", "n": 95.1, "out": "%95"},
+    {"locale": "en", "n": 100, "out": "100%"}
+  ],
   "dur": [
     {"locale": "tr", "ms": 59000, "style": "short", "out": "59 sn"},
     {"locale": "en", "ms": 59000, "style": "short", "out": "59s"},

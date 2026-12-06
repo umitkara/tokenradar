@@ -1901,6 +1901,10 @@
   - Her zaman tam sayı ya da bugünkü biçim; göreli süre ("2 dk önce"); yalnızca hatada görünen satır; her değerde önek ya da önekin tamamen kalkması: kullanıcı seçmedi.
   - Her sayfaya "son limit okuması" eklemek: kullanıcı seçmedi.
   - Uzun başlık "API karşılığı maliyet" dar sütunlarda kırılıyordu; kısa form ve ipucu seçildi.
+- **Ek (2026-12-06, açık işler taraması):** Basamak kuralı tepsi ipucuna ve widget'a da uygulanır. Kullanıcı kararı: "Tepsi/widget da ondalık".
+  - 10'un altındaki bir tahmin artık her yüzeyde `≈%3,1` yazılır. "Bedel"deki `≈%3` / `≈%3,1` farkı kalktı. Ölçülen değerler tepside ve widget'ta tam sayı kalır.
+  - Rust tarafı: `tokenradar_i18n::format::estimate_digits` (`estimateDigits`'in karşılığı) ve `tray::tooltip::shown_percent`. `testdata/i18n-vectors.json` içindeki `estimate_pct` bölümü iki tarafı aynı çıktıya bağlar.
+  - "Her yerde tam sayı" bu taramada yeniden konuşuldu, seçilmedi: oturum listesinin etki sütununda ve pencere çekmecesinin pay tablosunda küçük paylar `≈%0` olurdu.
 
 
 ### ADR-077 — Haftalık odak: tempo, eşik günleri, saklanan özetler, hafta hizalı aralıklar

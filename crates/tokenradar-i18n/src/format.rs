@@ -67,6 +67,13 @@ pub fn pct(locale: Locale, n: f64) -> String {
     }
 }
 
+/// An estimate's digits for [`pct`] (ADR-076): whole from 10 up, like the measured readings;
+/// one decimal below, so small values stay apart (`≈%3,1`). The boundary is 9.95, where one
+/// decimal would print `10,0`. The Rust half of `estimateDigits` in `format.ts`.
+pub fn estimate_digits(n: f64) -> f64 {
+    if n.abs() >= 9.95 { n.round() } else { n }
+}
+
 /// A duration in its two largest units, truncated: `59 sn`, `1 dk`, `1 sa 48 dk`, `2 g 3 sa`
 /// (EN `59s`, `1m`, `1h 48m`, `2d 3h`). Negative durations print as zero.
 pub fn dur(locale: Locale, ms: i64, style: DurStyle) -> String {

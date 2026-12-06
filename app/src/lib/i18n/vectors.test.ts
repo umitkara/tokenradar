@@ -8,6 +8,7 @@ import { createBundle, format } from "./fluent";
 import {
   clock,
   dur,
+  estimateDigits,
   type Locale,
   num,
   parseDurStyle,
@@ -38,6 +39,13 @@ describe("shared i18n vectors", () => {
 
   it("PCT", () => {
     for (const v of list("pct")) expect(pct(loc(v), n(v, "n")), JSON.stringify(v)).toBe(v.out);
+  });
+
+  it("estimate PCT", () => {
+    const cases = list("estimate_pct");
+    expect(cases.length).toBeGreaterThan(0);
+    for (const v of cases)
+      expect(pct(loc(v), estimateDigits(n(v, "n"))), JSON.stringify(v)).toBe(v.out);
   });
 
   it("DUR", () => {

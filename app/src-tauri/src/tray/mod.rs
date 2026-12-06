@@ -7,7 +7,7 @@
 
 mod render;
 pub(crate) mod system;
-mod tooltip;
+pub(crate) mod tooltip;
 pub(crate) mod visual;
 
 #[cfg(any(debug_assertions, feature = "spike"))]
