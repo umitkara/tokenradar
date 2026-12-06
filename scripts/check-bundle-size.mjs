@@ -8,7 +8,7 @@
 // what they share) and the total (every page chunk the entry can `import()`). The window reopens
 // on the last page, so every page it can open on is checked; the settings are never restored.
 // The window's messages are a chunk per language loaded before the first render (ADR-084): the
-// first load counts the larger one.
+// first load and the total count only the larger one (ADR-088).
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -25,7 +25,8 @@ const KB = 1024;
  * - `js`, `css`: the entry with its static imports.
  * - `first`: the entry plus one page it can open on (static imports followed), JS only. Each
  *   page is checked on its own; the largest is reported.
- * - `total`: the entry with every chunk it can import, statically or with `import()`, JS only.
+ * - `total`: the entry with every chunk it can import, statically or with `import()`, JS only;
+ *   of each language pair (`*-en.ts` / `*-tr.ts`) only the larger one.
  */
 const MAIN_PAGES = ["Overview", "Windows", "Sessions", "Projects", "Patterns"].map(
   (name) => `src/pages/main/routes/${name}.svelte`,
@@ -136,7 +137,26 @@ for (const [entry, budget] of Object.entries(BUDGETS)) {
     }
   }
   if (budget.total !== undefined) {
-    const m = measure(collect(entry, true));
+    // Every chunk the entry can load, but one language: the window loads the other only when
+    // the user switches (ADR-084), so of each `*-en` / `*-tr` pair only the larger counts
+    // (Step 18n-b, ADR-088).
+    const all = collect(entry, true);
+    const pairs = new Map();
+    for (const key of all) {
+      const m = /^(.*)-(en|tr)\.ts$/.exec(key);
+      if (m) pairs.set(m[1], [...(pairs.get(m[1]) ?? []), key]);
+    }
+    for (const keys of pairs.values()) {
+      if (keys.length < 2) continue;
+      const sized = keys
+        .map((key) => ({ key, js: measure(collect(key, false)).js }))
+        .sort((a, b) => b.js - a.js);
+      const kept = collect(sized[0].key, false);
+      for (const { key } of sized.slice(1)) {
+        for (const dep of collect(key, false)) if (!kept.has(dep)) all.delete(dep);
+      }
+    }
+    const m = measure(all);
     report(
       m.js <= budget.total.js,
       `${entry} total`,
