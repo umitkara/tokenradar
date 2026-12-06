@@ -111,7 +111,8 @@ let grid: HTMLDivElement;
 let keyMenuAt = 0;
 // The menu button's column comes last, after the caller's. Its track is the 24 px button less
 // the column gap, which the cell reaches back into (`.menu-cell`), so the menu costs the name
-// and path columns 24 px instead of 36.
+// and path columns 24 px instead of 36. Not a pixel more: a 4 px gap before the button doubled
+// the cut text at 900 px (open items sweep, 2026-12-06).
 const template = $derived(onmenu ? `${columns} calc(24px - var(--space-3))` : columns);
 
 const range = $derived(visibleRange(scrollTop, viewport, rowHeight, items.length, OVERSCAN));
@@ -386,10 +387,10 @@ export function reset() {
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   .row:hover {
-    background: var(--surface-2);
+    background: var(--row-hover);
   }
   .row.active {
-    background: var(--surface-2);
+    background: var(--row-hover);
     box-shadow: inset 2px 0 0 var(--accent);
   }
   .menu-cell {

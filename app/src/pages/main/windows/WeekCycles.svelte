@@ -372,7 +372,7 @@ function surfaces(r: CycleRow): string {
     min-height: 56px;
   }
   .row:hover {
-    background: var(--surface-2);
+    background: var(--row-hover);
   }
   .open {
     color: inherit;

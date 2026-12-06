@@ -18,6 +18,9 @@
   --surface-1: light-dark(oklch(1 0 0 / 0.7), oklch(0.26 0.01 250 / 0.72));
   --surface-2: light-dark(oklch(1 0 0 / 0.9), oklch(0.31 0.01 250 / 0.8));
   --stroke: light-dark(oklch(0 0 0 / 0.08), oklch(1 0 0 / 0.09));
+  /* A list row under the pointer or open in a drawer. A tint, not `--surface-2`: in the light
+     theme that is a lighter white over a white card and barely shows. */
+  --row-hover: light-dark(oklch(0 0 0 / 0.045), oklch(1 0 0 / 0.06));
 
   /* Text. `--text-3` is for dimmed, low-confidence values and only sits on a card. */
   --text-1: light-dark(oklch(0.22 0.01 250), oklch(0.96 0.005 250));

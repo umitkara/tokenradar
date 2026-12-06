@@ -34,6 +34,7 @@ body {
   :root {
     --surface-1: Canvas;
     --surface-2: Canvas;
+    --row-hover: Canvas;
     --stroke: CanvasText;
     --text-1: CanvasText;
     --text-2: CanvasText;

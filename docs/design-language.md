@@ -20,6 +20,7 @@ OKLCH ile tanımlanır. Her token CSS `light-dark(açık, koyu)` çiftidir; etki
 | `--surface-1` | `oklch(0.26 0.01 250 / 0.72)` | `oklch(1 0 0 / 0.70)` | Kartlar |
 | `--surface-2` | `oklch(0.31 0.01 250 / 0.80)` | `oklch(1 0 0 / 0.90)` | İkincil düğme, hover |
 | `--stroke` | `oklch(1 0 0 / 0.09)` | `oklch(0 0 0 / 0.08)` | Kart ve kontrol kenarı |
+| `--row-hover` | `oklch(1 0 0 / 0.06)` | `oklch(0 0 0 / 0.045)` | Liste satırının fare altı ve etkin zemini. `--surface-2` açık temada beyaz kart üstünde görünmüyordu (açık işler taraması) |
 | `--text-1` | `oklch(0.96 0.005 250)` | `oklch(0.22 0.01 250)` | Birincil metin |
 | `--text-2` | `oklch(0.78 0.01 250)` | `oklch(0.42 0.01 250)` | İkincil metin |
 | `--text-3` | `oklch(0.68 0.01 250)` | `oklch(0.50 0.01 250)` | Soluk (bayat, düşük güven); yalnızca kart üzerinde |
@@ -175,7 +176,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - **Filtre satırı iki sıraya bölünür** (Adım 18j), sayfa genişliği bir sıraya yetmediğinde: üst sırada arama (kalan genişliği alır), aralık ve varsa "… beri" çipi, sağda "Dışa aktar…"; alt sırada seçiciler, anahtarlar ve sıralama. Öğeler tek tek alt satıra düşmez. Eşik: oturumlarda 1.140 px (projeye kilitli listede 700 px), projelerde 950 px (ağaçta 1.140 px). Dar düzende açılır kutular 140 px'e, proje seçici 150 px'e iner.
 - **Açılır kutu (`Select`)** proje seçiciyle aynı görünür (Adım 18j): tarayıcının oku yerine `▾`. Ok sarmalayıcının `::after` öğesidir, ayrı bir DOM öğesi değildir.
 - Etki: haftalık pay her zaman `≈`; haftalık yoksa 5 saatlik payların toplamı. Düşük güven soluk.
-- Klavye: ızgara tek odak noktasıdır, etkin satırı `aria-activedescendant` gösterir. ↑↓, Page Up/Down, Home/End, Enter. Etkin satır `--surface-2` zemin ve solda 2 px vurgu.
+- Klavye: ızgara tek odak noktasıdır, etkin satırı `aria-activedescendant` gösterir. ↑↓, Page Up/Down, Home/End, Enter. Etkin satır `--row-hover` zemin ve solda 2 px vurgu; fare altındaki satır da aynı zemini alır.
 - Rozetler: 1 px `--stroke` çerçeve, `--text-2` metin; proje rozeti vurgu çerçeveli, silinmiş transcript kesik çerçeveli ve `--text-3`.
 
 ### Liste özeti, başlıktan sıralama ve liste sonu (Adım 18h, ADR-078)
@@ -194,7 +195,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 ### Satır menüsü (Adım 18k, ADR-081)
 
 - Oturum listesi, proje listesi ve proje ağacındaki satırlarda aynı menüyü üç yol açar: satıra sağ tık, Shift+F10 (ya da menü tuşu) ve `⋯` düğmesi. Ağaçta projesi olmayan klasör satırının menüsü yoktur.
-- **`⋯` düğmesi** (24 px) listenin en sağındaki ayrı sütundadır. Düğme önceki sütunla arasındaki boşluğa uzanır; sütun ad ve yol sütunlarından 24 px alır, aralığıyla 36 değil. Yalnızca etkin satırda ve fare altındaki satırda çizilir; kaydırma her satır için düğme ödemez. Düğme Tab sırasında değildir; klavye Shift+F10 kullanır.
+- **`⋯` düğmesi** (24 px) listenin en sağındaki ayrı sütundadır. Düğme önceki sütunla arasındaki boşluğa uzanır; sütun ad ve yol sütunlarından 24 px alır, aralığıyla 36 değil. Düğmeyi önceki hücreden 4 px ayırmak 900 px'te kısaltılan metni iki katına çıkardığı için bitişik kalır (açık işler taraması). Yalnızca etkin satırda ve fare altındaki satırda çizilir; kaydırma her satır için düğme ödemez. Düğme Tab sırasında değildir; klavye Shift+F10 kullanır.
 - **Menü:** üst katmanda (`popover`) açılır, kaydırma kabı kırpmaz. Sağ tıkta tıklanan noktanın, düğmede ve klavyede `⋯` hücresinin altından başlar. Pencerenin altına sığmazsa yukarı, sağına sığmazsa sola açılır.
   - Zemin `--surface-0-solid`, 1 px `--stroke` çerçeve, `--radius-card`, gölge yok (açılır kutularla aynı). Öğeler `--type-body`, en az 28 px; odaklı öğe `--surface-2`. Gruplar arasında 1 px `--stroke` çizgi.
   - Kapalı öğe listede kalır, metni `--text-3`'tür; nedeni ipucunda ve açıklama olarak durur. Oklar kapalı öğeyi atlar.
@@ -274,7 +275,7 @@ Başlığın altında iki eşit düğmeli bir segment kontrolü: `Özet | Ayrın
 - Isı haritasının altındaki `≈` notunun satırı her ölçüde yer tutar (Adım 18j); ölçü değişince alttaki kartlar kaymaz.
 - **İlk yükleme:** ısı haritasının altındaki kartlar (saat/eşik çifti, model karışımı, kapasite) iskeletle değil, verileriyle birlikte tek seferde gelir (açık işler taraması, 2026-12-06). Eşik günleri kartının boyu hafta sayısına bağlıdır ve sorgudan önce bilinemez; iskeleti alttaki kartı itiyordu. Aralık değişince eski kartlar yeni veri gelene kadar yerinde kalır.
 - **Limit riski:** her başlangıç saati için tüm pencereler `--stroke`, %90'a ulaşanlar açık kırmızı, takılanlar `--signal-crit`. Üst cümle i18n şablonundan gelir. 5 saatlik penceresi olmayan hesapta boş durum, az veride "yeterli veri yok".
-- **Haftalık eşik günleri** (Adım 18g-b, 5 saatlik penceresi olmayan hesapta limit riskinin yerine): üstte tipik gün cümleleri (en az 4 ölçülmüş hafta), altında her kapanmış hafta bir satır. Satırda 7 günlük iz ve 75 / 90 / 100 etiketli işaretler: `--signal-warn`, `--signal-crit` karışımı, `--signal-crit`. Okuma boşluğundan sonra fark edilen geçiş içi boş, kesikli işarettir ve metinde "en geç N. gün" yazar. Satırın sonunda aynı bilgi sözle; eşik geçilmediyse "%75'e ulaşılmadı (tepe %53)" ve iz üç şerit yerine tek şerit yüksekliğindedir (Adım 18j). Renk tek başına bilgi taşımaz.
+- **Haftalık eşik günleri** (Adım 18g-b, 5 saatlik penceresi olmayan hesapta limit riskinin yerine): üstte tipik gün cümleleri (en az 4 ölçülmüş hafta), altında her kapanmış hafta bir satır. Satırda 7 günlük iz ve 75 / 90 / 100 etiketli işaretler: `--signal-warn`, `--signal-crit` karışımı, `--signal-crit`. Okuma boşluğundan sonra fark edilen geçiş içi boş, kesikli işarettir ve metinde "en geç N. gün" yazar. Satırın sonunda aynı bilgi sözle; eşik geçilmediyse "%75'e ulaşılmadı (tepe %53)". İz, geçilen her eşik için bir şerittir; hiçbir eşik geçilmediyse tek boş şerittir, böylece boş şerit çizilmez (Adım 18j, açık işler taraması). Renk tek başına bilgi taşımaz.
 - **Model karışımı:** haftalık yığılı paylar, renk aileye bağlıdır (oturum maliyet grafiğindeki gibi), 2 px zemin rengi ayırıcı, lejantlı. Aralıkta tek hafta varsa alan yerine kart genişliğinde tek yatay yığılı çubuk, paylar lejantta (Adım 18j; önceden 56 px'lik dikey sütundu). Çok haftada her haftanın altında tarihi yazar; 8'den fazlaysa en yeniden geriye eşit aralıkla.
 
 ### Grafiklerden keşif (Adım 18i, ADR-079)
