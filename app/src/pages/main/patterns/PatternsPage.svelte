@@ -229,10 +229,16 @@ const weeklyOnly = $derived(thresholds != null && !thresholds.five_hour);
 const noPercent = $derived(heatmap?.metric === "percent" && heatmap.basis == null);
 const emptyHeat = $derived(heatmap != null && (heatmap.max_total ?? 0) <= 0);
 
-// Placeholders as tall as what replaces them, so loading moves nothing (Step 18d): the legend,
-// bars, axis, readout and note of `HourBars` and of `MixChart`.
-const PAIR_BODY = "192px";
-const MIX_BODY = "212px";
+// The cards under the heat map come in together with their data (open items sweep, after
+// Step 18d's placeholders): the threshold days card is as tall as its weeks, unknown before the
+// query, and grew over the cards below it. Inserted at once, nothing that was drawn moves. The
+// data is never dropped again, so a new range keeps the old cards until the new data lands.
+const settled = $derived(
+  (heatmap != null || failed.heat) &&
+    ((risk != null && thresholds != null) || failed.risk) &&
+    (mix != null || failed.mix),
+);
+// The capacity card loads after the others: its placeholder is as tall as the card (ADR-087).
 const CAPACITY_BODY = "300px";
 
 onMount(() => {
@@ -286,12 +292,11 @@ onMount(() => {
     {/if}
   </Card>
 
+  {#if settled}
   <div class="pair">
     <Card title={t("patterns-hours")}>
-      {#if !heatmap && failed.heat}
+      {#if !heatmap}
         <LoadError inline text={t("main-section-failed")} onretry={retry} />
-      {:else if !heatmap}
-        <Skeleton width="100%" height={PAIR_BODY} />
       {:else if noPercent || emptyHeat}
         <p class="note">{t(noPercent ? "patterns-percent-none" : "patterns-empty")}</p>
       {:else}
@@ -301,10 +306,8 @@ onMount(() => {
 
     <!-- Accounts without 5-hour windows get the weekly threshold days (ADR-077). -->
     <Card title={t(weeklyOnly ? "patterns-thresholds" : "patterns-risk")}>
-      {#if (!risk || !thresholds) && failed.risk}
+      {#if !risk || !thresholds}
         <LoadError inline text={t("main-section-failed")} onretry={retry} />
-      {:else if !risk || !thresholds}
-        <Skeleton width="100%" height={PAIR_BODY} />
       {:else if weeklyOnly}
         <ThresholdCard data={thresholds} />
       {:else}
@@ -322,10 +325,8 @@ onMount(() => {
         onchange={(m: MixScale) => apply({ mix: m })}
       />
     {/snippet}
-    {#if !mix && failed.mix}
+    {#if !mix}
       <LoadError inline text={t("main-section-failed")} onretry={retry} />
-    {:else if !mix}
-      <Skeleton width="100%" height={MIX_BODY} />
     {:else if mix.weeks.length === 0 || mix.weeks.every((w) => w.total <= 0)}
       <EmptyState title={t("patterns-empty")} />
     {:else}
@@ -342,6 +343,7 @@ onMount(() => {
       <CapacityCard history={capacity} limits={capLimits} onlimit={pickCapacity} busy={capBusy} />
     {/if}
   </Card>
+  {/if}
 </div>
 
 <style>
