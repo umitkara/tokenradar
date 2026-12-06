@@ -19,7 +19,7 @@ TokenRadar sits in the Windows tray and shows how much of your **Claude Code** 5
 
 - **Live limits in the tray.** A two-ring icon shows the weekly limit (outer ring) and the 5-hour window (inner ring). The tooltip has the exact numbers and reset times.
 - **Tray panel.** One click opens a small panel: both windows with their reset times, a projection of when a limit fills up, running sessions with their projects, and where every number comes from. Its **Details** view adds the pace against the time gone, the weekly time strip, a usage chart and each session's cost.
-- **Main window.** Overview, Windows, Sessions, Projects and Patterns pages: this week's pace against the same point of earlier weeks, every weekly window with its peak, change from the week before, top projects and kept summary, on which day of the week you usually cross 75, 90 and 100 %, each session's and project's share of your limits, a weekday × hour heat map and the model mix over time. Export to CSV or JSON. The window exists only while you use it.
+- **Main window.** Overview, Windows, Sessions, Projects and Patterns pages: this week's pace against the same point of earlier weeks, every weekly window with its peak, change from the week before, top projects and kept summary, on which day of the week you usually cross 75, 90 and 100 %, each session's and project's share of your limits, a weekday × hour heat map and the model mix over time. A **capacity history** per limit says whether the limit itself changed or your usage did, and breaks a faster week down into model mix, token mix, tokens per message and volume. Drag over a limit chart to see which sessions made a jump. Export to CSV or JSON. The window exists only while you use it.
 - **Notifications.** Thresholds you choose (75 %, 90 % and 100 % by default), a warning when the current pace fills a limit before it resets, a last warning before full, reset announcements and quiet hours. A **weekly summary** an hour after the weekly limit resets (peak, whether a limit filled up, API-equivalent cost, top project, change from the week before), and an optional daily one.
 - **Statusline bridge.** Claude Code's status line hands TokenRadar the exact `rate_limits` it gets from Anthropic, with no extra request (see below).
 - **Usage API, only with consent.** If you allow it, TokenRadar asks `api.anthropic.com` for your limit percentages every few minutes, the same request Claude Code makes.
@@ -42,7 +42,7 @@ TokenRadar sits in the Windows tray and shows how much of your **Claude Code** 5
 
 | Method | Command or file | Updates |
 |---|---|---|
-| winget | `winget install umitkara.TokenRadar` | built in, or `winget upgrade` |
+| winget | not yet: the package is waiting to be submitted to winget-pkgs | |
 | Scoop | `scoop bucket add tokenradar https://github.com/umitkara/tokenradar` then `scoop install tokenradar/tokenradar` | `scoop update` |
 | Installer | `TokenRadar_<version>_x64-setup.exe` from [Releases](https://github.com/umitkara/tokenradar/releases) | built in |
 | Portable | `TokenRadar_<version>_x64-portable.zip` from [Releases](https://github.com/umitkara/tokenradar/releases) | download the new zip |
@@ -53,7 +53,7 @@ TokenRadar sits in the Windows tray and shows how much of your **Claude Code** 5
 
 ### Why does SmartScreen warn me?
 
-The installer is not yet code-signed. Code-signing certificates cost money and a new open-source project has no reputation with Microsoft yet, so Windows shows "Windows protected your PC" for the first downloads. Click **More info** → **Run anyway** if the file came from this repository's Releases page and its checksum matches `SHA256SUMS.txt`. winget and Scoop installs usually do not show this warning. Signing through an open-source signing program is planned once the project matures.
+The installer is not yet code-signed. Code-signing certificates cost money and a new open-source project has no reputation with Microsoft yet, so Windows shows "Windows protected your PC" for the first downloads. Click **More info** → **Run anyway** if the file came from this repository's Releases page and its checksum matches `SHA256SUMS.txt`. Scoop installs usually do not show this warning. Signing through an open-source signing program is planned once the project matures.
 
 ## Statusline bridge
 

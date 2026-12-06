@@ -6,14 +6,29 @@ All notable changes to TokenRadar are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+Weekly focus and capacity: whether your limit shrank or your usage changed, and which week, session or hour it came from. The main window pages are linked, honest about how fresh and how certain their numbers are, and steady while they load.
+
 ### Changed
 
-- **Breaking:** JSON exports are now an object instead of a bare array: `{ "kind", "format": 2, "version", "generated_at", "range", "rows" }`. Scripts that read the array should read `rows`.
+- **Breaking:** JSON exports are now an object instead of a bare array: `{ "kind", "format": 2, "version", "generated_at", "range", "rows" }`. Scripts that read the array should read `rows`. This breaks compatibility in a patch release; it is the only breaking change.
 - Export on the Windows page follows the open tab: weekly cycles give one row per week, the list gives its windows. The export dialog says what it writes and how many rows.
 - Sessions: the "Duration" column is now **Active time**: the 5-minute slices with usage in the session or its subagents, each counted once. A session left open overnight no longer looks like hours of work. Sorting by it uses the new meaning; the first-to-last activity span is in the tooltip and the detail.
+- Settings are a page of the main window instead of a separate window. Links from the tray, the panel and the widget open the right section.
+- A session is counted in the project of the folder it started in, also when it later moved into a subfolder. Existing sessions move on the first start, which re-reads the transcripts once (about half a minute).
+- The tray tooltip and the widget write estimates below 10 with one decimal (`≈3.1%`), like the main window.
+- Every page shows how fresh its data is with a refresh button; low-confidence values are dimmed everywhere, and a section that fails to load says so with a retry instead of staying empty.
+- Pages keep their layout across window sizes and languages and while data loads; the cards under the Patterns heat map arrive together with their data.
+- Scrollbars and list row highlights follow the theme; the hovered row is visible in the light theme.
 
 ### Added
 
+- Patterns: a **Capacity history** card per limit (weekly, 5-hour, scoped) says whether the limit's capacity changed against the previous weeks, with a band for how certain that is. The window drawer **breaks a week down** into capacity, model mix, token mix, tokens per message and volume, so a faster week shows where it came from.
+- Weekly focus for accounts with only a weekly limit: the Overview's **week pace** chart compares this week with last week and the range of earlier weeks; Patterns lists **threshold days** (on which day each week crossed 75, 90 and 100 %); the Windows page has **weekly summaries** and a change column per week.
+- Limit charts: drag over a range to ask what made the jump; the answer names the sessions and projects behind it (≈), and the sessions list can be filtered to that span or to an hour of any day. Every chart answers hover, click and keyboard the same way.
+- Linked pages: a project opens its sessions, a window its sessions, a chart point its window. When the main window opens again, it returns to the last page with its tab, range and filters; a deep link or `tokenradar open` still wins.
+- Lists: a totals line, sortable headers with direction, a project export, and more in each detail (models, sources, first and last activity).
 - Sessions: the chart is now **Over time**. Under the cost bars it draws the main session's context size as a stepped line, each compaction (filled for automatic, hollow for `/compact`) and when each subagent ran. One tooltip reads all three for the same moment, also with the keyboard (←/→, Home/End). Clicking a subagent bar jumps to it in the list.
 - Projects: an **Activity** card shows cost or tokens per day (per week for ranges over 92 days) by model family; click a day to list only its sessions. A **Branches** card lists cost per git branch; click a branch to filter the sessions to it. Both filters are links (`span=`, `branch=`) and exports follow them.
 - Patterns: the heat map can be read with the keyboard (arrow keys, Home/End), and a cell opens the sessions of that weekday and hour. The model mix can show cost instead of share, and a week opens its weekly window.
@@ -22,6 +37,10 @@ All notable changes to TokenRadar are recorded here. The format follows
 - Exports: windows gain `confidence`, `stale` and `hit_at`; daily totals gain an estimated weekly share. Sessions gain `active_ms` and `requests`, projects gain `active_days` (new CSV columns come last).
 - Row menus on the Sessions and Projects lists (right click, the `⋯` button or Shift+F10): resume a session with `claude --resume` in a new terminal, open a terminal or the folder, copy the ID, the resume command or the path. The session and project pages have the same actions in a row under the title. Resume is unavailable while the session runs or after its transcript was deleted.
 - Sessions show their request count, cost per request, the thinking tokens inside the output and requests per model. Projects show active days, cost per session and when they were first seen.
+
+### Fixed
+
+- Updating while Claude Code runs the statusline no longer leaves the old CLI behind: the installer moves a running `tokenradar.exe` aside before copying the new one.
 
 ## [0.2.0] - 2026-11-21
 
@@ -97,6 +116,7 @@ The first public release: Claude Code's usage limits in the Windows tray.
 - Signed automatic updates from GitHub Releases: a daily check that can be turned off, installed only when you click "Install and restart".
 - English and Turkish UI.
 
-[Unreleased]: https://github.com/umitkara/tokenradar/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/umitkara/tokenradar/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/umitkara/tokenradar/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/umitkara/tokenradar/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/umitkara/tokenradar/releases/tag/v0.1.0
