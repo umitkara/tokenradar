@@ -4,8 +4,8 @@
   not a forecast; estimated weeks are left out and counted in a note.
 
   - One row per week, newest first, from the first closed week (no minimum). Each row is a 7-day
-    track with a lane per threshold and a labelled mark where it was crossed, then the same in
-    words. A week that crossed nothing says so with its peak; no row is drawn empty.
+    track with a lane per crossed threshold and a labelled mark where it was crossed, then the
+    same in words. A week that crossed nothing says so with its peak; no row is drawn empty.
   - A crossing right after a gap of more than 6 hours happened somewhere in it: the mark is
     hollow and the words say "by day N", never an exact moment.
   - From four measured weeks a sentence per threshold names its typical day (the backend's
@@ -20,7 +20,6 @@ import { hrefFor } from "../router";
 
 let { data }: { data: ThresholdDays } = $props();
 
-const THRESHOLDS = [75, 90, 100] as const;
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** Where in the week a crossing lies, 0–100 % of the track. */
@@ -89,24 +88,25 @@ function rowText(w: ThresholdWeek): string {
       <span role="columnheader" class="sr">{t("patterns-threshold-words")}</span>
     </div>
     {#each data.weeks as w (w.window_id)}
+      {@const crossed = [...w.crossings].sort((a, b) => a.threshold - b.threshold)}
       <div class="row" role="row">
         <span role="cell" class="week">
           <a href={hrefFor("windows", String(w.window_id))}>{shortDate(locale(), w.starts_at)}</a>
         </span>
-        <!-- A week that crossed nothing has one lane, not three empty ones (Step 18j). -->
-        <span role="cell" class="track" class:none={w.crossings.length === 0} aria-hidden="true">
-          {#each THRESHOLDS as level (level)}
-            {@const c = w.crossings.find((x) => x.threshold === level)}
+        <!-- A lane per threshold the week crossed, so no lane is drawn empty; a week that
+             crossed nothing keeps one empty lane for its day grid (Step 18j, open items sweep). -->
+        <span role="cell" class="track" style:--lanes={Math.max(1, crossed.length)} aria-hidden="true">
+          {#each crossed as c (c.threshold)}
             <span class="lane">
-              {#if c}
-                <span
-                  class="mark t{level}"
-                  class:gap={c.after_gap}
-                  style:left="{at(w, c)}%"
-                  title={markTip(c)}
-                >{level}</span>
-              {/if}
+              <span
+                class="mark t{c.threshold}"
+                class:gap={c.after_gap}
+                style:left="{at(w, c)}%"
+                title={markTip(c)}
+              >{c.threshold}</span>
             </span>
+          {:else}
+            <span class="lane"></span>
           {/each}
         </span>
         <span role="cell" class="words">{rowText(w)}</span>
@@ -169,23 +169,17 @@ function rowText(w: ThresholdWeek): string {
     color: var(--text-1);
     text-decoration: underline;
   }
-  /* Seven day cells behind three lanes, one per threshold, so marks never overlap. */
+  /* Seven day cells behind a lane per crossed threshold, so marks never overlap. */
   .track {
     position: relative;
     display: grid;
-    grid-template-rows: repeat(3, 12px);
+    grid-template-rows: repeat(var(--lanes), 12px);
     background: repeating-linear-gradient(
       to right,
       var(--stroke) 0 1px,
       transparent 1px calc(100% / 7)
     );
     border-inline-end: 1px solid var(--stroke);
-  }
-  .track.none {
-    grid-template-rows: 12px;
-  }
-  .track.none .lane:not(:first-child) {
-    display: none;
   }
   .lane {
     position: relative;
