@@ -2330,3 +2330,36 @@
   - Çarpanları şimdi değiştirmek: beş haftalık veriyle öğrenilmiş bir çarpan, tablodakinden daha güvenilir değildir; yanlış çıkarsa bütün geçmiş atıflar yeniden hesaplanır.
   - Çarpanları kalibrasyonda sürekli öğrenmek: `k`, `α` ve çarpanlar aynı gözlemleri paylaşır ve birbirine karışır; kullanımın çoğu tek ailedeyken belirlenemez.
   - Bulguyu yazmamak: kapasite geçmişindeki eğilimin nedeni sonraki oturumlarda yeniden aranırdı.
+
+### ADR-087 — Kapasite geçmişi ve yoğunluk ayrıştırması: tanım, bant, hüküm, zincir
+
+**Durum:** Kabul edildi (2026-12-06, Adım 18n başı). Kullanıcı kararı: adım dosyasındaki 13 öneri kabul edildi. Hüküm eşikleri, `α` kaynağı ve başka yüzeylerin payı ayrıca soruldu; kullanıcı önerilen seçenekleri seçti.
+
+- **Bağlam:**
+  - "Limitim daha hızlı doldu" şikâyeti iki ayrı soruyu karıştırır: limitin %1'i daha az kullanıma mı karşılık geliyor (kapasite), yoksa aynı mesaj daha mı pahalıydı (yoğunluk)?
+  - Ön keşif (2026-12-06) kapasitenin pencere başına ±%2–4 bantla ölçülebildiğini, haftadan haftaya oynayanın ise yoğunluk olduğunu gösterdi. ADR-086'daki olası formül hatası ölçülen kapasiteye %10'a yakın yapay bir kayma ekleyebilir.
+  - Saklanan `k` geçmişi komşu haftalarla aynı gözlemleri paylaşır; tahmini pencerelerin tepe değerleri `k`'den türetilir. İkisi de bağımsız bir kapasite ölçümü değildir.
+- **Karar:**
+  - **Kapasite:** keskin kenarlar arasındaki aralıklarda `Σ α_f·C_f / ΣΔp`, toplamların oranı. Maliyet `usage_5m`'den gelir. Kapsamlı limit yalnızca kendi ailesini sayar ve `α` kullanmaz.
+  - **`α` kaynağı:** her limit kendi kalibrasyonunun `α`'sını kullanır. Yoksa haftalık limitinki, o da yoksa bütün ağırlıklar 1 olur ve sonuç düşük güven işareti taşır. Bir limitin bütün dönemleri aynı `α` ile hesaplanır.
+  - **Dönem:** haftalık ve kapsamlı limitte pencerenin kendisi. 5 saatlik limitte haftalık pencereye hizalı 7 gün, haftalık penceresi olmayan hesapta yerel takvim haftası.
+  - **Bant:** 12 saatlik bloklarla jackknife. Rastgele sayı yoktur.
+  - **Yeterlilik:** en az 20 puan ve 3 farklı gün. Yetmezse son 4 dönem havuzlanır. Tahmini pencereler hiçbir hesaba girmez.
+  - **Hüküm:** son dönem, önceki en çok 4 dönemin ortancasıyla karşılaştırılır. Fark %10'un altındaysa "değişmedi"dir. %15'in üstündeyse ve bantlar örtüşmüyorsa "değişti"dir. Geri kalan her durum "söylenemez"dir ve nedeni yazılır: kullanım az, yeterli geçmiş yok ya da fark belirsiz.
+  - **Kırılma:** plan değişikliği referansı keser. Kalkmış bir limitin geçmişi "artık yok" notuyla okunur kalır.
+  - **Başka yüzeyler:** kapasite düzeltilmez. Pay 5 puanı aşarsa "başka yüzeyler kapasiteyi düşük gösterebilir" notu çıkar.
+  - **Yoğunluk zinciri:** `puan / mesaj = (1 / kapasite) × model karışımı × token türü karışımı × mesaj başına token`, LMDI ile ayrıştırılır, artık terim kalmaz.
+    - Token türü halkası maliyetin taban maliyete oranıdır. Taban maliyette her token kendi modelinin girdi fiyatıyla sayılır.
+    - Model karışımı halkası `α` ağırlığını ve taban fiyatı birlikte taşır.
+    - Hacim ayrı satırdadır. Sıfır bileşenlerde `L(x, 0) = 0` sınırı kullanılır.
+  - **Gösterim ve saklama:** birincil sayı görelidir ("önceki haftalara göre %±N"). Mutlak değer ayrıntıda durur. Her değer `≈` taşır. Sonuçlar sorgu anında hesaplanır ve şema değişmez.
+  - **5 saatlik limit gerçek veride doğrulanmadı:** kullanıcının hesabında bu pencere yok (ADR-041). Bu limitin davranışı yalnızca sentetik senaryolarla sınanır.
+- **Bedel:**
+  - Eşik formül hatasına göre geniştir. %10–15 arasındaki gerçek bir değişim "fark belirsiz" kalır.
+  - 5 saatlik limitin haftalık havuzu yoğun saat etkisini gizler. Kullanım saatleri haftadan haftaya kayarsa bu etki kapasite değişimi gibi görünebilir.
+  - Başka yüzeylerin kullanımı kapasiteyi düşük gösterebilir. Uygulama bunu düzeltmez, yalnızca not düşer.
+- **Alternatifler:**
+  - Tek eşik (%12) ya da yalnızca bant örtüşmesi: eşik çevresinde hüküm titrer ya da formül kayması yüzünden yanlış "değişti" hükmü verilir.
+  - Her limitte haftalık `α`: 5 saatlik limit modelleri farklı ağırlıklandırıyorsa o limitin kapasitesi bozulur.
+  - Yüzey payıyla düzeltmek: `surface_breakdown` geçmiş haftalar için güvenilir olmayabilir. Bir tahmin başka bir tahminle düzeltilmiş olur.
+  - Saklanan `k` geçmişini göstermek: dönemler bağımsız olmaz ve gerçek kapasite değişimleri yumuşatılır.

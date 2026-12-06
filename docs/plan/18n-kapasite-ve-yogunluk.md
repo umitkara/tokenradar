@@ -32,15 +32,16 @@
 - **Dışarıda kalanlar (onaylandı):** kapasite değişimi bildirimi; tepsi, panel ve widget; Genel Bakış'ta yeni kart; oturum ya da proje düzeyinde ayrıştırma; başkalarıyla karşılaştırma ya da paylaşım; çoklu hesap arayüzü.
 - Formül bulgusu şimdiden ADR'ye yazılır (ADR-086), kesin kişisel sayılar olmadan.
 
-## Önerilen kararlar (kullanıcı onayı bekliyor)
+## Adımın başında kararlaştırılanlar (2026-12-06, ADR-087)
 
-Aşağıdakiler asistanın önerileridir. Adımın başında kullanıcıya sorulur; cevaplar yukarıdaki bölüme taşınır ve adımın ADR'si yazılır.
+Aşağıdakiler asistanın önerileriydi. Kullanıcı adımın başında sorulan dört soruda önerilen seçenekleri seçti. 7. madde ilk önerinin yerine kullanıcının seçtiği hâlidir. 1. maddedeki `α` kaynağı ve 9. maddedeki taban fiyat ayrımı bu turda eklendi.
 
 1. **Kapasitenin tanımı.** Bir dönemin kapasitesi, keskin kenarlar arasındaki ağırlıklı maliyetin aynı aralıklardaki puan farkına oranıdır: `Σ α_f·C_f / ΣΔp`.
    - Aralık oranlarının medyanı değil toplamların oranı kullanılır: iç kenarların zamanlama gürültüsü birbirini götürür.
    - `α` bütün dönemler için aynıdır (geçerli kalibrasyonun değeri); yoksa dönemler karşılaştırılamaz. Kalibrasyon sürümü değişince geçmiş yeniden hesaplanır.
    - Kapsamlı limit yalnızca kendi ailesinin maliyetini sayar ve `α` kullanmaz (ADR-061 ile aynı).
    - Maliyet `usage_5m`'den gelir: ham olaylar saklama süresinden sonra silinir, 5 dakikalık dilim hatası 20 puanlık bir farkta önemsizdir.
+   - **`α` kaynağı.** Her limit kendi kalibrasyonunun `α`'sını kullanır. Yoksa haftalık limitinki kullanılır, o da yoksa bütün ağırlıklar 1 olur ve sonuç düşük güven işareti taşır. Bir limitin bütün dönemleri aynı `α` ile hesaplanır.
 2. **Dönem.**
    - Haftalık ve kapsamlı limitte dönem pencerenin kendisidir.
    - 5 saatlik limitte dönem, haftalık pencerenin sınırlarına hizalı 7 gündür; içindeki bütün 5 saatlik pencerelerin aralıkları toplanır. Haftalık penceresi olmayan hesapta yerel takvim haftası kullanılır.
@@ -55,10 +56,11 @@ Aşağıdakiler asistanın önerileridir. Adımın başında kullanıcıya sorul
    - Arada kalırsa, karşılaştırılacak dönem 2'den azsa ya da havuz da yetmiyorsa: **"söylenemez"**, nedeniyle ("kullanım az", "yeterli geçmiş yok", "fark belirsiz").
    - Eşik bandın değil formül hatasının büyüklüğünden gelir (ADR-086): keşifte bant ±%2–4, formülden gelen yapay kayma ise %10'a yakındı.
 6. **Karşılaştırma kırılma noktalarını aşmaz.** Plan değişikliği bir kırılmadır; öncesi referansa girmez. Bir limitin hesaptan kalkması (5 saatlik pencere gibi) o limitin geçmişini bitirir; geçmiş "bu limit artık yok" notuyla okunur kalır. Fiyat tablosu değişince olaylar zaten yeniden fiyatlanır (ADR-057).
-7. **Başka yüzeylerin payı.** `surface_breakdown`'da `claude_code` dışı pay haftada 5 puanı aşarsa haftalık limitin kapasitesi bu payla düzeltilir ve `≈` yanında "başka yüzeyler dahil" notu taşır. 5 saatlik limit için yüzey kırılımı yoktur; hüküm metni bunu söyler.
+7. **Başka yüzeylerin payı.** Kapasite bu payla düzeltilmez. `surface_breakdown`'da `claude_code` dışı pay 5 puanı aşarsa kapasite "başka yüzeyler kapasiteyi düşük gösterebilir" notunu taşır. Gerekçe: `surface_breakdown` geçmiş haftaların payını güvenilir biçimde tutmayabilir; bir tahmini başka bir tahminle düzeltmek dürüst olmaz. 5 saatlik limit için yüzey kırılımı yoktur; hüküm metni bunu söyler.
 8. **Gösterim görelidir.** Birincil sayı "önceki haftalara göre %±N"dir. Mutlak değer ("%1 ≈ $X, API karşılığı") ayrıntıda durur; her ikisi de `≈` taşır.
 9. **Yoğunluk zinciri.** `puan / mesaj = (1 / kapasite) × model karışımı × token türü karışımı × mesaj başına token`.
    - Ayrıştırma logaritmik ortalama (LMDI) ile yapılır: parçalar toplamı farkın tamamını verir, artık terim kalmaz.
+   - **Taban fiyat model karışımına aittir.** $/token, modelin girdi fiyatını da içerir. Token türü halkası bu yüzden maliyetin, her tokenin kendi modelinin girdi fiyatıyla sayıldığı tabana oranıdır. Model karışımı halkası `α` ağırlığını ve taban fiyatı birlikte taşır. Böylece Opus'tan Sonnet'e kayış token türü halkasına sızmaz.
    - Token türü karışımı kendi içinde açılır: çıktı, cache okuma, 5 dakikalık ve 1 saatlik cache yazımı.
    - Hacim (mesaj sayısı, etkin saat) ayrı satırdır; zincire katılmaz.
    - "Puan" haftalık limitte haftanın tepesidir, 5 saatlik limitte haftadaki pencerelerin toplam puanıdır.
