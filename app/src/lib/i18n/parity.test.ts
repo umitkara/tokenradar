@@ -38,7 +38,7 @@ function messages(locale: string, file: string): Map<string, string[]> {
     out.set(message.id, [...vars].sort());
   }
   // The parser skips broken entries silently; every `id =` line must have produced a message.
-  const ids = source.match(/^[a-z][a-z0-9-]*(?=\s*=)/gm) ?? [];
+  const ids: string[] = source.match(/^[a-z][a-z0-9-]*(?=\s*=)/gm) ?? [];
   expect([...out.keys()].sort(), `${locale}/${file} has entries that do not parse`).toEqual(
     [...new Set(ids)].sort(),
   );
