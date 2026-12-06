@@ -2306,3 +2306,27 @@
   - Panelin bütün yerini baştan ayırmak: kayma olmazdı, ama Genel Bakış'ta çoğu zaman 200 px'e yakın boş alan kalırdı.
   - Klavye imlecini örnekten örneğe oynatmak: okumalar düzensiz geldiği için adım boyu öngörülemezdi.
   - Reset'i geçen seçimi reset'te kırpmak ya da farkı hiç yazmamak: bir haftanın son gününü ve yeni haftanın ilk saatlerini birlikte incelemeyi engellerdi.
+
+### ADR-086 — Limit, cache okumalarını fiyat tablosundan farklı sayıyor olabilir: bulgu kaydedilir, formül şimdilik değişmez
+
+**Durum:** Kabul edildi (2026-12-06, Adım 18n planlaması). Kullanıcı kararı: bulgu şimdiden yazılır, formül düzeltmesi veri birikene kadar ertelenir.
+
+- **Bağlam:**
+  - Ağırlıklı maliyet (mimari §9.1) API fiyat tablosunun çarpanlarını kullanır: cache okuma 0,05 (Fable'da 0,025), 5 dakikalık yazım 1,25, 1 saatlik yazım 2,0. Kalibrasyon (ADR-061) bu maliyetin üstüne yalnızca `k` ve aile ağırlıklarını (`α`) öğrenir; token türlerinin çarpanlarını sınamaz.
+  - Adım 18n için gerçek veride salt okunur bir keşif yapıldı (2026-12-06). Kapasite pencere başına toplamların oranıyla hesaplandığında, ölçülen haftalar boyunca küçük ama tek yönlü bir kayma görüldü. Aynı haftalarda cache isabeti ve mesaj başına bağlam da tek yönde değişmişti.
+  - Çarpanlar bir ızgarada denendi. Cache okumalarını tablodaki çarpanın kabaca yarısıyla saymak artıkları küçülttü ve haftalar arası kapasite yayılımını kabaca yarıya indirdi. Yeniden örneklemelerin büyük çoğunluğu aynı yönü seçti. 1 saatlik yazım için 2,0'ın altı da tercih edildi, ama daha zayıf.
+  - Aynı düzeltmeyle Fable'ın ağırlığı 2'ye yaklaşıyor. Fable'ın bugünkü ağırlığının bir kısmı, tabloda cache okuma çarpanının öbür ailelerin yarısı olmasından geliyor olabilir.
+  - Veri azdır: beşe yakın ölçülmüş hafta, tek hesap, tek plan, kaba bir ızgara. Bulgu bir işarettir, ölçüm değildir.
+- **Karar:**
+  - **Formül değişmez.** Maliyet, kalibrasyon ve atıf bugünkü çarpanlarla çalışmaya devam eder.
+  - **Yeniden değerlendirme koşulu:** en az 10 ölçülmüş haftalık pencere. O zaman ayrı bir adımda token türü çarpanları yeniden sınanır; sonuç ADR-061'i değiştirecekse yeni bir ADR yazılır.
+  - **O zamana kadar kapasite hükmü temkinlidir (Adım 18n).** "Kapasite değişti" demek için eşik, örnekleme bandından değil bu olası formül hatasından türetilir (%10–15). Eşik, formül sınanmadan daraltılmaz.
+  - **Kalibrasyonda aralıkların birleştirilmesi** (en az 3 puanlık parçalar göreli sapmayı kabaca yarıya indiriyor, `α` daha kararlı çıkıyor) aynı adıma bırakılır.
+  - Keşfin kesin sayıları belgelere yazılmaz; kopya ve betikler git dışındadır.
+- **Bedel:**
+  - Kapasite geçmişi, cache isabeti ya da yazım payı kaydığında gerçek olmayan küçük bir eğilim gösterebilir. %10'un altındaki gerçek bir kapasite değişimi "değişmedi" diye okunur.
+  - Öngörü ve atıf, token karışımı belirgin değişen haftalarda birkaç puan sapabilir.
+- **Alternatifler:**
+  - Çarpanları şimdi değiştirmek: beş haftalık veriyle öğrenilmiş bir çarpan, tablodakinden daha güvenilir değildir; yanlış çıkarsa bütün geçmiş atıflar yeniden hesaplanır.
+  - Çarpanları kalibrasyonda sürekli öğrenmek: `k`, `α` ve çarpanlar aynı gözlemleri paylaşır ve birbirine karışır; kullanımın çoğu tek ailedeyken belirlenemez.
+  - Bulguyu yazmamak: kapasite geçmişindeki eğilimin nedeni sonraki oturumlarda yeniden aranırdı.
