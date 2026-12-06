@@ -2411,7 +2411,7 @@
 
 ### ADR-089 — Oturum, başladığı klasörün projesine sayılır
 
-**Durum:** Kabul edildi (2026-12-06, açık işler taraması). Kullanıcı kararı: "Düzelt". Uygulama seçimleri (aşağıda "Uygulamada seçilenler") onay bekliyor.
+**Durum:** Kabul edildi (2026-12-06, açık işler taraması). Kullanıcı kararı: "Düzelt". Kullanıcı "Uygulamada seçilenler" maddelerini de aynı gün onayladı.
 
 - **Bağlam:**
   - Proje kimliği kayıtlardaki `cwd`'dir (data-sources.md S3, tuzak 5). İndeksleyici bir dosyanın projesini, okuduğu ilk parçadaki ilk kullanım kaydının `cwd`'sinden alıyordu.
@@ -2423,7 +2423,7 @@
   - Kodlama Claude Code'unkiyle aynıdır: ASCII harf ve rakam dışındaki her karakter `-` olur, UTF-16 birimi başına bir tane.
   - Hiçbir klasör eşleşmezse (Claude Code'un kısalttığı uzun bir ad gibi) eskisi gibi `cwd`'nin kendisi kullanılır.
   - Göç 8, canlı bütün dosyaları baştan okutur (göç 2, 4 ve 5'teki kalıp). Etkilenen oturumlar başladıkları projeye taşınır.
-- **Uygulamada seçilenler (onay bekliyor):**
+- **Uygulamada seçilenler (kullanıcı onayladı):**
   - Boşalan alt klasör projeleri tabloda kalır. Listeler kullanımdan başladığı için onları göstermez.
   - Oturumlar sayfasının proje seçicisi (`project_choices`) artık oturumu olmayan projeleri göstermez. Önceden bunlar listenin sonunda duruyordu; seçilince boş bir liste açılıyordu.
 - **Bedel:**
