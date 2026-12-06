@@ -447,7 +447,7 @@ function change() {
       </div>
     </Card>
 
-    <Card title={t("gallery-sessions")}>
+    <Card title={t("gallery-session-rows")}>
       <div class="stack">
         {#each sessions as s (s.session_id)}
           <SessionRow session={s} />

@@ -42,6 +42,9 @@ function messages(locale: string, file: string): Map<string, string[]> {
   expect([...out.keys()].sort(), `${locale}/${file} has entries that do not parse`).toEqual(
     [...new Set(ids)].sort(),
   );
+  // A second definition is dropped by the bundle (first wins) and logged as an error at runtime.
+  const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
+  expect(repeated, `${locale}/${file} defines a message twice`).toEqual([]);
   return out;
 }
 
@@ -58,6 +61,22 @@ describe("locale parity", () => {
       for (const [id, vars] of en) expect(tr.get(id), `${file}/${id}`).toEqual(vars);
     });
   }
+
+  // Pages merge several domains into one bundle, so an id may live in only one of them. The
+  // Rust-only domains (crates/tokenradar-i18n) get bundles of their own and may repeat ids.
+  const RUST_ONLY = new Set(["cli.ftl", "export.ftl", "tray.ftl"]);
+  it("no message id is defined in two frontend files", () => {
+    const owner = new Map<string, string>();
+    const clashes: string[] = [];
+    for (const file of files("en").filter((f) => !RUST_ONLY.has(f))) {
+      for (const id of messages("en", file).keys()) {
+        const first = owner.get(id);
+        if (first) clashes.push(`${id}: ${first}, ${file}`);
+        else owner.set(id, file);
+      }
+    }
+    expect(clashes).toEqual([]);
+  });
 });
 
 describe("Turkish case mapping", () => {
