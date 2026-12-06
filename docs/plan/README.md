@@ -21,6 +21,7 @@
 
 > Devir notlarından kalan, kullanıcının elle denemesi gereken maddeler tek listede: [elle-kontrol-listesi.md](elle-kontrol-listesi.md).
 > Zaman ya da veri bekleyen işler, tetikleyicileriyle: [bekleyenler.md](bekleyenler.md).
+> **v0.2.1 yayınlandı (2026-12-06):** 18c–18n ve açık işler taraması. Etiket ilk koşuda CI'nın bağımlılık denetimi düştüğü için bağımlılık güncellemesinden sonra yeni commit'e taşındı; Scoop manifesti güncellendi. winget PR'ı hâlâ açık.
 
 **Durum işaretleri:** ⬜ başlanmadı · 🟨 sürüyor · ✅ tamamlandı · ⛔ engellendi
 
