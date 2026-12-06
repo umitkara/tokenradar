@@ -41,6 +41,7 @@ Weekly focus and capacity: whether your limit shrank or your usage changed, and 
 ### Fixed
 
 - Updating while Claude Code runs the statusline no longer leaves the old CLI behind: the installer moves a running `tokenradar.exe` aside before copying the new one.
+- Dependencies: `url` 2.5.9 and `cookie` 0.18.3 for security advisories RUSTSEC-2026-0592 and RUSTSEC-2026-0594. Neither reached TokenRadar: it only fetches two fixed hosts and never forks.
 
 ## [0.2.0] - 2026-11-21
 
