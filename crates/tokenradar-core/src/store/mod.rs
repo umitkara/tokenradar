@@ -17,6 +17,7 @@ mod index;
 mod kv;
 mod migrate;
 mod notifications;
+mod plans;
 mod reprice;
 mod retention;
 mod snapshots;
@@ -35,6 +36,7 @@ pub use attribution::{AttributionRun, StoredAttribution};
 pub use digests::StoredDigest;
 pub use events::UpsertStats;
 pub use index::{CompactCounts, IndexBatch, SourceFileState};
+pub use plans::PlanMark;
 pub use reprice::RepriceStats;
 pub use retention::{PruneStats, RETENTION_INTERVAL_MS};
 pub use stats::AccountStats;
@@ -307,6 +309,11 @@ impl Store {
         self.read(|c| kv::get(c, key))
     }
 
+    /// The account's recorded plan changes, oldest first (Step 18n).
+    pub fn plan_history(&self, account: AccountId) -> Result<Vec<PlanMark>> {
+        self.read(|c| plans::history(c, account))
+    }
+
     /// Names of the models the account used at or after `since`.
     pub fn models_used_since(&self, account: AccountId, since: Timestamp) -> Result<Vec<String>> {
         self.read(|c| catalog::models_used_since(c, account, since))
@@ -503,6 +510,17 @@ impl Writer {
         digest: StoredDigest,
     ) -> Result<bool> {
         self.call(move |conn| digests::insert(conn, account, period, &digest))
+    }
+
+    /// Records the plan read from `.credentials.json` when it changed; returns whether it did.
+    pub fn record_plan(
+        &self,
+        account: AccountId,
+        plan: Option<String>,
+        tier: Option<String>,
+        at: Timestamp,
+    ) -> Result<bool> {
+        self.call(move |conn| plans::record(conn, account, plan.as_deref(), tier.as_deref(), at))
     }
 
     pub fn kv_set(&self, key: String, value: String) -> Result<()> {

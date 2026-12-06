@@ -598,12 +598,25 @@ fn register_account(store: &Store, desc: &AccountDescriptor) -> Result<AccountMe
         tier: plan.rate_limit_tier.clone(),
         environment: "native".into(),
     })?;
+    record_plan(store, id, &plan);
     Ok(AccountMeta {
         id,
         label: desc.label.clone(),
         plan: plan.subscription_type,
         tier: plan.rate_limit_tier,
     })
+}
+
+/// Remembers a plan change for the capacity history (Step 18n); a failure only loses the mark.
+fn record_plan(store: &Store, account: AccountId, plan: &credentials::PlanInfo) {
+    if let Err(error) = store.writer().record_plan(
+        account,
+        plan.subscription_type.clone(),
+        plan.rate_limit_tier.clone(),
+        Timestamp::now(),
+    ) {
+        tracing::warn!(%error, "could not record the plan");
+    }
 }
 
 /// Starts `core-api-<account>`. It idles on its channel until consent and a due request.
@@ -1454,6 +1467,7 @@ impl LimitsCtx {
                 if let Some(p) = self.pollers.iter().find(|p| p.account == account) {
                     let _ = p.tx.send(PollerMsg::CredentialsChanged);
                     let plan = credentials::read_plan(&p.config_dir).unwrap_or_default();
+                    record_plan(&self.store, account, &plan);
                     self.engine
                         .set_plan(account, plan.subscription_type, plan.rate_limit_tier);
                 }

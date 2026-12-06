@@ -12,6 +12,7 @@
 //!   cursors stay in UTC.
 
 mod activity;
+mod capacity;
 mod cycles;
 mod digest;
 mod explain;
@@ -43,6 +44,11 @@ use crate::store::StoreError;
 pub use activity::{
     ActivityBar, ActivityStack, ActivityStep, BranchRow, OtherBranches, ProjectActivity,
     ProjectBranches, project_activity, project_branches,
+};
+pub use capacity::{
+    AlphaSource, CHANGED_ABOVE, CapacityBand, CapacityHistory, CapacityLimit, CapacityPeriod,
+    CapacityVerdict, HISTORY_PERIODS, MIN_DAYS, MIN_POINTS, POOL, PeriodStatus, UNCHANGED_BELOW,
+    UnknownReason, Verdict, capacity_history, capacity_limits,
 };
 pub use cycles::{
     CycleDay, CycleProject, CycleRow, ScopedPeak, StripDay, StripSegment, StripSession,

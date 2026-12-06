@@ -11,6 +11,7 @@ use crate::domain::{
 };
 use crate::store::Store;
 
+mod capacity;
 mod weekly;
 
 const MIN: i64 = 60_000;
