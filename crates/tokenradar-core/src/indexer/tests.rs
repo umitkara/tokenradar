@@ -650,3 +650,38 @@ fn session_attrs_keep_distinct_cwds_efforts_and_fast_mode() {
     env.scan();
     assert_eq!(read(&env), expected);
 }
+
+#[test]
+fn a_session_that_moved_into_a_subfolder_stays_in_its_starting_project() {
+    const F1: &str = "0d4e0000-0000-4000-8000-00000000f001";
+    let env = Env::new();
+    // Claude Code names the directory after the folder the session started in.
+    let path = env.path(&format!("D--work-orbit/{F1}.jsonl"));
+    fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+    // `cwd` values as they appear in JSON: backslashes escaped.
+    let api = r"D:\\work\\orbit\\api";
+    let first = attr_line("1", "2026-10-20T11:00:00.000Z", api, None, "standard");
+    fs::write(&path, first + "\n").expect("write");
+    let project = |env: &Env| {
+        session(&summarize(&env.store), F1)
+            .project
+            .clone()
+            .expect("project")
+    };
+    env.scan();
+    let started = (r"D:\work\orbit".to_owned(), "orbit".to_owned());
+    assert_eq!(
+        project(&env),
+        started,
+        "the first answer came from a subfolder"
+    );
+
+    // Read incrementally, an appended chunk starts with a deeper cwd: the project holds.
+    let deep = r"D:\\work\\orbit\\api\\src";
+    append(
+        &path,
+        &(attr_line("2", "2026-10-20T11:05:00.000Z", deep, None, "standard") + "\n"),
+    );
+    env.scan();
+    assert_eq!(project(&env), started);
+}

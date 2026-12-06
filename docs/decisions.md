@@ -2404,3 +2404,27 @@
 - **Alternatifler:**
   - Bütçeyi yükseltmek: sınırın gerekçesi başlangıç ve gezinme süresidir. Kullanılmayan dili saymak bu gerekçeye girmez.
   - Başka sayfaları tembelleştirmek: toplamı düşürmez, yalnızca ilk yüklemeyi düşürür.
+
+### ADR-089 — Oturum, başladığı klasörün projesine sayılır
+
+**Durum:** Kabul edildi (2026-12-06, açık işler taraması). Kullanıcı kararı: "Düzelt". Uygulama seçimleri (aşağıda "Uygulamada seçilenler") onay bekliyor.
+
+- **Bağlam:**
+  - Proje kimliği kayıtlardaki `cwd`'dir (data-sources.md S3, tuzak 5). İndeksleyici bir dosyanın projesini, okuduğu ilk parçadaki ilk kullanım kaydının `cwd`'sinden alıyordu.
+  - Claude Code transcript'i, oturumun **başladığı** klasörün adıyla kodlanmış `projects/<dizin>` altına yazar. Oturum ilk yanıttan önce bir alt klasöre geçtiyse ilk `cwd` o alt klasördür ve oturum alt klasörün projesine düşer.
+  - Artımlı okumada da aynı sorun vardı: eklenen satırların ilk parçası, oturumun o anki `cwd`'siyle projeyi yeniden belirliyordu.
+  - Gerçek veride salt-okunur bir yoklama (sayılar git dışında): ana transcript'lerin büyük çoğunluğunda ilk `cwd`'nin kodlaması dizin adıyla birebir aynı, birkaçında yalnızca bir üst klasör eşleşiyor, hiç eşleşmeyen yok.
+- **Karar:**
+  - Proje, ilk `cwd` ile onun üst klasörlerinden, kodlaması dizin adına eşit olan **en derin** klasördür (`ProjectKey::from_session`). Karşılaştırma büyük-küçük harfe duyarsızdır.
+  - Kodlama Claude Code'unkiyle aynıdır: ASCII harf ve rakam dışındaki her karakter `-` olur, UTF-16 birimi başına bir tane.
+  - Hiçbir klasör eşleşmezse (Claude Code'un kısalttığı uzun bir ad gibi) eskisi gibi `cwd`'nin kendisi kullanılır.
+  - Göç 8, canlı bütün dosyaları baştan okutur (göç 2, 4 ve 5'teki kalıp). Etkilenen oturumlar başladıkları projeye taşınır.
+- **Uygulamada seçilenler (onay bekliyor):**
+  - Boşalan alt klasör projeleri tabloda kalır. Listeler kullanımdan başladığı için onları göstermez.
+  - Oturumlar sayfasının proje seçicisi (`project_choices`) artık oturumu olmayan projeleri göstermez. Önceden bunlar listenin sonunda duruyordu; seçilince boş bir liste açılıyordu.
+- **Bedel:**
+  - Göçten sonraki ilk açılış tam bir yeniden indeksleme yapar (gerçek veride önceki göçlerde ≈ 28 s).
+  - Bilerek başka bir klasörde, üst klasörü olmayan bir yerde süren bir oturum hâlâ ilk `cwd`'sine sayılır; bu durumda dizin adı hiçbir ataya uymaz.
+- **Alternatifler:**
+  - Bütün `cwd`'ler arasında en eskisini almak: ilk kullanım kaydından önce `cwd` yazılmadığı için başlangıç klasörünü her zaman görmez.
+  - Dizin adını çözmek: kodlama kayıplıdır, geri çevrilemez.

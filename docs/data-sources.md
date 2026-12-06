@@ -202,7 +202,7 @@ Yanıtta `ratelimit` veya `retry-after` başlığı gözlemlenmedi.
 **Dizin yapısı:**
 ```
 projects/
-  D--Projects-Araclar-aktif-TokenRadar/            # cwd'nin kayıplı kodlaması (":" "\" "/" → "-")
+  D--Projects-Araclar-aktif-TokenRadar/            # cwd'nin kayıplı kodlaması (harf ve rakam dışındaki her karakter → "-")
     <sessionId>.jsonl                            # ana oturum (dosya adı = sessionId)
     <sessionId>/subagents/agent-<id>.jsonl          # o oturumun subagent'ları (isSidechain: true)
     <sessionId>/tool-results/…                       # büyük araç çıktıları (indekslenmez)
@@ -248,7 +248,7 @@ projects/
 2. **Tekrarlar her zaman aynı değil:** Bazı tekrarlarda `usage` **kısmidir** (streaming ara durumu, `iterations: []`). Tekilleştirme kuralı: anahtar başına **`output_tokens` değeri en büyük olan kayıt** kazanır. "İlk kaydı tut" yaklaşımı yanlıştır. Eşitlikte aynı oturum içinde son görülen satır kazanır. Farklı oturumlar arasında ise sıra bağımsız bir kural uygulanır: önce ana oturum, sonra küçük `uuid` (ADR-026).
 3. **Satır boyutu:** Tek bir satır onlarca KB olabilir (thinking imzaları, araç çıktıları). Tam parse pahalı olduğu için önce `memchr` ile `"usage"` ön filtresi uygulanır, ardından yalnızca gereken alanlar seçici deserialize edilir (`serde` + `IgnoredAny`; `content` asla materyalize edilmez).
 4. **Subagent'lar:** `subagents/agent-*.jsonl` dosyalarında `isSidechain: true` bulunur. Dosyanın üst dizini ana oturumun id'sidir. Oturum toplamları hesaplanırken **subagent tüketimi ana oturuma eklenir** ve ağaç yapısı korunur. Adım 04'te doğrulandı: subagent dosyalarındaki satırların %100'ünde `sessionId` üst dizin adına (ana oturuma), `agentId` ise dosya adındaki `<id>`'ye eşit.
-5. **Proje kimliği:** Dizin adı (`D--Projects-…`) kayıplı bir kodlamadır. Proje kimliği olarak kayıtlardaki **`cwd`** kullanılır (normalize edilmiş, büyük-küçük harf duyarsız Windows yolu). Dizin adı yalnızca yedek kaynak.
+5. **Proje kimliği:** Dizin adı (`D--Projects-…`) kayıplı bir kodlamadır. Proje kimliği olarak kayıtlardaki **`cwd`** kullanılır (normalize edilmiş, büyük-küçük harf duyarsız Windows yolu). Dizin adı yalnızca yedek kaynak. Dizin adı oturumun **başladığı** klasörü kodlar; oturum ilk yanıttan önce bir alt klasöre geçtiyse ilk `cwd` o alt klasördür. Bu yüzden proje, ilk `cwd` ve üst klasörlerinden kodlaması dizin adına eşit olan en derin klasördür (ADR-089). Kodlama: ASCII harf ve rakam dışındaki her karakter `-` olur.
 6. **Yarım satırlar:** Dosyaya yazılmakta olan son satır yarım olabilir. Offset yalnızca `\n` ile biten tam satırların sonuna ilerletilir.
 7. **Kesme ve silme:** Dosya küçülürse (truncate) veya silinirse offset sıfırlanır ve dosya yeniden işlenir. Tekilleştirme sayesinde bu idempotent kalır. Claude Code'un sildiği dosyaların agregasyonları **bizde kalır**.
 8. **Fiyatlandırmayı etkileyen alanlar:** `speed` (fast mode, `"fast"` değeri olası), `service_tier`, `cache_creation.ephemeral_1h` ve `ephemeral_5m` ayrımı. Ağırlıklı token hesabında hepsi kullanılır.

@@ -535,7 +535,8 @@ impl Indexer {
 
         if !state.project_known[job] {
             let key = match &chunk.cwd {
-                Some(cwd) => ProjectKey::from_cwd(cwd),
+                // The folder the session started in, not a subfolder it moved to (ADR-089).
+                Some(cwd) => ProjectKey::from_session(cwd, entry.kind.project_dir()),
                 // A file that produced events but never a cwd: fall back to the directory name.
                 None if last && (state.had_events[job] || !chunk.events.is_empty()) => {
                     Some(ProjectKey::from_dir_name(entry.kind.project_dir()))

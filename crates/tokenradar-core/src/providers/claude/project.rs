@@ -1,8 +1,9 @@
 //! Project identity from a session's `cwd` (data-sources.md S3, pitfall 5).
 //!
-//! The `projects/<dir>` name is a lossy encoding of the cwd (`:`, `\` and `/` all become `-`),
-//! so the cwd recorded in the transcript is the identity. The directory name is only a
-//! fallback for files that carry no cwd at all.
+//! The `projects/<dir>` name is a lossy encoding of the folder a session started in (every
+//! character other than an ASCII letter or digit becomes `-`), so the cwd recorded in the
+//! transcript is the identity. The directory name picks which of the cwd's ancestors that is
+//! (ADR-089), and is the fallback for files that carry no cwd at all.
 
 /// `path_norm` prefix of a project known only by its lossy directory name.
 pub const UNRESOLVED_PREFIX: &str = "unresolved:";
@@ -59,6 +60,17 @@ impl ProjectKey {
         }
     }
 
+    /// The project of a session whose first usage record has `cwd`, filed by Claude Code under
+    /// `projects/<dir>` (ADR-089). The directory encodes the folder the session *started* in;
+    /// a session that moved into a subfolder before its first answer records that subfolder.
+    /// So the deepest of `cwd` and its ancestors whose encoding is `dir` wins; when none
+    /// matches (a name Claude Code shortened, say) the cwd itself is used, as before.
+    pub fn from_session(cwd: &str, dir: &str) -> Option<Self> {
+        let cwd = cwd.trim();
+        let start = ancestors(cwd).find(|c| encode_dir(c).eq_ignore_ascii_case(dir));
+        Self::from_cwd(start.unwrap_or(cwd))
+    }
+
     /// Fallback from the `projects/<dir>` name when no record has a cwd. Marked unresolved
     /// with [`UNRESOLVED_PREFIX`]; the name cannot be decoded back into a path.
     pub fn from_dir_name(dir: &str) -> Self {
@@ -72,6 +84,41 @@ impl ProjectKey {
     pub fn is_resolved(&self) -> bool {
         !self.path_norm.starts_with(UNRESOLVED_PREFIX)
     }
+}
+
+/// Claude Code's directory name for a folder: every character other than an ASCII letter or
+/// digit becomes `-`, one per UTF-16 unit (it is a JavaScript `replace`).
+fn encode_dir(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else {
+            out.extend(std::iter::repeat_n('-', c.len_utf16()));
+        }
+    }
+    out
+}
+
+/// `path` without trailing separators, then each parent up to and including the root
+/// (`C:\`, `\\`, `/`).
+fn ancestors(path: &str) -> impl Iterator<Item = &str> {
+    let first = path.trim_end_matches(['\\', '/']);
+    let first = if first.is_empty() || first.ends_with(':') {
+        &path[..(first.len() + 1).min(path.len())]
+    } else {
+        first
+    };
+    std::iter::successors(Some(first), |p| {
+        let cut = p.rfind(['\\', '/'])?;
+        let parent = &p[..cut];
+        if parent.is_empty() || parent.ends_with(':') {
+            // The root keeps its separator; it has no parent of its own.
+            (cut + 1 < p.len()).then(|| &p[..=cut])
+        } else {
+            Some(parent)
+        }
+    })
 }
 
 fn is_windows_path(p: &str) -> bool {
@@ -172,5 +219,51 @@ mod tests {
         assert!(!k.is_resolved());
         assert_eq!(k.path_norm, "unresolved:D--Projects-Araclar-TokenRadar");
         assert!(ProjectKey::from_cwd(r"C:\x").expect("cwd").is_resolved());
+    }
+
+    #[test]
+    fn a_session_belongs_to_the_folder_it_started_in() {
+        let path = |cwd: &str, dir: &str| {
+            ProjectKey::from_session(cwd, dir)
+                .expect("cwd")
+                .display_path
+                .expect("resolved")
+        };
+        // Moved into a subfolder before the first answer: the directory names the parent.
+        assert_eq!(
+            path(r"D:\Work\orbit\api", "D--Work-orbit"),
+            r"D:\Work\orbit"
+        );
+        assert_eq!(
+            path("/home/dev/orbit/api/", "-home-dev-orbit"),
+            "/home/dev/orbit"
+        );
+        // Started where it records: unchanged, also when only the case differs.
+        assert_eq!(path(r"D:\Work\orbit", "D--Work-orbit"), r"D:\Work\orbit");
+        assert_eq!(path(r"d:\work\Orbit", "D--Work-orbit"), r"D:\work\Orbit");
+        // No ancestor matches (a shortened or foreign name): the cwd itself, as before.
+        assert_eq!(
+            path(r"D:\Work\orbit\api", "D--Elsewhere"),
+            r"D:\Work\orbit\api"
+        );
+        // Dots, spaces, underscores and non-ASCII letters all encode to `-`.
+        assert_eq!(
+            path(r"C:\Proje Ç\my_app.v2\src", "C--Proje---my-app-v2"),
+            r"C:\Proje Ç\my_app.v2"
+        );
+        // The root itself.
+        assert_eq!(path(r"C:\x", "C--"), r"C:\");
+        assert!(ProjectKey::from_session("  ", "C--").is_none());
+    }
+
+    #[test]
+    fn ancestors_end_at_the_root() {
+        fn all(p: &str) -> Vec<&str> {
+            ancestors(p).collect()
+        }
+        assert_eq!(all(r"C:\a\b\"), [r"C:\a\b", r"C:\a", r"C:\"]);
+        assert_eq!(all("/a/b"), ["/a/b", "/a", "/"]);
+        assert_eq!(all(r"C:\"), [r"C:\"]);
+        assert_eq!(all("/"), ["/"]);
     }
 }

@@ -825,8 +825,9 @@ pub fn project_dir(store: &Store, ctx: &QueryContext<'_>, id: ProjectId) -> Resu
     Ok(path.filter(|p| !p.starts_with("unresolved:")))
 }
 
-/// Every project the sessions list's picker offers, most recently active first: all of them
-/// except those in temporary folders (`temp`, as in [`list_projects`]).
+/// Every project the sessions list's picker offers, most recently active first: all that have
+/// a session, except those in temporary folders (`temp`, as in [`list_projects`]). A project
+/// without sessions (one a re-index emptied, ADR-089) would only lead to an empty list.
 pub fn project_choices(
     store: &Store,
     ctx: &QueryContext<'_>,
@@ -841,7 +842,8 @@ pub fn project_choices(
                 MAX(s.last_ts) AS last
          FROM projects p LEFT JOIN sessions s ON s.project_id = p.id
          WHERE p.account_id = ?1 {keep}
-         GROUP BY p.id ORDER BY last IS NULL, last DESC, p.id DESC"
+         GROUP BY p.id HAVING COUNT(s.id) > 0
+         ORDER BY last IS NULL, last DESC, p.id DESC"
     );
     store.read(|c| {
         Ok(c.prepare_cached(&sql)?

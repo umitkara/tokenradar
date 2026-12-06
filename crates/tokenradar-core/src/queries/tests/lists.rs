@@ -514,14 +514,14 @@ fn project_dir_and_choices() {
             .map(|c| c.name)
             .collect()
     };
-    // Sessions' last activity orders them; a project without sessions comes last.
+    // Sessions' last activity orders them; a project without sessions is left out (ADR-089).
     let s = e.session("eeeeeeee-5555", e.proj_b, None);
     e.meta(s, T0 + 3 * DAY, T0 + 3 * DAY, None);
     let a = e.session("ffffffff-6666", e.proj_a, None);
     e.meta(a, T0 + DAY, T0 + DAY, None);
-    assert_eq!(names(&[]), ["beta", "alpha", "x"]);
+    assert_eq!(names(&[]), ["beta", "alpha"]);
     let temp = crate::queries::temp_like_patterns(&["work/BE*".to_owned()], |_| None);
-    assert_eq!(names(&temp), ["alpha", "x"]);
+    assert_eq!(names(&temp), ["alpha"]);
 }
 
 #[test]
